@@ -78,7 +78,9 @@ export const PassportPhotoCard = ({ photoUrl, canEdit }: PassportPhotoCardProps)
           <span className='font-semibold text-sm'>Passport Photo</span>
           <span className='text-xs text-muted-foreground'>
             {photoUrl
-              ? 'A clear, recent photo of your face. You can replace it at any time.'
+              ? canEdit
+                ? 'A clear, recent photo of your face. You can replace it at any time.'
+                : "The member's passport photograph. Only the member can change it."
               : canEdit
                 ? 'Add a clear, recent photo of your face (JPG or PNG, up to 5 MB). It is needed before you can save, borrow or join e-ajo.'
                 : 'No passport photo uploaded yet.'}

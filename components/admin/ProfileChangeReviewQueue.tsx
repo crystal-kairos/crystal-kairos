@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useState, useTransition } from 'react'
 import {
   ProfileChangeStatus,
   ProfileChangeType,
@@ -94,6 +94,14 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
 }) => {
   const router = useRouter()
   const [requests, setRequests] = useState<ProfileChangeRequestItem[]>(initialRequests)
+  // router.refresh() re-renders the page with new `initialRequests`; take them over so the
+  // Refresh button (and approve/reject) show the server's current list.
+  const [syncedRequests, setSyncedRequests] = useState(initialRequests)
+  if (syncedRequests !== initialRequests) {
+    setSyncedRequests(initialRequests)
+    setRequests(initialRequests)
+  }
+  const [isRefreshing, startRefresh] = useTransition()
   const [statusFilter, setStatusFilter] = useState<string>('PENDING')
   const [typeFilter, setTypeFilter] = useState<string>('ALL')
   const [searchQuery, setSearchQuery] = useState('')
@@ -271,10 +279,12 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
         <Button
           variant='outline'
           size='sm'
-          onClick={() => router.refresh()}
+          onClick={() => startRefresh(() => router.refresh())}
+          disabled={isRefreshing}
           className='gap-1.5 self-start sm:self-auto cursor-pointer rounded-lg text-xs'
         >
-          <RefreshCw className='w-3.5 h-3.5' /> Refresh
+          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+          {isRefreshing ? 'Refreshing...' : 'Refresh'}
         </Button>
       </div>
 

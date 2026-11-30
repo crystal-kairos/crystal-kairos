@@ -40,6 +40,12 @@ session, then the relevant section of the implementation guide.
     interactive-transaction limit on the hosted DB (P2028) because `recalculateLateness` checked every future period.
     It now skips untouched future `PENDING` periods, and `lib/prisma.ts` sets `transactionOptions`
     (`maxWait` 10 s, `timeout` 30 s) for all interactive transactions.
+  - Testing fix `fix/testing-round2-login-and-ui`: login no longer reports "invalid email/password" after a
+    successful sign-in from `/login?error=session_expired` (next-auth read `error` from the callback URL, which
+    defaulted to the current address); route `loading.tsx` for `/admin` and `/dashboard/[users]`, skeleton rows in
+    `DataTable`; profile-change queue Refresh now shows the reloaded list; admin view of a passport photo no longer
+    says "you can replace it"; "select all terms" on the savings plan form; subscribe-form estimate for daily and
+    weekly plans (`lib/domain/savings-estimate.ts`, client-safe).
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 
@@ -410,8 +416,11 @@ Testing notes:
   whole DB while `guarantees.test.ts` deliberately holds an ADMIN with savings until its `afterAll` (passes alone).
 - `tests/integration/guarantees.test.ts` flaked once under a full parallel run (passes alone).
 - `tests/integration/rate-policies.test.ts` › loan term rates flaked once under a full parallel run (passes alone).
-- Under a full parallel run, `wallet-and-lateness.test.ts` › C8 review shield / regular-savings forfeiture and
-  `savings-workflows.test.ts` › C5 regular forfeiture (30 s timeout) fail intermittently, on `dev` as well (pass alone).
+- The local test database is never cleaned between runs. As it grows (hundreds of members), tests that run
+  whole-database jobs slow down: `wallet-and-lateness.test.ts` › C8 review shield and `savings-workflows.test.ts` ›
+  C5 regular forfeiture then time out, and the invariant check in `member-lifecycle.test.ts` can fail. Before
+  concluding a change broke them, recreate the test database (`DROP`/`CREATE DATABASE`, `pnpm prisma migrate deploy`,
+  insert the OWNER row above): on a fresh database the full suite passes (399/399 on 2026-11-30).
 - Guarantor/borrower consent evidence (`lib/services/guarantor-evidence.service.ts`): if the Cloudinary upload
   fails, the consent is still recorded with placeholder `mock-cloudinary-…` evidence instead of failing. Needs a
   decision before launch (fail the decision, or retry the upload later); not owned by any wave yet.

@@ -50,8 +50,12 @@ const LoginForm = () => {
           defaultValue: 'Your session has expired. Please sign in again.',
         }),
       )
+      // Shown once; drop the flag so a reload or a later sign-in does not repeat it.
+      const rest = new URLSearchParams(searchParams.toString())
+      rest.delete('error')
+      window.history.replaceState(null, '', rest.size ? `/login?${rest}` : '/login')
     }
-  }, [sessionError, t])
+  }, [sessionError, t, searchParams])
 
   const { control, handleSubmit } = useForm<z.infer<typeof loginSchema>>({
     resolver: standardSchemaResolver(loginSchema),
@@ -64,10 +68,14 @@ const LoginForm = () => {
 
   const onSubmit = async (formData: z.infer<typeof loginSchema>) => {
     setLoading(true)
+    // next-auth reads `error` from the URL it returns, which defaults to the current address.
+    // On /login?error=session_expired a correct password would then look like a failure, so
+    // sign in against a clean URL; where to go next is decided below.
     const result = await signIn('credentials', {
       email: formData.email,
       password: formData.password,
       redirect: false,
+      redirectTo: new URL('/login', window.location.origin).toString(),
     })
 
     if (result.error) {
@@ -85,7 +93,7 @@ const LoginForm = () => {
       | undefined
     const home = homePathFor(user?.role, user?.id)
     setJustLoggedIn(true)
-    window.location.href = user?.mfaEnabled ? mfaChallengePath(home) : home
+    window.location.assign(user?.mfaEnabled ? mfaChallengePath(home) : home)
   }
 
   useEffect(() => {
