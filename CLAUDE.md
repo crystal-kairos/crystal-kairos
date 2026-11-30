@@ -416,8 +416,11 @@ Testing notes:
   whole DB while `guarantees.test.ts` deliberately holds an ADMIN with savings until its `afterAll` (passes alone).
 - `tests/integration/guarantees.test.ts` flaked once under a full parallel run (passes alone).
 - `tests/integration/rate-policies.test.ts` › loan term rates flaked once under a full parallel run (passes alone).
-- Under a full parallel run, `wallet-and-lateness.test.ts` › C8 review shield / regular-savings forfeiture and
-  `savings-workflows.test.ts` › C5 regular forfeiture (30 s timeout) fail intermittently, on `dev` as well (pass alone).
+- The local test database is never cleaned between runs. As it grows (hundreds of members), tests that run
+  whole-database jobs slow down: `wallet-and-lateness.test.ts` › C8 review shield and `savings-workflows.test.ts` ›
+  C5 regular forfeiture then time out, and the invariant check in `member-lifecycle.test.ts` can fail. Before
+  concluding a change broke them, recreate the test database (`DROP`/`CREATE DATABASE`, `pnpm prisma migrate deploy`,
+  insert the OWNER row above): on a fresh database the full suite passes (399/399 on 2026-11-30).
 - Guarantor/borrower consent evidence (`lib/services/guarantor-evidence.service.ts`): if the Cloudinary upload
   fails, the consent is still recorded with placeholder `mock-cloudinary-…` evidence instead of failing. Needs a
   decision before launch (fail the decision, or retry the upload later); not owned by any wave yet.
