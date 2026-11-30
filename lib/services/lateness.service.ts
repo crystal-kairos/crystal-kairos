@@ -9,9 +9,11 @@ import {
   PaymentStatus,
   PaymentSubmissionStatus,
   PenaltyCapType,
+  PaymentPeriodStatus,
   SavingsType,
 } from '@/generated/prisma/enums'
 import {
+  isBefore,
   lagosToday,
   parseDateOnly,
   toLagosDateString,
@@ -817,12 +819,41 @@ async function recalculateSavingsLatenessInTx(
     paidByPeriod.set(a.periodId, prev.plus(a.amount))
   }
 
+  // Periods that any receipt (in any state) targets: their status can depend on it.
+  const periodsWithSubmissions = new Set(
+    (
+      await tx.submissionTarget.findMany({
+        where: {
+          targetType: AllocationTargetType.SAVINGS,
+          targetPeriodId: { in: savings.periods.map((p) => p.id) },
+        },
+        select: { targetPeriodId: true },
+      })
+    ).map((t) => t.targetPeriodId),
+  )
+
   let forfeitedPeriodsCount = 0
   let unforfeitedPeriodsCount = 0
   let statusesUpdated = 0
 
   for (const period of savings.periods) {
     const amountPaid = roundMoney(paidByPeriod.get(period.id) ?? new Prisma.Decimal(0))
+
+    // A period that is not due yet, has no payment, no receipt, no forfeiture and is still
+    // PENDING would come out of the forfeiture and status checks unchanged (its grace end is
+    // after its due date, so it is NOT_YET_DUE). Skipping it keeps a confirmation from doing
+    // ~10 queries for every future period of a daily or weekly plan, which pushed the
+    // transaction past its time limit on a remote database.
+    if (
+      amountPaid.isZero() &&
+      toDecimal(period.amountPaid).isZero() &&
+      !period.interestForfeited &&
+      period.status === PaymentPeriodStatus.PENDING &&
+      !isBefore(period.dueDate, asOfStr) &&
+      !periodsWithSubmissions.has(period.id)
+    ) {
+      continue
+    }
     const wasForfeited = period.interestForfeited
     const prevStatus = period.status
 
