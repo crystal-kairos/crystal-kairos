@@ -40,6 +40,12 @@ session, then the relevant section of the implementation guide.
     interactive-transaction limit on the hosted DB (P2028) because `recalculateLateness` checked every future period.
     It now skips untouched future `PENDING` periods, and `lib/prisma.ts` sets `transactionOptions`
     (`maxWait` 10 s, `timeout` 30 s) for all interactive transactions.
+  - Testing fix `fix/testing-round2-login-and-ui`: login no longer reports "invalid email/password" after a
+    successful sign-in from `/login?error=session_expired` (next-auth read `error` from the callback URL, which
+    defaulted to the current address); route `loading.tsx` for `/admin` and `/dashboard/[users]`, skeleton rows in
+    `DataTable`; profile-change queue Refresh now shows the reloaded list; admin view of a passport photo no longer
+    says "you can replace it"; "select all terms" on the savings plan form; subscribe-form estimate for daily and
+    weekly plans (`lib/domain/savings-estimate.ts`, client-safe).
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 

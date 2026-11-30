@@ -28,6 +28,7 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { Button } from '../ui/button'
+import { Skeleton } from '../ui/skeleton'
 import { ChevronUp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -158,8 +159,21 @@ const DataTable = <TData, TValues>({
             })}
           </TableHeader>
 
-          <TableBody className={cn(loading ? 'opacity-50' : 'opacity-100')}>
-            {table.getRowModel().rows.length ? (
+          <TableBody
+            className={cn(loading ? 'opacity-50' : 'opacity-100')}
+            aria-busy={loading}
+          >
+            {loading && !table.getRowModel().rows.length ? (
+              Array.from({ length: 5 }).map((_, i) => (
+                <TableRow key={`loading-${i}`} aria-hidden='true'>
+                  {columns.map((_, j) => (
+                    <TableCell key={j}>
+                      <Skeleton className='h-4 w-full max-w-40 rounded-sm bg-muted-foreground/15' />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            ) : table.getRowModel().rows.length ? (
               table.getRowModel().rows.map((row) => {
                 return (
                   <TableRow

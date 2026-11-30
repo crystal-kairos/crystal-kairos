@@ -54,6 +54,15 @@ export function SavingsProductForm({ initial }: { initial?: SavingsProductFormVa
   const setRate = (m: number, patch: Partial<{ enabled: boolean; rate: string }>) =>
     setRates((cur) => ({ ...cur, [m]: { ...cur[m], ...patch } }))
 
+  const allTermsEnabled = MONTHS.every((m) => rates[m].enabled)
+  const someTermsEnabled = MONTHS.some((m) => rates[m].enabled)
+  const setAllTerms = (enabled: boolean) =>
+    setRates((cur) => {
+      const next = { ...cur }
+      for (const m of MONTHS) next[m] = { ...cur[m], enabled }
+      return next
+    })
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     setErrors({})
@@ -150,6 +159,18 @@ export function SavingsProductForm({ initial }: { initial?: SavingsProductFormVa
             <p className='text-xs text-muted-foreground'>
               Tick each term the plan offers and enter the simple interest percentage for the whole term.
             </p>
+            <label className='flex items-center gap-2 text-xs font-medium w-fit cursor-pointer'>
+              <input
+                type='checkbox'
+                id='term-select-all'
+                checked={allTermsEnabled}
+                ref={(el) => {
+                  if (el) el.indeterminate = someTermsEnabled && !allTermsEnabled
+                }}
+                onChange={(e) => setAllTerms(e.target.checked)}
+              />
+              Select all terms (1–{MONTHS[MONTHS.length - 1]} months)
+            </label>
             <div className='grid grid-cols-2 sm:grid-cols-3 gap-2'>
               {MONTHS.map((m) => (
                 <div key={m} className='flex items-center gap-2 rounded-sm border border-outline-variant/20 p-2'>

@@ -9,6 +9,8 @@ import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { createSavingsPlanAction } from '@/models/savings/actions'
 import type { SavingsProductView } from '@/models/savings/query'
+import { estimateRegularSavings } from '@/lib/domain/savings-estimate'
+import { lagosToday } from '@/lib/domain/dates'
 
 interface NewSavingsClientProps {
   userId: string
@@ -45,15 +47,15 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
 
   const example = useMemo(() => {
     if (!needsAmount || !(amountNum > 0)) return null
-    if (product.type === 'FIXED') return { principal: amountNum, interest: (amountNum * rate) / 100 }
-    if (frequency === 'MONTHLY') {
-      // Period i is held (n − i + 1)/n of the term on average; shown as an estimate only.
-      const n = durationMonths
-      let interest = 0
-      for (let i = 1; i <= n; i++) interest += (amountNum * rate) / 100 * ((n - i + 1) / n)
-      return { principal: amountNum * n, interest }
-    }
-    return null
+    if (product.type === 'FIXED') return { deposits: 1, principal: amountNum, interest: (amountNum * rate) / 100 }
+    // Every deposit on its due date, plan starting today (estimate only).
+    return estimateRegularSavings({
+      amountPerDeposit: amountNum,
+      ratePercent: rate,
+      durationMonths,
+      frequency,
+      startDate: lagosToday(),
+    })
   }, [needsAmount, amountNum, product.type, rate, frequency, durationMonths])
 
   const submit = (e: React.FormEvent) => {
@@ -180,7 +182,9 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
 
         {example ? (
           <div className='text-xs text-muted-foreground bg-background rounded-sm p-3'>
-            Estimate if every deposit is on time: principal {naira(example.principal)}, interest about{' '}
+            Estimate if every deposit is on time
+            {product.type === 'REGULAR' ? ` (${example.deposits} ${frequency === 'MONTHLY' ? 'monthly' : frequency === 'WEEKLY' ? 'weekly' : 'daily'} deposits)` : ''}
+            : principal {naira(example.principal)}, interest about{' '}
             <span className='font-semibold text-success-green'>{naira(example.interest)}</span>. Interest is
             simple, earned per deposit from the day the money reaches us, and paid when you withdraw at maturity.
           </div>
