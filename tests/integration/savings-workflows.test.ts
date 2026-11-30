@@ -326,6 +326,20 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
     expect((await plan(w.id)).periods.map((x) => formatDateOnly(x.dueDate))).toEqual(['2027-02-01', '2027-02-08', '2027-02-15', '2027-02-22'])
   })
 
+  it('confirming a daily plan\'s first deposit only touches due periods (P2028 on hosted DB)', async () => {
+    const memberId = await createMember()
+    const s = await subscribeToSavingsPlan({ memberId, productId: products.REGULAR, durationMonths: 6, targetAmount: 500, frequency: SavingsFrequency.DAILY })
+    const started = Date.now()
+    await deposit(memberId, s.id, 500, lagosToday())
+    // Locally this is well under a second; before the fix every future period ran the
+    // forfeiture and status checks (~10 queries each), ~180 periods here.
+    expect(Date.now() - started).toBeLessThan(5_000)
+    const p = await plan(s.id)
+    expect(p.periods.length).toBeGreaterThan(150)
+    expect(p.periods[0].status).toBe(PaymentPeriodStatus.COMPLETED)
+    expect(p.periods.slice(1).every((x) => x.status === PaymentPeriodStatus.PENDING && !x.interestForfeited)).toBe(true)
+  })
+
   it('C5 regular forfeiture: 8 Mar (grace) keeps interest 1,524.86; 9 Mar forfeits; value-date correction restores', async () => {
     const results: Record<string, string> = {}
     for (const valueDate of ['2027-03-08', '2027-03-09']) {

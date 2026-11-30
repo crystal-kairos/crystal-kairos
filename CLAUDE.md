@@ -36,6 +36,10 @@ session, then the relevant section of the implementation guide.
     wallet card now reads the journal wallet (`getUserLedgerBalances` → `getWalletSummary`; returns
     `availableWallet`/`heldBalance` too) instead of legacy `WALLET_TOPUP`/`WALLET_WITHDRAWAL` transactions, and
     savings "Apply wallet" shows a "paid from your wallet" message.
+  - Testing fix `fix/receipt-confirmation-timeout`: confirming a daily/weekly savings receipt exceeded Prisma's 5 s
+    interactive-transaction limit on the hosted DB (P2028) because `recalculateLateness` checked every future period.
+    It now skips untouched future `PENDING` periods, and `lib/prisma.ts` sets `transactionOptions`
+    (`maxWait` 10 s, `timeout` 30 s) for all interactive transactions.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 
@@ -406,6 +410,8 @@ Testing notes:
   whole DB while `guarantees.test.ts` deliberately holds an ADMIN with savings until its `afterAll` (passes alone).
 - `tests/integration/guarantees.test.ts` flaked once under a full parallel run (passes alone).
 - `tests/integration/rate-policies.test.ts` › loan term rates flaked once under a full parallel run (passes alone).
+- Under a full parallel run, `wallet-and-lateness.test.ts` › C8 review shield / regular-savings forfeiture and
+  `savings-workflows.test.ts` › C5 regular forfeiture (30 s timeout) fail intermittently, on `dev` as well (pass alone).
 - Guarantor/borrower consent evidence (`lib/services/guarantor-evidence.service.ts`): if the Cloudinary upload
   fails, the consent is still recorded with placeholder `mock-cloudinary-…` evidence instead of failing. Needs a
   decision before launch (fail the decision, or retry the upload later); not owned by any wave yet.
