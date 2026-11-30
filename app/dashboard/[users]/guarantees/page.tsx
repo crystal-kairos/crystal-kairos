@@ -4,12 +4,13 @@ import { ShieldAlert } from 'lucide-react'
 import { getMyLoanGuaranteeRequests } from '@/models/loans/query'
 import { getMyEAjoGuaranteeRequests } from '@/models/eajo/query'
 import { LoanGuaranteesClient } from '@/components/loans/LoanGuaranteesClient'
+import { EAjoGuaranteesSection } from '@/components/eajo/EAjoGuaranteesSection'
 
 interface PageProps {
   params: Promise<{ users: string }>
 }
 
-/** Loan guarantee requests addressed to the member (accept / decline / withdraw). */
+/** Loan and e-ajo guarantee requests addressed to the member (accept / decline; loans also withdraw). */
 export default async function GuaranteesPage({ params }: PageProps) {
   const session = await auth()
   if (!session) redirect('/login')
@@ -40,16 +41,13 @@ export default async function GuaranteesPage({ params }: PageProps) {
     )
   }
 
-  const eajoPendingCount = eajoRes.success
-    ? eajoRes.data.filter((r) => r.state === 'PENDING').length
-    : 0
-
   return (
-    <LoanGuaranteesClient
-      rows={loanRes.data}
-      canAct={loanRes.viewerIsGuarantor}
-      eajoPendingCount={eajoPendingCount}
-      eajoHref={`/dashboard/${profileId}/eajo`}
-    />
+    <LoanGuaranteesClient rows={loanRes.data} canAct={loanRes.viewerIsGuarantor}>
+      <EAjoGuaranteesSection
+        rows={eajoRes.success ? eajoRes.data : []}
+        canAct={eajoRes.viewerIsGuarantor}
+        eajoHref={`/dashboard/${profileId}/eajo`}
+      />
+    </LoanGuaranteesClient>
   )
 }

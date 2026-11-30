@@ -28,18 +28,9 @@ export async function GuaranteeRequestsNotice({ userId }: { userId: string }) {
           ? 'A member has asked you to be their guarantor.'
           : `${loanCount + eajoCount} members have asked you to be their guarantor.`}
       </span>
-      <span className='flex gap-3 text-xs font-semibold'>
-        {loanCount > 0 && (
-          <Link href={`/dashboard/${userId}/guarantees`} className='underline'>
-            Answer loan request{loanCount === 1 ? '' : 's'}
-          </Link>
-        )}
-        {eajoCount > 0 && (
-          <Link href={`/dashboard/${userId}/eajo`} className='underline'>
-            Answer e-ajo request{eajoCount === 1 ? '' : 's'}
-          </Link>
-        )}
-      </span>
+      <Link href={`/dashboard/${userId}/guarantees`} className='text-xs font-semibold underline'>
+        {loanCount + eajoCount === 1 ? 'Answer the request' : 'Answer the requests'}
+      </Link>
     </div>
   )
 }
