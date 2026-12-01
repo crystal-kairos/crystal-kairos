@@ -11,7 +11,8 @@ import {
   TrendingUp,
   AlertTriangle,
   Search,
-  ArrowRight
+  ArrowRight,
+  Settings,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -35,6 +36,8 @@ interface AdminLoanItem {
 
 interface AdminLoansClientProps {
   loans: AdminLoanItem[]
+  /** Staff with LOAN_SETTINGS_MANAGE (and the owner) see the link to the loan rates settings. */
+  canManageSettings?: boolean
 }
 
 const STATUS_STYLES: Record<string, string> = {
@@ -62,7 +65,7 @@ const STATUS_ICONS: Record<string, React.ElementType> = {
 const formatCurrency = (val: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(val)
 
-export const AdminLoansClient = ({ loans }: AdminLoansClientProps) => {
+export const AdminLoansClient = ({ loans, canManageSettings = false }: AdminLoansClientProps) => {
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
 
@@ -87,6 +90,13 @@ export const AdminLoansClient = ({ loans }: AdminLoansClientProps) => {
             Review, approve, and disburse loan requests from members.
           </p>
         </div>
+        {canManageSettings ? (
+          <Button asChild variant="outline" className="h-9 gap-1.5 self-start md:self-auto">
+            <Link href="/admin/loans/settings">
+              <Settings className="w-4 h-4" /> Settings
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
       {/* Summary stats */}

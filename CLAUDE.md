@@ -46,6 +46,11 @@ session, then the relevant section of the implementation guide.
     `DataTable`; profile-change queue Refresh now shows the reloaded list; admin view of a passport photo no longer
     says "you can replace it"; "select all terms" on the savings plan form; subscribe-form estimate for daily and
     weekly plans (`lib/domain/savings-estimate.ts`, client-safe).
+  - Testing fix `fix/testing-round3-loan-settings-and-savings`: admin Loans page links to `/admin/loans/settings`
+    (shown with `LOAN_SETTINGS_MANAGE`); the Guarantees page also lists e-ajo guarantees (`EAjoGuaranteesSection`,
+    accept/decline via `decideGuarantorRequestAction`) and the dashboard notice points there for both kinds; the
+    member Savings Hub button is "Browse savings plans" (members never create plans) and withdrawn/cancelled plans are
+    under "Closed plans"; `SavingsDetailsClient` uses staff wording (member name, "the member") when `canAct` is false.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 

@@ -159,6 +159,11 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
             {plan.savingsType === 'REGULAR' ? ` · ${plan.frequency.toLowerCase()}` : ''}
             {plan.targetAmount ? ` · ${plan.savingsType === 'REGULAR' ? 'per period' : 'target'} ${naira(plan.targetAmount)}` : ''}
           </p>
+          {!canAct ? (
+            <p className='text-sm mt-1'>
+              Member: <span className='font-semibold text-primary'>{plan.memberName}</span>
+            </p>
+          ) : null}
         </div>
         <div className='flex items-center gap-2 flex-wrap'>
           <SavingsStatusBadge kind='plan' status={plan.status} />
@@ -192,19 +197,33 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
       {plan.status === 'PENDING' ? (
         <div className='bg-warning-container/20 rounded-md p-4 text-sm'>
           {plan.submissions.some((s) => s.status === 'SUBMITTED') ? (
-            <p>Your first deposit is being reviewed. The plan starts on the date the money reached our account.</p>
-          ) : (
+            canAct ? (
+              <p>Your first deposit is being reviewed. The plan starts on the date the money reached our account.</p>
+            ) : (
+              <p>
+                The member&apos;s first deposit receipt is waiting for review. Confirming it starts the plan on the
+                value date (the day the money reached the cooperative&apos;s account).
+              </p>
+            )
+          ) : canAct ? (
             <p>
               Make your first deposit and upload the receipt by <strong>{fmtDate(plan.firstDepositDeadline)}</strong>,
               or the plan will be cancelled. The plan starts on the date the money reaches our account.
+            </p>
+          ) : (
+            <p>
+              Waiting for the member&apos;s first deposit receipt. If none is uploaded by{' '}
+              <strong>{fmtDate(plan.firstDepositDeadline)}</strong>, the plan is cancelled automatically.
             </p>
           )}
         </div>
       ) : null}
       {plan.status === 'CANCELLED' ? (
         <div className='bg-surface-container rounded-md p-4 text-sm text-muted-foreground'>
-          This plan was cancelled{plan.cancellationReason ? `: ${plan.cancellationReason}` : ''}. You can subscribe again
-          from the Savings Hub; a new plan uses the current rate.
+          This plan was cancelled{plan.cancellationReason ? `: ${plan.cancellationReason}` : ''}.
+          {canAct
+            ? ' You can subscribe again from the Savings Hub; a new plan uses the current rate.'
+            : ' The member can subscribe again; a new plan uses the current rate.'}
         </div>
       ) : null}
 
@@ -214,7 +233,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
           { label: 'Interest accrued so far', value: naira(plan.accruedInterest) },
           { label: 'Interest at maturity (current deposits)', value: naira(plan.projectedInterest) },
           {
-            label: 'Available wallet',
+            label: canAct ? 'Available wallet' : "Member's available wallet",
             value:
               plan.walletSummary.heldBalance > 0
                 ? `${naira(plan.availableWallet)} (${naira(plan.walletSummary.heldBalance)} held)`
@@ -253,7 +272,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
       {(plan.status === 'PENDING' || plan.status === 'ACTIVE') && plan.receivingAccount ? (
         <section className='bg-surface-container-lowest border border-outline-variant/20 rounded-md p-4 flex flex-col gap-2 text-sm'>
           <h3 className='font-bold text-primary flex items-center gap-2'>
-            <Landmark className='w-4 h-4' /> How to pay
+            <Landmark className='w-4 h-4' /> {canAct ? 'How to pay' : 'How the member pays'}
           </h3>
           <p className='text-muted-foreground'>
             Transfer to <strong>{plan.receivingAccount.bankName}</strong>, account{' '}
@@ -261,7 +280,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
           </p>
           {plan.paymentReference ? (
             <p className='flex items-center gap-2 flex-wrap'>
-              <span className='text-muted-foreground'>Use this narration:</span>
+              <span className='text-muted-foreground'>{canAct ? 'Use this narration:' : 'Narration the member should use:'}</span>
               <code className='font-mono font-bold bg-surface-container px-2 py-0.5 rounded-sm'>{plan.paymentReference}</code>
               <Button variant='ghost' size='sm' className='h-7' onClick={copyReference} aria-label='Copy narration'>
                 {copied ? <CheckCircle2 className='w-4 h-4' /> : <Copy className='w-4 h-4' />}

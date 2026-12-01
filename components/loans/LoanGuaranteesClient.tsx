@@ -1,7 +1,6 @@
 'use client'
 
 import React, { useState, useTransition } from 'react'
-import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { FileText, ShieldCheck } from 'lucide-react'
@@ -60,13 +59,12 @@ function Terms({ row }: { row: GuaranteeRow }) {
 export const LoanGuaranteesClient = ({
   rows,
   canAct,
-  eajoPendingCount,
-  eajoHref,
+  children,
 }: {
   rows: GuaranteeRow[]
   canAct: boolean
-  eajoPendingCount: number
-  eajoHref: string
+  /** Further sections (the member's e-ajo guarantees) shown below the loan guarantees. */
+  children?: React.ReactNode
 }) => {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -138,19 +136,12 @@ export const LoanGuaranteesClient = ({
         </div>
         <div>
           <h1 className='text-2xl font-bold font-heading tracking-tight'>Guarantees</h1>
-          <p className='text-sm text-muted-foreground'>Loans other members asked you to guarantee.</p>
+          <p className='text-sm text-muted-foreground'>Loans and e-ajo places other members asked you to guarantee.</p>
         </div>
       </div>
 
-      {eajoPendingCount > 0 && (
-        <p className='text-xs bg-amber-50/60 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 rounded-lg p-3'>
-          You also have {eajoPendingCount} e-ajo guarantee request{eajoPendingCount === 1 ? '' : 's'}.{' '}
-          <Link href={eajoHref} className='font-semibold underline'>Answer them on your e-ajo page</Link>.
-        </p>
-      )}
-
       <section className='flex flex-col gap-3'>
-        <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Waiting for your decision</h2>
+        <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Loan requests waiting for your decision</h2>
         {open.length === 0 && <p className='text-xs text-muted-foreground'>No loan guarantee requests are waiting for you.</p>}
         {open.map((row) => (
           <article key={row.id} className='bg-surface-container border border-amber-300/60 rounded-lg p-5 flex flex-col gap-4'>
@@ -228,7 +219,7 @@ export const LoanGuaranteesClient = ({
 
       {past.length > 0 && (
         <section className='flex flex-col gap-3'>
-          <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Earlier requests</h2>
+          <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Earlier loan requests</h2>
           {past.map((row) => (
             <div key={row.id} className='bg-surface-container rounded-lg p-4 flex flex-wrap items-center justify-between gap-2 text-xs'>
               <span>
@@ -246,6 +237,8 @@ export const LoanGuaranteesClient = ({
           ))}
         </section>
       )}
+
+      {children}
     </div>
   )
 }
