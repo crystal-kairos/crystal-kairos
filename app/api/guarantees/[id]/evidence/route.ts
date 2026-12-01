@@ -10,6 +10,7 @@ import {
   generateSignedCloudinaryUrl,
   ensureCloudinaryConfigured,
 } from '@/lib/storage/cloudinary'
+import { deliverStoredFile, deliveryFilename } from '@/lib/storage/deliver-file'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -179,9 +180,10 @@ export async function GET(
       )
     }
 
-    return NextResponse.redirect(signedUrl, {
-      status: 302,
-      headers: NO_STORE_HEADERS,
+    // Consent evidence is always a PDF; name it after its document id (CK-EVD-…).
+    return await deliverStoredFile(signedUrl, {
+      contentType: 'application/pdf',
+      filename: deliveryFilename(documentId, 'application/pdf', `consent-${trimmedId.slice(0, 8)}`),
     })
   } catch (error) {
     if (error instanceof AuthzError) {

@@ -1,6 +1,7 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
+import { maskAccountNumber } from '@/lib/domain/profile-change'
 import {
   AdminPermission,
   AllocationStatus,
@@ -262,5 +263,33 @@ export const getMyLoanGuaranteeRequests = async (userId: string) => {
       data: [],
       error: error instanceof AuthzError ? error.message : 'Unable to load guarantee requests.',
     }
+  }
+}
+
+/**
+ * The account a member's loan is paid into: their primary bank account (else the oldest one),
+ * the same default `disburseLoan` uses. Masked: the member sees which account, not the full number.
+ */
+export const getLoanPayoutAccount = async (userId: string) => {
+  try {
+    await requireMemberOrStaffWithPermission(userId, [AdminPermission.LOANS_READ, AdminPermission.LOANS_REVIEW])
+    const account = await prisma.bankAccount.findFirst({
+      where: { userId },
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+      select: { bankName: true, accountName: true, accountNumber: true, isPrimary: true },
+    })
+    return {
+      success: true,
+      data: account
+        ? {
+            bankName: account.bankName,
+            accountName: account.accountName,
+            accountNumberMasked: maskAccountNumber(account.accountNumber),
+            isPrimary: account.isPrimary,
+          }
+        : null,
+    }
+  } catch (error) {
+    return { success: false, data: null, error: (error as Error).message }
   }
 }

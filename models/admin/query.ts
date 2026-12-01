@@ -1,5 +1,6 @@
 'use server'
 
+import { hasPermissionInSet } from '@/lib/authz/permissions'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@/generated/prisma/client'
 import {
@@ -504,7 +505,7 @@ export const getAllLoansQuery = async (filters?: { status?: LoanStatus }) => {
 
 export const getLoanByIdQuery = async (loanId: string) => {
   try {
-    await requireAnyPermission([
+    const actor = await requireAnyPermission([
       AdminPermission.LOANS_READ,
       AdminPermission.LOANS_REVIEW,
       AdminPermission.LOANS_DISBURSE,
@@ -529,6 +530,8 @@ export const getLoanByIdQuery = async (loanId: string) => {
           createdAt: true,
           bankAccounts: {
             select: { id: true, bankName: true, accountName: true, accountNumber: true, isPrimary: true, isVerified: true },
+            // Same order as disburseLoan's default destination: primary first, then the oldest.
+            orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
           },
         },
       }),
@@ -559,10 +562,23 @@ export const getLoanByIdQuery = async (loanId: string) => {
     ])
 
     const toNum = (d: Prisma.Decimal | null | undefined) => (d ? d.toNumber() : null)
+    // Where the loan is paid (the member's primary account). Staff who record disbursements need
+    // the full number to make the transfer; everyone else sees it masked.
+    const payTo = member?.bankAccounts[0] ?? null
+    const canSeeFullAccount = hasPermissionInSet(actor.role, actor.permissions, AdminPermission.LOANS_DISBURSE)
     return {
       success: true,
       data: {
         ...loan,
+        disbursementAccount: payTo
+          ? {
+              bankName: payTo.bankName,
+              accountName: payTo.accountName,
+              accountNumber: canSeeFullAccount ? payTo.accountNumber : maskAccountNumber(payTo.accountNumber),
+              isPrimary: payTo.isPrimary,
+              isVerified: payTo.isVerified,
+            }
+          : null,
         member: member
           ? {
               ...member,

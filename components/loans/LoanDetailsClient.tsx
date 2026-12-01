@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { LoanPayoutAccountNote, type LoanPayoutAccount } from './LoanPayoutAccountNote'
 import { AlertTriangle, ArrowLeft, Clock, FileCheck2, Loader2, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '../ui/card'
@@ -36,6 +37,8 @@ type LoanData = NonNullable<Awaited<ReturnType<typeof getLoanPlanById>>['data']>
 interface LoanDetailsClientProps {
   userId: string
   loan: LoanData
+  /** The member's primary (else oldest) bank account: where the loan is paid. */
+  payoutAccount?: LoanPayoutAccount | null
 }
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date())
@@ -47,7 +50,7 @@ const newKey = () => {
 
 type PayMode = { kind: 'instalment'; instalmentId: string; amount: number } | { kind: 'settle'; amount: number } | { kind: 'fee'; amount: number }
 
-export const LoanDetailsClient = ({ userId, loan }: LoanDetailsClientProps) => {
+export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDetailsClientProps) => {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const isOwner = loan.userId === userId
@@ -267,6 +270,11 @@ export const LoanDetailsClient = ({ userId, loan }: LoanDetailsClientProps) => {
               </p>
             )}
             <LoanCostSummary quote={loan.offerQuote} />
+            <LoanPayoutAccountNote
+              account={payoutAccount}
+              userId={userId}
+              amountText={loan.approvedAmount != null ? formatNGN(loan.approvedAmount) : undefined}
+            />
             {offerOpen && isOwner ? (
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -292,9 +300,12 @@ export const LoanDetailsClient = ({ userId, loan }: LoanDetailsClientProps) => {
 
       {loan.status === 'ACCEPTED' && (
         <Card>
-          <CardContent className="pt-6 text-sm">
-            Offer accepted. The cooperative will transfer {formatNGN(loan.approvedAmount)} to your bank account; your
-            repayment schedule starts from the transfer date.
+          <CardContent className="pt-6 text-sm flex flex-col gap-3">
+            <p>
+              Offer accepted. The cooperative will transfer {formatNGN(loan.approvedAmount)} to your bank account; your
+              repayment schedule starts from the transfer date.
+            </p>
+            <LoanPayoutAccountNote account={payoutAccount} userId={userId} />
           </CardContent>
         </Card>
       )}
