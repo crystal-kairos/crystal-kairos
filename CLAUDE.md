@@ -51,6 +51,12 @@ session, then the relevant section of the implementation guide.
     accept/decline via `decideGuarantorRequestAction`) and the dashboard notice points there for both kinds; the
     member Savings Hub button is "Browse savings plans" (members never create plans) and withdrawn/cancelled plans are
     under "Closed plans"; `SavingsDetailsClient` uses staff wording (member name, "the member") when `canAct` is false.
+  - Testing fix `fix/testing-round4-pdf-bank-unauthorized`: `/api/files/[id]`, `/api/receipts/[name]` and
+    `/api/guarantees/[id]/evidence` now stream the file through the app (`lib/storage/deliver-file.ts`) with its
+    content type and a file name with an extension, instead of redirecting to Cloudinary (raw downloads had no
+    `.pdf`); the admin loan page shows "Pay the loan to" (primary, else oldest account; full number only with
+    `LOANS_DISBURSE`) and the member's application/offer screens name the payout account (`getLoanPayoutAccount`);
+    unauthorized page buttons stacked; staff-creation form opts out of password-manager autofill.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 

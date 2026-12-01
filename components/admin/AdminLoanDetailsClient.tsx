@@ -147,6 +147,32 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
         )}
       </div>
 
+      {['APPROVED', 'AWAITING_RECONSENT', 'ACCEPTED'].includes(loan.status) && (
+        <Card className={loan.status === 'ACCEPTED' ? 'border-primary/40' : undefined}>
+          <CardContent className="pt-6 flex flex-col gap-1">
+            <h2 className="font-semibold">
+              {loan.status === 'ACCEPTED' ? 'Pay the loan to' : 'Loan will be paid to'}
+            </h2>
+            {loan.disbursementAccount ? (
+              <>
+                <p className="text-sm">
+                  <span className="font-semibold">{loan.disbursementAccount.bankName}</span> ·{' '}
+                  <span className="font-mono font-semibold">{loan.disbursementAccount.accountNumber}</span> ·{' '}
+                  {loan.disbursementAccount.accountName}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {loan.disbursementAccount.isPrimary ? "The member's primary bank account" : "No account is marked primary, so this is the member's oldest account"}
+                  {loan.disbursementAccount.isVerified ? ', verified.' : ', not verified yet.'} Amount:{' '}
+                  {formatNGN(loan.approvedAmount ?? loan.requestedAmount)}.
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-error">The member has no bank account on file. Ask them to add one before disbursing.</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardContent className="pt-6">

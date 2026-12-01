@@ -279,29 +279,47 @@ describe('Cloudinary storage & authenticated receipt access integration (PR P1-0
     })
     expect(unprivAdminRes.status).toBe(403)
 
-    // 4. Member A accessing own file -> 302 redirect to short-lived signed Cloudinary URL with private no-store headers
-    signInAs('member-a')
-    const memberARes = await getFileRoute(
-      new NextRequest('http://localhost:3000/api/files/file-member-a'),
-      { params: Promise.resolve({ fileId: 'file-member-a' }) },
-    )
-    expect(memberARes.status).toBe(302)
-    expect(memberARes.headers.get('Cache-Control')).toBe(
-      'private, no-store, max-age=0',
-    )
-    expect(memberARes.headers.get('Location')).toContain('api.cloudinary.com')
-    expect(memberARes.headers.get('Location')).toContain('expires_at=')
+    // 4. Member A accessing own file -> the app fetches the short-lived signed Cloudinary URL and
+    // sends the file itself, with its content type and a file name that has an extension
+    // (a redirect gave browsers an unnamed raw file), and private no-store headers.
+    const fetchedUrls: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      fetchedUrls.push(String(input))
+      return new Response(VALID_PNG, { status: 200 })
+    })
+    try {
+      signInAs('member-a')
+      const memberARes = await getFileRoute(
+        new NextRequest('http://localhost:3000/api/files/file-member-a'),
+        { params: Promise.resolve({ fileId: 'file-member-a' }) },
+      )
+      expect(memberARes.status).toBe(200)
+      expect(memberARes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
+      expect(memberARes.headers.get('Content-Type')).toBe('image/png')
+      expect(memberARes.headers.get('Content-Disposition')).toBe('inline; filename="receipt.png"')
+      expect(memberARes.headers.get('X-Content-Type-Options')).toBe('nosniff')
+      expect(fetchedUrls[0]).toContain('api.cloudinary.com')
+      expect(fetchedUrls[0]).toContain('expires_at=')
 
-    // 5. Finance Admin with TRANSACTIONS_READ -> 302 redirect
-    signInAs('admin-finance')
-    const financeAdminRes = await getLegacyReceiptRoute(
-      new NextRequest('http://localhost:3000/api/receipts/file-member-a'),
-      { params: Promise.resolve({ filename: 'file-member-a' }) },
-    )
-    expect(financeAdminRes.status).toBe(302)
-    expect(financeAdminRes.headers.get('Cache-Control')).toBe(
-      'private, no-store, max-age=0',
-    )
+      // 5. Finance Admin with TRANSACTIONS_READ -> served the same way
+      signInAs('admin-finance')
+      const financeAdminRes = await getLegacyReceiptRoute(
+        new NextRequest('http://localhost:3000/api/receipts/file-member-a'),
+        { params: Promise.resolve({ filename: 'file-member-a' }) },
+      )
+      expect(financeAdminRes.status).toBe(200)
+      expect(financeAdminRes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
+
+      // Cloudinary failing -> a safe 502, never the upstream body
+      fetchSpy.mockResolvedValueOnce(new Response('upstream error', { status: 500 }))
+      const failedRes = await getLegacyReceiptRoute(
+        new NextRequest('http://localhost:3000/api/receipts/file-member-a'),
+        { params: Promise.resolve({ filename: 'file-member-a' }) },
+      )
+      expect(failedRes.status).toBe(502)
+    } finally {
+      fetchSpy.mockRestore()
+    }
 
     // 6. Owner -> succeeds
     signInAs('owner-1')

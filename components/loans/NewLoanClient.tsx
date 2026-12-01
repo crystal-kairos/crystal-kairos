@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { LoanPayoutAccountNote, type LoanPayoutAccount } from './LoanPayoutAccountNote'
 import { ArrowLeft, CheckCircle, Info, Loader2, Search, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '../ui/card'
@@ -38,7 +39,14 @@ interface Eligibility {
  * shown before submission (§2.9). Eligibility is a ceiling; an admin still
  * decides every loan (D-07).
  */
-export const NewLoanClient = ({ userId }: { userId: string }) => {
+export const NewLoanClient = ({
+  userId,
+  payoutAccount = null,
+}: {
+  userId: string
+  /** The member's primary (else oldest) bank account: where the loan is paid. */
+  payoutAccount?: LoanPayoutAccount | null
+}) => {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [isChecking, startChecking] = useTransition()
@@ -286,6 +294,11 @@ export const NewLoanClient = ({ userId }: { userId: string }) => {
             ) : (
               <p className="text-xs text-muted-foreground">{quoteError ?? 'Enter an amount and choose a term.'}</p>
             )}
+            <LoanPayoutAccountNote
+              account={payoutAccount}
+              userId={userId}
+              amountText={quote ? formatNGN(quote.principal) : undefined}
+            />
             <label className="flex items-start gap-2 text-xs">
               <input
                 type="checkbox"

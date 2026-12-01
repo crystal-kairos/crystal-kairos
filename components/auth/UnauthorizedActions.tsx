@@ -38,38 +38,38 @@ export const UnauthorizedActions = ({ user }: UnauthorizedActionsProps) => {
       ? 'Admin Dashboard'
       : 'Member Dashboard'
 
+  // One column: the card is narrow, and side-by-side buttons (whose labels do not wrap)
+  // pushed the second one outside it.
   return (
     <div className='flex flex-col gap-3 w-full mt-2'>
-      <div className='flex flex-col sm:flex-row gap-3 w-full'>
+      {dashboardHref && (
         <Button
-          onClick={handleSwitchAccount}
-          disabled={signingOut}
-          className='w-full py-6 font-bold shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer'
-          variant='secondary'
+          asChild
+          className='w-full py-6 font-bold shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all'
+          variant='default'
         >
-          {signingOut ? (
-            <>
-              <Spinner className='mr-2' /> Signing out...
-            </>
-          ) : (
-            <>
-              <LogOut className='w-4 h-4 mr-2' /> Switch Account
-            </>
-          )}
+          <Link href={dashboardHref}>
+            <LayoutDashboard className='w-4 h-4 mr-2' /> {dashboardLabel}
+          </Link>
         </Button>
+      )}
 
-        {dashboardHref && (
-          <Button
-            asChild
-            className='w-full py-6 font-bold shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all'
-            variant='default'
-          >
-            <Link href={dashboardHref}>
-              <LayoutDashboard className='w-4 h-4 mr-2' /> {dashboardLabel}
-            </Link>
-          </Button>
+      <Button
+        onClick={handleSwitchAccount}
+        disabled={signingOut}
+        className='w-full py-6 font-bold shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition-all cursor-pointer'
+        variant='secondary'
+      >
+        {signingOut ? (
+          <>
+            <Spinner className='mr-2' /> Signing out...
+          </>
+        ) : (
+          <>
+            <LogOut className='w-4 h-4 mr-2' /> Switch Account
+          </>
         )}
-      </div>
+      </Button>
 
       <Button
         asChild

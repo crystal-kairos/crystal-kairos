@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { AuthzError } from '@/lib/authz/guards'
 import { authorizeAndResolveStoredFile } from '@/lib/storage/cloudinary'
+import { deliverStoredFile, deliveryFilename } from '@/lib/storage/deliver-file'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -20,7 +21,7 @@ export async function GET(
       })
     }
 
-    const { signedUrl } = await authorizeAndResolveStoredFile(fileId)
+    const { signedUrl, storedFile } = await authorizeAndResolveStoredFile(fileId)
 
     if (request.nextUrl.searchParams.get('format') === 'json') {
       return NextResponse.json(
@@ -29,9 +30,9 @@ export async function GET(
       )
     }
 
-    return NextResponse.redirect(signedUrl, {
-      status: 302,
-      headers: NO_STORE_HEADERS,
+    return await deliverStoredFile(signedUrl, {
+      contentType: storedFile.contentType,
+      filename: deliveryFilename(storedFile.originalFilename, storedFile.contentType, `file-${storedFile.id.slice(0, 8)}`),
     })
   } catch (error) {
     if (error instanceof AuthzError) {

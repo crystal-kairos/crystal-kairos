@@ -202,7 +202,7 @@ export const AdminSettingsClient = ({
                   </Button>
                 </DialogTrigger>
                 <DialogContent className='sm:max-w-106.25'>
-                  <form onSubmit={handleAddStaffSubmit}>
+                  <form onSubmit={handleAddStaffSubmit} autoComplete='off'>
                     <DialogHeader>
                       <DialogTitle className='text-primary font-heading font-bold text-base'>
                         Add Admin Staff
@@ -223,6 +223,8 @@ export const AdminSettingsClient = ({
                         </Label>
                         <Input
                           id='name'
+                          name='new-staff-name'
+                          autoComplete='off'
                           value={newStaffName}
                           onChange={(e) => setNewStaffName(e.target.value)}
                           placeholder='e.g. Aisha E.'
@@ -239,7 +241,11 @@ export const AdminSettingsClient = ({
                         </Label>
                         <Input
                           id='email'
+                          name='new-staff-email'
                           type='email'
+                          // Not a login form: stop password managers filling in the owner's own
+                          // email and saved password (which would give the new admin that password).
+                          autoComplete='off'
                           value={newStaffEmail}
                           onChange={(e) => setNewStaffEmail(e.target.value)}
                           placeholder='aisha@crystalkairos.coop'
@@ -256,7 +262,9 @@ export const AdminSettingsClient = ({
                         </Label>
                         <Input
                           id='pass'
+                          name='new-staff-password'
                           type='password'
+                          autoComplete='new-password'
                           value={newStaffPassword}
                           onChange={(e) => setNewStaffPassword(e.target.value)}
                           placeholder='Optional (sends setup link if blank)'

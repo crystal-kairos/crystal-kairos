@@ -2,6 +2,7 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { getLoanPlanById } from '@/models/loans/query'
 import { LoanDetailsClient } from '@/components/loans/LoanDetailsClient'
+import { getLoanPayoutAccount } from '@/models/loans/query'
 import { ShieldAlert } from 'lucide-react'
 
 interface PageProps {
@@ -46,7 +47,8 @@ const LoanDetailsPage = async ({ params }: PageProps) => {
 
   const loan = res.data
 
-  return <LoanDetailsClient userId={profileId} loan={loan} />
+  const payout = await getLoanPayoutAccount(loan.userId)
+  return <LoanDetailsClient userId={profileId} loan={loan} payoutAccount={payout.success ? payout.data : null} />
 }
 
 export default LoanDetailsPage
