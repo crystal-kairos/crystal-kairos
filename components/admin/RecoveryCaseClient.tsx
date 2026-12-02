@@ -17,7 +17,9 @@ import {
   issueFinalNoticeAction,
   releaseRecoveryHoldAction,
   waiveRecoveryPenaltiesAction,
+  writeOffRecoveryCaseAction,
 } from '@/models/recovery/actions'
+import { GUARANTEE_USAGE_NOTICE } from '@/components/recovery/GuaranteeUsageRecords'
 import type { RecoveryCaseDetail, RecoveryCaseListRow, SerializedWaterfallPlan } from '@/models/recovery/query'
 
 const STATUS_LABELS: Record<string, { label: string; className: string }> = {
@@ -42,6 +44,7 @@ const ACTION_LABELS: Record<string, string> = {
   EXECUTED: 'Recovery executed',
   CLOSED_PAID: 'Closed as paid',
   CLOSED_WAIVED: 'Closed as waived',
+  WRITTEN_OFF: 'Written off',
 }
 
 function naira(v: string | number | null | undefined) {
@@ -170,6 +173,8 @@ export function RecoveryCaseClient({ data }: { data: RecoveryCaseDetail }) {
   const [waiveAmount, setWaiveAmount] = useState('')
   const [confirmGuarantor, setConfirmGuarantor] = useState(false)
   const [confirmExecution, setConfirmExecution] = useState(false)
+  const [writeOffReason, setWriteOffReason] = useState('')
+  const [confirmWriteOff, setConfirmWriteOff] = useState(false)
 
   const isOpen = ['ELIGIBLE', 'NOTICE_ISSUED', 'READY_FOR_EXECUTION', 'ON_HOLD', 'EXECUTED'].includes(data.status)
   const executable = ['READY_FOR_EXECUTION', 'EXECUTED'].includes(data.status)
@@ -443,16 +448,52 @@ export function RecoveryCaseClient({ data }: { data: RecoveryCaseDetail }) {
 
           {data.permissions.isOwner && (
             <Card className="p-4 space-y-2">
-              <div className="text-sm font-bold text-primary">Write off</div>
+              <div className="text-sm font-bold text-primary">Write off (owner only)</div>
               <p className="text-xs text-muted-foreground">
-                Writing off a debt (owner only) is not available yet: how a written-off instalment is recorded is waiting for an owner decision (OQ-19).
+                Everything still due on this {data.obligationType === 'LOAN_INSTALMENT' ? 'instalment' : 'contribution'}
+                {due ? ` (${naira(due.total)})` : ''} stops being owed and is booked as bad debt. Penalties stop from today.
+                {data.obligationType === 'EAJO_PERIOD' ? ' E-ajo arrears can only be written off after the payout.' : ''}
               </p>
-              <Button variant="outline" disabled>
+              <Label htmlFor="writeoff-reason">Reason</Label>
+              <Textarea id="writeoff-reason" value={writeOffReason} onChange={(e) => setWriteOffReason(e.target.value)} rows={2} />
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={confirmWriteOff} onChange={(e) => setConfirmWriteOff(e.target.checked)} />
+                <span>I understand this closes the case and cannot be undone here.</span>
+              </label>
+              <Button
+                variant="destructive"
+                disabled={pending || !confirmWriteOff || writeOffReason.trim().length < 3 || data.inReview.length > 0}
+                onClick={() =>
+                  run(
+                    () => withStepUp(() => writeOffRecoveryCaseAction({ caseId: data.id, reason: writeOffReason })),
+                    'Debt written off.',
+                    () => {
+                      setWriteOffReason('')
+                      setConfirmWriteOff(false)
+                    },
+                  )
+                }
+              >
                 Write off
               </Button>
             </Card>
           )}
         </div>
+      )}
+
+      {data.guarantorUsage.length > 0 && (
+        <Card className="p-4 space-y-2">
+          <div className="text-sm font-bold text-primary">Guarantor savings used</div>
+          <ul className="text-sm space-y-1">
+            {data.guarantorUsage.map((u) => (
+              <li key={u.id}>
+                {u.usedOn}: {naira(u.amount)} from {u.guarantorName}&apos;s savings (attempt {u.attemptNumber ?? '—'})
+                {u.reversed ? ' — reversed' : ''}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{GUARANTEE_USAGE_NOTICE}</p>
+        </Card>
       )}
 
       <Card className="p-4 space-y-2">

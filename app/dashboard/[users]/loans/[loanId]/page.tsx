@@ -4,7 +4,8 @@ import { getLoanPlanById } from '@/models/loans/query'
 import { LoanDetailsClient } from '@/components/loans/LoanDetailsClient'
 import { getLoanPayoutAccount } from '@/models/loans/query'
 import { ShieldAlert } from 'lucide-react'
-import { getMyRecoveryNoticesQuery } from '@/models/recovery/query'
+import { getGuaranteeUsageRecordsQuery, getMyRecoveryNoticesQuery } from '@/models/recovery/query'
+import { GuaranteeUsageRecords } from '@/components/recovery/GuaranteeUsageRecords'
 import { RecoveryNoticeBanner } from '@/components/recovery/RecoveryNoticeBanner'
 
 interface PageProps {
@@ -51,10 +52,15 @@ const LoanDetailsPage = async ({ params }: PageProps) => {
 
   const payout = await getLoanPayoutAccount(loan.userId)
   const notices = await getMyRecoveryNoticesQuery(loan.userId)
+  const usage = await getGuaranteeUsageRecordsQuery(loan.userId)
   return (
     <>
       <RecoveryNoticeBanner
         notices={notices.success ? notices.data.filter((n) => n.role === 'BORROWER' && n.loanId === loan.id) : []}
+      />
+      <GuaranteeUsageRecords
+        records={usage.success ? usage.data.filter((r) => r.label.startsWith('Loan')) : []}
+        role="BORROWER"
       />
       <LoanDetailsClient userId={profileId} loan={loan} payoutAccount={payout.success ? payout.data : null} />
     </>

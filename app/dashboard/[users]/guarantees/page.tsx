@@ -5,7 +5,8 @@ import { getMyLoanGuaranteeRequests } from '@/models/loans/query'
 import { getMyEAjoGuaranteeRequests } from '@/models/eajo/query'
 import { LoanGuaranteesClient } from '@/components/loans/LoanGuaranteesClient'
 import { EAjoGuaranteesSection } from '@/components/eajo/EAjoGuaranteesSection'
-import { getMyRecoveryNoticesQuery } from '@/models/recovery/query'
+import { getGuaranteeUsageRecordsQuery, getMyRecoveryNoticesQuery } from '@/models/recovery/query'
+import { GuaranteeUsageRecords } from '@/components/recovery/GuaranteeUsageRecords'
 import { RecoveryNoticeBanner } from '@/components/recovery/RecoveryNoticeBanner'
 
 interface PageProps {
@@ -30,10 +31,11 @@ export default async function GuaranteesPage({ params }: PageProps) {
     )
   }
 
-  const [loanRes, eajoRes, noticesRes] = await Promise.all([
+  const [loanRes, eajoRes, noticesRes, usageRes] = await Promise.all([
     getMyLoanGuaranteeRequests(profileId),
     getMyEAjoGuaranteeRequests(profileId),
     getMyRecoveryNoticesQuery(profileId),
+    getGuaranteeUsageRecordsQuery(profileId),
   ])
 
   if (!loanRes.success) {
@@ -49,6 +51,7 @@ export default async function GuaranteesPage({ params }: PageProps) {
       <RecoveryNoticeBanner
         notices={noticesRes.success ? noticesRes.data.filter((n) => n.role === 'GUARANTOR') : []}
       />
+      <GuaranteeUsageRecords records={usageRes.success ? usageRes.data : []} role='GUARANTOR' />
       <LoanGuaranteesClient rows={loanRes.data} canAct={loanRes.viewerIsGuarantor}>
         <EAjoGuaranteesSection
           rows={eajoRes.success ? eajoRes.data : []}

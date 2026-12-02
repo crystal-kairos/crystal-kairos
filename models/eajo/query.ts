@@ -144,10 +144,12 @@ type PeriodRow = {
   penaltyAssessed: Prisma.Decimal
   penaltyPaid: Prisma.Decimal
   penaltyWaived: Prisma.Decimal
+  contributionWrittenOff?: Prisma.Decimal
 }
 
 function periodView(p: PeriodRow, inReviewPeriodIds: Set<string>, today: string) {
-  const contributionOutstanding = Prisma.Decimal.max(0, p.contributionDue.minus(p.contributionPaid))
+  const contributionWrittenOff = p.contributionWrittenOff ?? new Prisma.Decimal(0)
+  const contributionOutstanding = Prisma.Decimal.max(0, p.contributionDue.minus(p.contributionPaid).minus(contributionWrittenOff))
   const penaltyOutstanding = Prisma.Decimal.max(0, p.penaltyAssessed.minus(p.penaltyPaid).minus(p.penaltyWaived))
   const totalOutstanding = contributionOutstanding.plus(penaltyOutstanding)
   const inReview = inReviewPeriodIds.has(p.id)
@@ -164,6 +166,7 @@ function periodView(p: PeriodRow, inReviewPeriodIds: Set<string>, today: string)
     dueDate: dateKey(p.dueDate)!,
     contributionDue: n(p.contributionDue),
     contributionPaid: n(p.contributionPaid),
+    contributionWrittenOff: n(contributionWrittenOff),
     penaltyAssessed: n(p.penaltyAssessed),
     penaltyOutstanding: n(penaltyOutstanding),
     totalOutstanding: n(totalOutstanding),

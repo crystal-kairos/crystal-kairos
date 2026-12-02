@@ -59,7 +59,7 @@ export async function getApplicantLoanExposure(
     select: {
       approvedAmount: true,
       requestedAmount: true,
-      instalments: { select: { principalPaid: true } },
+      instalments: { select: { principalPaid: true, principalWrittenOff: true } },
     },
   })
   let total = ZERO

@@ -292,6 +292,11 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
                     <td>{formatDay(i.dueDate)}</td>
                     <td className="text-right">
                       {formatNGN(i.principalPaid)} / {formatNGN(i.principalDue)}
+                      {i.principalWrittenOff + i.interestWrittenOff > 0 && (
+                        <div className="text-[11px] text-muted-foreground">
+                          written off {formatNGN(i.principalWrittenOff + i.interestWrittenOff)}
+                        </div>
+                      )}
                     </td>
                     <td className="text-right">
                       {formatNGN(i.interestPaid)} / {formatNGN(i.interestDue)}

@@ -313,15 +313,20 @@ stateDiagram-v2
     ON_HOLD --> CLOSED_PAID
     ELIGIBLE --> CLOSED_WAIVED: Waiver leaves nothing due (PENALTY_WAIVE)
     EXECUTED --> CLOSED_WAIVED
+    READY_FOR_EXECUTION --> CLOSED_WRITTEN_OFF: OWNER write-off (step-up, reason)
+    ELIGIBLE --> CLOSED_WRITTEN_OFF
+    NOTICE_ISSUED --> CLOSED_WRITTEN_OFF
+    EXECUTED --> CLOSED_WRITTEN_OFF
+    ON_HOLD --> CLOSED_WRITTEN_OFF
 ```
 
 - Every transition is a conditional update (`transition()`), under the borrower's (and guarantor's) member lock, and writes a `RecoveryAction` row and an audit event.
 - **Paused:** a case never advances while a receipt for its obligation is in review (`SUBMITTED`), or while `ON_HOLD`; execution is refused in both cases.
-- `CLOSED_WRITTEN_OFF` exists in the enum but no transition reaches it yet (write-off is OWNER-only and waits for OQ-19).
+- `CLOSED_WRITTEN_OFF`: OWNER-only write-off of everything still due (OQ-19 option a); refused while a receipt is in review and, for e-ajo, before the payout. A written-off case is never reopened.
 - `closeSettledRecoveryCases` runs at the end of every loan/e-ajo `recalculateLatenessInTx`, so confirmations, wallet payments, reversals and waivers close settled cases.
 - **Waterfall Order (per execution):**
   1. Debtor's available wallet credit
-  2. Debtor's savings principal not reserved for other members' guarantees (matured plans first, then the newest active lots; lots of plans before maturity lose their accrued interest). For an e-ajo obligation, savings locked for the member's own loan are not used (OQ-21).
+  2. Debtor's savings principal not reserved for other members' guarantees (matured plans first, then the newest active lots; lots of plans before maturity lose their accrued interest, OQ-20). For an e-ajo obligation, savings locked for the member's own loan are not used (OQ-21).
   3. Only when step 2 is exhausted and the approver ticks the separate confirmation: the guarantor's savings, up to the reservation of this loan/participation and never touching their other reservations. E-ajo: only after the payout was paid (OQ-21).
   Within each step: penalties → interest → principal (contribution).
 

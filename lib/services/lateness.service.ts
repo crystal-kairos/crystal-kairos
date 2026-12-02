@@ -219,6 +219,17 @@ async function recalculateLoanLatenessInTx(
     }),
   )
 
+  // P3-06B write-off (OQ-19): a written-off amount is settled from its write-off date for penalty
+  // purposes (no accrual afterwards), but it is never counted as paid.
+  const loanWriteOffSlices: ValueDatedAllocationSlice[] = loan.instalments
+    .filter((i) => i.writtenOffOn && i.principalWrittenOff.plus(i.interestWrittenOff).gt(0))
+    .map((i) => ({
+      periodId: i.id,
+      componentType: PaymentComponentType.PRINCIPAL,
+      amount: i.principalWrittenOff.plus(i.interestWrittenOff),
+      valueDate: i.writtenOffOn as Date,
+    }))
+
   const shieldSubmissions = await loadShieldSubmissionSlices(tx, {
     memberId: loan.userId,
     targetType: AllocationTargetType.LOAN,
@@ -258,7 +269,7 @@ async function recalculateLoanLatenessInTx(
       principalDue: i.principalDue,
       interestDue: i.interestDue,
     })),
-    activeAllocations,
+    activeAllocations: [...activeAllocations, ...loanWriteOffSlices],
     existingAccruals,
     shieldSubmissions,
     reverseAccrualsAfterAsOf: params.reverseAccrualsAfterAsOf,
@@ -417,11 +428,11 @@ async function recalculateLoanLatenessInTx(
   for (const inst of updatedInstalments) {
     const outPrincipal = Prisma.Decimal.max(
       0,
-      toDecimal(inst.principalDue).minus(inst.principalPaid),
+      toDecimal(inst.principalDue).minus(inst.principalPaid).minus(inst.principalWrittenOff),
     )
     const outInterest = Prisma.Decimal.max(
       0,
-      toDecimal(inst.interestDue).minus(inst.interestPaid),
+      toDecimal(inst.interestDue).minus(inst.interestPaid).minus(inst.interestWrittenOff),
     )
     const outPenalty = Prisma.Decimal.max(
       0,
@@ -529,6 +540,16 @@ async function recalculateEAjoLatenessInTx(
     }),
   )
 
+  // P3-06B write-off (OQ-19): see the loan branch.
+  const eajoWriteOffSlices: ValueDatedAllocationSlice[] = member.contributionPeriods
+    .filter((p) => p.writtenOffOn && p.contributionWrittenOff.gt(0))
+    .map((p) => ({
+      periodId: p.id,
+      componentType: PaymentComponentType.CONTRIBUTION,
+      amount: p.contributionWrittenOff,
+      valueDate: p.writtenOffOn as Date,
+    }))
+
   const shieldSubmissions = await loadShieldSubmissionSlices(tx, {
     memberId: member.userId,
     targetType: AllocationTargetType.EAJO,
@@ -578,7 +599,7 @@ async function recalculateEAjoLatenessInTx(
       dueDate: p.dueDate,
       contributionDue: p.contributionDue,
     })),
-    activeAllocations,
+    activeAllocations: [...activeAllocations, ...eajoWriteOffSlices],
     existingAccruals,
     shieldSubmissions,
     reverseAccrualsAfterAsOf: params.reverseAccrualsAfterAsOf,

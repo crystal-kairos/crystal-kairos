@@ -478,7 +478,7 @@ export async function applyWalletInTx(
         )
         const contribDue = Math.max(
           0,
-          Number(p.contributionDue) - Number(p.contributionPaid),
+          Number(p.contributionDue) - Number(p.contributionPaid) - Number(p.contributionWrittenOff),
         )
         if (penDue + contribDue > 0) {
           periodItems.push({
@@ -568,7 +568,7 @@ export async function applyWalletInTx(
             )
             const contribDue = Math.max(
               0,
-              Number(p.contributionDue) - Number(p.contributionPaid),
+              Number(p.contributionDue) - Number(p.contributionPaid) - Number(p.contributionWrittenOff),
             )
             if (penDue + contribDue > 0) {
               periodItems.push({
@@ -655,7 +655,7 @@ export async function applyWalletInTx(
           )
           const contribDue = Math.max(
             0,
-            Number(p.contributionDue) - Number(p.contributionPaid),
+            Number(p.contributionDue) - Number(p.contributionPaid) - Number(p.contributionWrittenOff),
           )
           if (penDue + contribDue > 0) {
             periodItems.push({

@@ -851,18 +851,21 @@ model EAjoPayout {
 }
 
 model EAjoContributionPeriod {
-  id               String              @id @default(uuid())
-  eajoMemberId     String
-  periodNumber     Int
-  dueDate          DateTime            @db.Date
-  contributionDue  Decimal             @db.Decimal(15, 2)
-  contributionPaid Decimal             @default(0) @db.Decimal(15, 2)
-  penaltyAssessed  Decimal             @default(0) @db.Decimal(15, 2)
-  penaltyPaid      Decimal             @default(0) @db.Decimal(15, 2)
-  penaltyWaived    Decimal             @default(0) @db.Decimal(15, 2)
-  status           PaymentPeriodStatus @default(PENDING)
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  id                     String              @id @default(uuid())
+  eajoMemberId           String
+  periodNumber           Int
+  dueDate                DateTime            @db.Date
+  contributionDue        Decimal             @db.Decimal(15, 2)
+  contributionPaid       Decimal             @default(0) @db.Decimal(15, 2)
+  penaltyAssessed        Decimal             @default(0) @db.Decimal(15, 2)
+  penaltyPaid            Decimal             @default(0) @db.Decimal(15, 2)
+  penaltyWaived          Decimal             @default(0) @db.Decimal(15, 2)
+  // P3-06B write-off (OQ-19 option a): settled without payment; penalties written off go to penaltyWaived
+  contributionWrittenOff Decimal             @default(0) @db.Decimal(15, 2)
+  writtenOffOn           DateTime?           @db.Date
+  status                 PaymentPeriodStatus @default(PENDING)
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
 
   eajoMember EAjoMember           @relation(fields: [eajoMemberId], references: [id], onDelete: Restrict)
   penalties  EAjoPenaltyAccrual[]
@@ -1199,6 +1202,10 @@ model LoanInstalment {
   penaltyAssessed      Decimal             @default(0) @db.Decimal(15, 2) // net of value-date reversals
   penaltyPaid          Decimal             @default(0) @db.Decimal(15, 2)
   penaltyWaived        Decimal             @default(0) @db.Decimal(15, 2)
+  // P3-06B write-off (OQ-19 option a): settled without payment; penalties written off go to penaltyWaived
+  principalWrittenOff  Decimal             @default(0) @db.Decimal(15, 2)
+  interestWrittenOff   Decimal             @default(0) @db.Decimal(15, 2)
+  writtenOffOn         DateTime?           @db.Date
   interestRecognisedAt DateTime?
   status               PaymentPeriodStatus @default(PENDING)
   createdAt            DateTime            @default(now())
@@ -1786,6 +1793,7 @@ enum RecoveryActionType {
   EXECUTED
   CLOSED_PAID
   CLOSED_WAIVED
+  WRITTEN_OFF
 }
 
 enum RecoveryFundingSource {

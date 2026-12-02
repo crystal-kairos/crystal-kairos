@@ -48,6 +48,8 @@ export const serializeInstalment = (inst: {
   penaltyAssessed: DecimalLike
   penaltyPaid: DecimalLike
   penaltyWaived: DecimalLike
+  principalWrittenOff?: DecimalLike
+  interestWrittenOff?: DecimalLike
 }) => ({
   id: inst.id,
   instalmentNumber: inst.instalmentNumber,
@@ -60,6 +62,8 @@ export const serializeInstalment = (inst: {
   penaltyAssessed: Number(inst.penaltyAssessed),
   penaltyPaid: Number(inst.penaltyPaid),
   penaltyWaived: Number(inst.penaltyWaived),
+  principalWrittenOff: Number(inst.principalWrittenOff ?? 0),
+  interestWrittenOff: Number(inst.interestWrittenOff ?? 0),
 })
 
 export type SerializedLoanQuote = ReturnType<typeof serializeLoanQuote>

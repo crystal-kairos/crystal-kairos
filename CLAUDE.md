@@ -341,7 +341,18 @@ performance work (P5-03) waits for it.
     reservation (`reservedAmount += amount`) — `refreshEAjoParticipant` already subtracts active guarantor fundings from the
     e-ajo advance; (c) let the next job run reopen the case (`openCaseIfEligible` reopens a `CLOSED_PAID` case).
   - **P3-11:** settlement uses the same waterfall; the guide requires **OWNER approval for the guarantor stage** in
-    settlement cases (`executeRecovery` currently needs `RECOVERY_EXECUTE` only). Write-off waits for OQ-19.
+    settlement cases (`executeRecovery` currently needs `RECOVERY_EXECUTE` only). Reuse `writeOffCase` for write-offs.
+  - **Write-off (OQ-19 option a):** `LoanInstalment.principalWrittenOff`/`interestWrittenOff`,
+    `EAjoContributionPeriod.contributionWrittenOff` (+ `writtenOffOn`); written-off penalties are in `penaltyWaived`.
+    **Every new "still owed" calculation must subtract them** (use `instalmentOutstanding` / `getLoanInstalmentOutstanding` /
+    `getEAjoPeriodOutstanding`). The lateness engine feeds them to the planners as slices dated `writtenOffOn`, never as paid.
+    **P3-09:** reversing a payment on a written-off instalment can make it owed again (paid falls, write-off stays);
+    there is no "un-write-off" yet. **P5-01:** include the write-off columns in the instalment/period invariants.
+  - **Guarantor usage record (OQ-22):** `getGuaranteeUsageRecordsQuery` (borrower, guarantor) and the case screen show when a
+    guarantor's savings paid a debt, for reference/disputes only; the app does not track or collect what the borrower owes
+    the guarantor. Keep that wording (`GUARANTEE_USAGE_NOTICE`) when P4-02 adds in-app notices.
+  - **Wave 3 owner gate:** the owner confirmed the defaults for dual control (A-19), the wallet-withdrawal minimum (A-15)
+    and `finalNoticeDays` = 7 (A-10) on 2026-12-02.
   - **P4-02:** recovery notices are emails through `deliverRecoveryNotices` (`lib/services/recovery-notifications.ts`):
     staff summary on new/ready cases, final notice to debtor (and guarantor when the guarantor stage may apply), execution
     result to debtor and guarantor. Add in-app copies; members already see notices on the loan, e-ajo and Guarantees pages.
@@ -357,7 +368,7 @@ performance work (P5-03) waits for it.
 | P3-05 | Done | E-ajo slots/payouts; see hand-over notes "P3-05 → …" |
 | P3-06 | Done | Wallet application (`applyWallet`), value-date lateness engine (`recalculateLateness` in `lib/domain/lateness.ts` & `lib/services/lateness.service.ts`), jobs in `lib/jobs/{penalties,wallet-auto-apply,interest-recognition}.job.ts`; see hand-over notes |
 | P4-01 | Done | Resend provider migration, signed delivery webhook, stable idempotency, domain runbook |
-| P3-06B | Done | Recovery cases (`lib/services/recovery.service.ts`, `recovery-obligation.service.ts`, `lib/domain/recovery.ts`, job `lib/jobs/recovery-cases.job.ts`, `/admin/recovery`); write-off disabled (OQ-19); OQ-20 … OQ-22 open; see hand-over notes |
+| P3-06B | Done | Recovery cases (`lib/services/recovery.service.ts`, `recovery-obligation.service.ts`, `lib/domain/recovery.ts`, job `lib/jobs/recovery-cases.job.ts`, `/admin/recovery`); OWNER write-off (OQ-19 a); OQ-19 … OQ-22 resolved; see hand-over notes |
 | P3-07 | Not started | |
 | P3-08 | Not started | |
 | P3-09 | Not started | |

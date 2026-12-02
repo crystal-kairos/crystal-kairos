@@ -157,14 +157,20 @@ export async function executeRecoveryAction(input: {
   }
 }
 
-/** OWNER-only write-off. Disabled until the owner decides OQ-19; always returns the reason. */
+const writeOffSchema = z.object({
+  caseId: caseIdSchema,
+  reason: z.string().trim().min(3, 'Give a reason for the write-off.').max(500),
+})
+
+/** OWNER-only write-off of what is still due on a case (OQ-19 option a). Requires a fresh step-up. */
 export async function writeOffRecoveryCaseAction(input: { caseId: string; reason: string }) {
   try {
     const owner = await requireOwner()
     await requireStepUp(owner)
-    const id = caseIdSchema.parse(input.caseId)
-    await writeOffCase({ caseId: id, staff: owner, reason: input.reason })
-    return { success: true as const }
+    const data = writeOffSchema.parse(input)
+    const res = await writeOffCase({ caseId: data.caseId, staff: owner, reason: data.reason })
+    revalidateRecovery(data.caseId)
+    return { success: true as const, data: { writtenOff: res.writtenOff.toFixed(2) } }
   } catch (error) {
     const err = toActionErrorResult(error, { actionName: 'writeOffRecoveryCaseAction' })
     return { success: false as const, error: err.error, code: err.code, fieldErrors: err.fieldErrors, correlationId: err.correlationId }

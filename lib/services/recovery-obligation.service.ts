@@ -60,6 +60,8 @@ export interface RecoveryObligation {
    */
   guarantorStageAllowed: boolean
   guarantorStageNote: string | null
+  /** E-ajo: the participant's payout was paid (the advance exists). Loans: always true. */
+  payoutPaid: boolean
 }
 
 function pos(v: Prisma.Decimal): Prisma.Decimal {
@@ -96,8 +98,8 @@ export async function loadRecoveryObligation(
     if (!inst) return null
     const due: ComponentAmounts = {
       penalty: pos(inst.penaltyAssessed.minus(inst.penaltyPaid).minus(inst.penaltyWaived)),
-      interest: pos(inst.interestDue.minus(inst.interestPaid)),
-      principal: pos(inst.principalDue.minus(inst.principalPaid)),
+      interest: pos(inst.interestDue.minus(inst.interestPaid).minus(inst.interestWrittenOff)),
+      principal: pos(inst.principalDue.minus(inst.principalPaid).minus(inst.principalWrittenOff)),
     }
     const paidOn = await pendingSubmissionPaidOn(tx, {
       memberId: inst.loan.userId,
@@ -130,6 +132,7 @@ export async function loadRecoveryObligation(
       reservation,
       guarantorStageAllowed: Boolean(reservation),
       guarantorStageNote: reservation ? null : 'This loan has no active guarantee reservation.',
+      payoutPaid: true,
     }
   }
 
@@ -143,7 +146,7 @@ export async function loadRecoveryObligation(
   const due: ComponentAmounts = {
     penalty: pos(period.penaltyAssessed.minus(period.penaltyPaid).minus(period.penaltyWaived)),
     interest: ZERO,
-    principal: pos(period.contributionDue.minus(period.contributionPaid)),
+    principal: pos(period.contributionDue.minus(period.contributionPaid).minus(period.contributionWrittenOff)),
   }
   const paidOn = await pendingSubmissionPaidOn(tx, {
     memberId: period.eajoMember.userId,
@@ -182,6 +185,7 @@ export async function loadRecoveryObligation(
       : payoutPaid
         ? null
         : 'The guarantor can only be used after this participant has received the payout.',
+    payoutPaid,
   }
 }
 

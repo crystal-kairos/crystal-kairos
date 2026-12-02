@@ -951,23 +951,165 @@ export async function waivePenalties(
 }
 
 // ---------------------------------------------------------------------------
-// Write-off (OWNER only) — pending owner decision OQ-19
+// Write-off (OWNER only, OQ-19 option a)
 // ---------------------------------------------------------------------------
 
 /**
- * Write-off is OWNER-only (§2.4). How a written-off instalment or contribution is represented
- * (it must stop being "outstanding" everywhere without being counted as paid) is an open owner
- * decision (OQ-19), so this path is disabled and refuses with a clear message.
+ * Writes off what is still due on the case's obligation (§2.4, owner decision OQ-19 option a).
+ * OWNER only (the action layer also requires step-up). The amounts are recorded on the instalment
+ * (`principalWrittenOff`, `interestWrittenOff`) or contribution period (`contributionWrittenOff`)
+ * and penalties are added to `penaltyWaived`, so they stop being outstanding everywhere; the
+ * journal books them as bad debt (Dr BAD_DEBT_EXPENSE / Cr the receivables). Penalties stop from the
+ * write-off date. Reservations are released only afterwards, by the normal refresh (lower exposure,
+ * completion). E-ajo arrears can be written off only after the payout (before it the cooperative
+ * has advanced nothing; cancel the participation instead).
  */
-export async function writeOffCase(params: { caseId: string; staff: StaffActor; reason: string }) {
+export async function writeOffCase(
+  params: { caseId: string; staff: StaffActor; reason: string; today?: string },
+  db: Db = prisma,
+) {
   if (params.staff.role !== UserRole.OWNER) {
     throw new AppError('FORBIDDEN', 'Only the cooperative owner can write off a debt.', { statusCode: 403 })
   }
-  throw new AppError(
-    'WRITE_OFF_NOT_AVAILABLE',
-    'Writing off a debt is not available yet: it is waiting for an owner decision (OQ-19).',
-    { statusCode: 409 },
-  )
+  const reason = params.reason?.trim()
+  if (!reason) throw new AppError('REASON_REQUIRED', 'Give a reason for the write-off.', { statusCode: 422 })
+  const today = params.today ?? lagosToday()
+
+  return db.$transaction(async (tx) => {
+    const c = await lockCase(tx, params.caseId)
+    if (!RECOVERY_OPEN_STATUSES.includes(c.status)) throw err('INVALID_STATE', 'This case is closed.')
+    const current = await loadObligationOrThrow(tx, c)
+    if (current.inReview) {
+      throw err('OBLIGATION_IN_REVIEW', 'A receipt for this obligation is waiting for review. Review it first.')
+    }
+    if (c.obligationType === RecoveryObligationType.EAJO_PERIOD && !current.payoutPaid) {
+      throw err(
+        'WRITE_OFF_BEFORE_PAYOUT',
+        'E-ajo arrears can only be written off after the participant has received the payout. Cancel the participation instead.',
+      )
+    }
+    if (current.productOpen) await syncLateness(tx, current, today, params.staff.id)
+    const obligation = await loadObligationOrThrow(tx, c)
+    const due = obligation.due
+    if (obligation.outstanding.lte(0)) throw err('NOTHING_DUE', 'Nothing is due on this obligation any more.', 422)
+
+    const writtenOffOn = parseDateOnly(today)
+    const isLoan = c.obligationType === RecoveryObligationType.LOAN_INSTALMENT
+    const targetId = (isLoan ? c.loanId : c.eajoMemberId) as string
+    if (isLoan) {
+      await tx.loanInstalment.update({
+        where: { id: c.obligationId },
+        data: {
+          principalWrittenOff: { increment: due.principal },
+          interestWrittenOff: { increment: due.interest },
+          penaltyWaived: { increment: due.penalty },
+          writtenOffOn,
+        },
+      })
+      await tx.loan.update({ where: { id: targetId }, data: { isDefaulted: true } })
+    } else {
+      await tx.eAjoContributionPeriod.update({
+        where: { id: c.obligationId },
+        data: {
+          contributionWrittenOff: { increment: due.principal },
+          penaltyWaived: { increment: due.penalty },
+          writtenOffOn,
+        },
+      })
+    }
+
+    const eajoCredit = isLoan
+      ? null
+      : (await getEAjoContributionCreditAccounts(tx, [targetId])).get(targetId) ??
+        LedgerAccountType.EAJO_ADVANCE_RECEIVABLE
+    const credit = (accountType: LedgerAccountType, amount: Prisma.Decimal): JournalLineInput => ({
+      accountType,
+      debit: 0,
+      credit: amount,
+      memberId: c.borrowerId,
+      accountRefType: isLoan ? 'LOAN' : 'EAJO',
+      accountRefId: targetId,
+    })
+    const lines: JournalLineInput[] = [
+      { accountType: LedgerAccountType.BAD_DEBT_EXPENSE, debit: obligation.outstanding, credit: 0 },
+    ]
+    if (due.penalty.gt(0)) {
+      lines.push(
+        credit(isLoan ? LedgerAccountType.LOAN_PENALTY_RECEIVABLE : LedgerAccountType.EAJO_PENALTY_RECEIVABLE, due.penalty),
+      )
+    }
+    if (due.interest.gt(0)) lines.push(credit(LedgerAccountType.LOAN_INTEREST_RECEIVABLE, due.interest))
+    if (due.principal.gt(0)) {
+      lines.push(credit(isLoan ? LedgerAccountType.LOAN_RECEIVABLE_PRINCIPAL : (eajoCredit as LedgerAccountType), due.principal))
+    }
+    const entry = await postJournalEntry(tx, {
+      sourceType: 'RECOVERY_WRITE_OFF',
+      sourceId: c.id,
+      idempotencyKey: `recovery-writeoff:${c.id}`,
+      description: `Write-off of ${describeObligation(obligation)} (recovery case ${c.id})`,
+      effectiveDate: writtenOffOn,
+      postedById: params.staff.id,
+      reason,
+      lines,
+    })
+
+    await transition(tx.recoveryCase, c.id, c.status, {
+      status: RecoveryCaseStatus.CLOSED_WRITTEN_OFF,
+      statusBeforeHold: null,
+      closedAt: new Date(),
+      closedById: params.staff.id,
+      closureReason: reason,
+    })
+    const details = {
+      penalty: due.penalty.toFixed(2),
+      interest: due.interest.toFixed(2),
+      principal: due.principal.toFixed(2),
+      journalEntryId: entry.id,
+      writtenOffOn: today,
+    }
+    await addAction(tx, {
+      caseId: c.id,
+      type: RecoveryActionType.WRITTEN_OFF,
+      actorId: params.staff.id,
+      fromStatus: c.status,
+      toStatus: RecoveryCaseStatus.CLOSED_WRITTEN_OFF,
+      reason,
+      amount: obligation.outstanding,
+      details,
+    })
+    await recordAuditEvent(
+      {
+        actorId: params.staff.id,
+        actorRole: params.staff.role,
+        affectedUserId: c.borrowerId,
+        action: AuditAction.RECOVERY_CASE_CLOSED,
+        entityType: 'RecoveryCase',
+        entityId: c.id,
+        outcome: AuditOutcome.SUCCESS,
+        beforeState: { status: c.status },
+        afterState: { status: RecoveryCaseStatus.CLOSED_WRITTEN_OFF },
+        metadata: { writtenOff: obligation.outstanding.toFixed(2), reason, ...details },
+      },
+      tx,
+    )
+
+    // Statuses, exposure and reservations follow from the new balances (released only now).
+    if (obligation.eajoMemberId) {
+      await afterEAjoAllocationsChanged(tx, [obligation.eajoMemberId], { actorId: params.staff.id, today })
+    }
+    await recalculateLatenessInTx(tx, {
+      obligationType: isLoan ? 'LOAN' : 'EAJO',
+      obligationId: targetId,
+      asOf: today,
+      actorId: params.staff.id,
+    })
+    return {
+      caseId: c.id,
+      writtenOff: obligation.outstanding,
+      components: due,
+      journalEntryId: entry.id,
+    }
+  }, TX_OPTIONS)
 }
 
 // ---------------------------------------------------------------------------
@@ -1459,7 +1601,11 @@ export async function executeRecovery(input: ExecuteRecoveryInput, db: Db = pris
         subject: 'Overdue amount recovered',
         message:
           `${formatNaira(plan.total)} was recovered for your ${what}: ${parts.join(', ')}.` +
-          (residual.gt(0) ? ` ${formatNaira(residual)} is still due.` : ' Nothing more is due on it.'),
+          (residual.gt(0) ? ` ${formatNaira(residual)} is still due.` : ' Nothing more is due on it.') +
+          (plan.guarantor.gt(0)
+            ? ' The use of your guarantor\'s savings is recorded in the app for reference and disputes; Crystal Kairos does not' +
+              ' collect it for the guarantor, and you settle it with your guarantor yourselves.'
+            : ''),
       },
     ]
     if (plan.guarantor.gt(0) && preview.availability.guarantorId) {
@@ -1468,7 +1614,8 @@ export async function executeRecovery(input: ExecuteRecoveryInput, db: Db = pris
         subject: 'Your guaranteed savings were used',
         message:
           `${formatNaira(plan.guarantor)} of your reserved savings was used to recover an overdue ${what} of a ` +
-          'member you guarantee, as allowed by the guarantee you accepted.',
+          'member you guarantee, as allowed by the guarantee you accepted. The record is in the app (Guarantees page) for ' +
+          'reference and disputes. Crystal Kairos does not collect this amount for you: you settle it with the member yourselves.',
       })
     }
 

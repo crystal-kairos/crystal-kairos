@@ -243,6 +243,25 @@ export async function getRecoveryCaseQuery(caseId: string) {
         })
       : null
 
+    const guarantorFundings = await prisma.recoveryFunding.findMany({
+      where: { caseId: c.id, source: 'GUARANTOR_SAVINGS' },
+      orderBy: { createdAt: 'asc' },
+      include: { payer: { select: { name: true } }, action: { select: { id: true, attemptNumber: true, createdAt: true } } },
+    })
+    const guarantorUsage = new Map<string, { id: string; attemptNumber: number | null; usedOn: string; guarantorName: string; amount: number; reversed: boolean }>()
+    for (const f of guarantorFundings) {
+      const row = guarantorUsage.get(f.action.id) ?? {
+        id: f.action.id,
+        attemptNumber: f.action.attemptNumber,
+        usedOn: formatDateOnly(f.action.createdAt),
+        guarantorName: f.payer.name,
+        amount: 0,
+        reversed: Boolean(f.reversedAt),
+      }
+      row.amount += Number(f.amount)
+      guarantorUsage.set(f.action.id, row)
+    }
+
     const isOpen = RECOVERY_OPEN_STATUSES.includes(c.status)
     let preview: SerializedRecoveryPreview | null = null
     let previewError: string | null = null
@@ -321,6 +340,7 @@ export async function getRecoveryCaseQuery(caseId: string) {
           details: a.details as Record<string, unknown> | null,
           createdAt: a.createdAt.toISOString(),
         })),
+        guarantorUsage: [...guarantorUsage.values()].map((u) => ({ ...u, amount: u.amount.toFixed(2) })),
         preview,
         previewError,
         permissions: {
@@ -446,5 +466,77 @@ export async function getMyRecoveryNoticesQuery(userId: string) {
     return { success: true as const, data: result }
   } catch (error) {
     return fail(error, 'getMyRecoveryNoticesQuery')
+  }
+}
+
+export interface GuaranteeUsageRecord {
+  id: string
+  caseId: string
+  role: 'GUARANTOR' | 'BORROWER'
+  usedOn: string
+  amount: string
+  borrowerName: string
+  guarantorName: string
+  label: string
+  reversed: boolean
+}
+
+/**
+ * When a guarantor's savings paid a borrower's overdue debt (owner decision OQ-22). Kept for
+ * reference and disputes only: the cooperative does not collect the amount for the guarantor.
+ * The member sees the records where they are the guarantor or the borrower.
+ */
+export async function getGuaranteeUsageRecordsQuery(userId: string) {
+  try {
+    await requireMemberOrStaffWithPermission(userId, [AdminPermission.MEMBERS_READ, ...RECOVERY_VIEW_PERMISSIONS])
+    const fundings = await prisma.recoveryFunding.findMany({
+      where: {
+        source: 'GUARANTOR_SAVINGS',
+        OR: [{ payerId: userId }, { recoveryCase: { borrowerId: userId } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        payer: { select: { name: true } },
+        action: { select: { id: true, createdAt: true, details: true } },
+        recoveryCase: {
+          select: { id: true, borrowerId: true, obligationType: true, obligationId: true, borrower: { select: { name: true } } },
+        },
+      },
+    })
+    const byAction = new Map<string, GuaranteeUsageRecord>()
+    const labels = new Map<string, string>()
+    for (const f of fundings) {
+      const c = f.recoveryCase
+      if (!labels.has(c.id)) {
+        const o = await loadRecoveryObligation(prisma, c.obligationType, c.obligationId)
+        labels.set(
+          c.id,
+          c.obligationType === RecoveryObligationType.LOAN_INSTALMENT
+            ? `Loan instalment ${o?.sequenceNumber ?? ''}`
+            : `E-ajo contribution ${o?.sequenceNumber ?? ''}`,
+        )
+      }
+      const existing = byAction.get(f.action.id)
+      const valueDate = (f.action.details as { valueDate?: string } | null)?.valueDate
+      if (existing) {
+        existing.amount = (Number(existing.amount) + Number(f.amount)).toFixed(2)
+        existing.reversed = existing.reversed && Boolean(f.reversedAt)
+        continue
+      }
+      byAction.set(f.action.id, {
+        id: f.action.id,
+        caseId: c.id,
+        role: f.payerId === userId ? 'GUARANTOR' : 'BORROWER',
+        usedOn: valueDate ?? formatDateOnly(f.action.createdAt),
+        amount: f.amount.toFixed(2),
+        borrowerName: c.borrower.name,
+        guarantorName: f.payer.name,
+        label: labels.get(c.id) ?? '',
+        reversed: Boolean(f.reversedAt),
+      })
+    }
+    return { success: true as const, data: [...byAction.values()] }
+  } catch (error) {
+    return fail(error, 'getGuaranteeUsageRecordsQuery')
   }
 }

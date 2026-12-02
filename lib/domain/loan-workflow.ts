@@ -166,6 +166,9 @@ export interface InstalmentBalanceInput {
   penaltyAssessed: DecimalValue
   penaltyPaid: DecimalValue
   penaltyWaived: DecimalValue
+  /** P3-06B write-off (OQ-19): settled without payment. */
+  principalWrittenOff?: DecimalValue | null
+  interestWrittenOff?: DecimalValue | null
 }
 
 export interface InstalmentOutstanding {
@@ -177,8 +180,14 @@ export interface InstalmentOutstanding {
 }
 
 export function instalmentOutstanding(i: InstalmentBalanceInput): InstalmentOutstanding {
-  const principal = Prisma.Decimal.max(ZERO, toDecimal(i.principalDue).minus(toDecimal(i.principalPaid)))
-  const interest = Prisma.Decimal.max(ZERO, toDecimal(i.interestDue).minus(toDecimal(i.interestPaid)))
+  const principal = Prisma.Decimal.max(
+    ZERO,
+    toDecimal(i.principalDue).minus(toDecimal(i.principalPaid)).minus(toDecimal(i.principalWrittenOff ?? 0)),
+  )
+  const interest = Prisma.Decimal.max(
+    ZERO,
+    toDecimal(i.interestDue).minus(toDecimal(i.interestPaid)).minus(toDecimal(i.interestWrittenOff ?? 0)),
+  )
   const penalty = Prisma.Decimal.max(
     ZERO,
     toDecimal(i.penaltyAssessed).minus(toDecimal(i.penaltyPaid)).minus(toDecimal(i.penaltyWaived)),
@@ -217,13 +226,13 @@ export function computeSettlementQuote(instalments: InstalmentBalanceInput[]): S
   }
 }
 
-/** Principal still owed on a disbursed loan = approved principal − principal repaid. */
+/** Principal still owed on a disbursed loan = approved principal − principal repaid − principal written off. */
 export function principalOutstanding(
   approvedPrincipal: DecimalValue,
-  instalments: Pick<InstalmentBalanceInput, 'principalPaid'>[],
+  instalments: Pick<InstalmentBalanceInput, 'principalPaid' | 'principalWrittenOff'>[],
 ): Prisma.Decimal {
   let repaid = ZERO
-  for (const i of instalments) repaid = repaid.plus(toDecimal(i.principalPaid))
+  for (const i of instalments) repaid = repaid.plus(toDecimal(i.principalPaid)).plus(toDecimal(i.principalWrittenOff ?? 0))
   return Prisma.Decimal.max(ZERO, toDecimal(approvedPrincipal).minus(repaid))
 }
 

@@ -71,8 +71,8 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
     [instalments],
   )
   const outstandingOf = (i: LoanData['instalments'][number]) =>
-    Math.max(0, i.principalDue - i.principalPaid) +
-    Math.max(0, i.interestDue - i.interestPaid) +
+    Math.max(0, i.principalDue - i.principalPaid - (i.principalWrittenOff ?? 0)) +
+    Math.max(0, i.interestDue - i.interestPaid - (i.interestWrittenOff ?? 0)) +
     Math.max(0, i.penaltyAssessed - i.penaltyPaid - i.penaltyWaived)
 
   const run = (fn: () => Promise<{ success: boolean; error?: string }>, ok: string, after?: () => void) =>

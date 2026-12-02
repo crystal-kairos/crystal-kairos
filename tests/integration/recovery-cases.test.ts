@@ -56,6 +56,8 @@ import {
 import { runRecoveryCasesJob } from '@/lib/jobs/recovery-cases.job'
 import { applyWallet, getWalletSummary } from '@/lib/services/wallet.service'
 import { executeRecoveryAction } from '@/models/recovery/actions'
+import { getGuaranteeUsageRecordsQuery } from '@/models/recovery/query'
+import { getApplicantLoanExposure } from '@/lib/services/loan-capacity.service'
 import { deliverRecoveryNotices } from '@/lib/services/recovery-notifications'
 import { recalculateLateness } from '@/lib/services/lateness.service'
 
@@ -414,7 +416,7 @@ describe('P3-06B — Recovery cases, final notice and admin-approved execution (
     expect((await getWalletSummary(borrower.id)).totalBalance.toFixed(2)).toBe('5000.00')
     expect((await caseFor(inst1.id))!.executionAttempts).toBe(0)
 
-    // Write-off is OWNER-only and disabled pending OQ-19.
+    // Write-off is OWNER-only.
     await expect(writeOffCase({ caseId: c.id, staff: manager, reason: 'x' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
@@ -578,6 +580,19 @@ describe('P3-06B — Recovery cases, final notice and admin-approved execution (
 
     const fundings = await prisma.recoveryFunding.findMany({ where: { caseId: c.id } })
     expect(fundings.map((f) => f.source).sort()).toEqual(['GUARANTOR_SAVINGS', 'OWN_SAVINGS', 'WALLET'])
+
+    // OQ-22: the guarantor and the borrower can both see when the guarantor's savings were used.
+    mockSessionHolder.session = { user: { id: guarantor.id, role: UserRole.USER, email: guarantor.email } }
+    const gView = await getGuaranteeUsageRecordsQuery(guarantor.id)
+    mockSessionHolder.session = { user: { id: borrower.id, role: UserRole.USER, email: borrower.email } }
+    const bView = await getGuaranteeUsageRecordsQuery(borrower.id)
+    const otherView = await getGuaranteeUsageRecordsQuery(guarantor.id) // borrower asking for someone else
+    mockSessionHolder.session = null
+    expect(gView.success && gView.data).toEqual([
+      expect.objectContaining({ role: 'GUARANTOR', amount: '49000.00', usedOn: '2026-03-06', label: 'Loan instalment 1', reversed: false }),
+    ])
+    expect(bView.success && bView.data).toEqual([expect.objectContaining({ role: 'BORROWER', amount: '49000.00' })])
+    expect(otherView.success).toBe(false)
   })
 
   it('never takes more than the guarantor can give without touching their other reservations', async () => {
@@ -768,6 +783,89 @@ describe('P3-06B — Recovery cases, final notice and admin-approved execution (
     await prisma.eAjoPayout.update({ where: { eajoMemberId: member.id }, data: { status: 'PAID' } })
     const after = await previewExecution({ caseId: c.id, today: '2026-02-26' })
     expect(after.withGuarantor.guarantor.toFixed(2)).toBe('10000.00')
+  })
+
+  it('lets only the OWNER write off a case: written-off amounts stop being owed, penalties stop, bad debt is booked', async () => {
+    const ownerRow = await prisma.user.findFirstOrThrow({ where: { role: UserRole.OWNER } })
+    const owner = { id: ownerRow.id, email: ownerRow.email, name: ownerRow.name, role: UserRole.OWNER, sessionVersion: 0, permissions: Object.values(AdminPermission) } as StaffActor
+    const borrower = await createUser('wo_borrower')
+    const guarantor = await createUser('wo_guarantor')
+    await createSavings(guarantor.id, 80000)
+    const { loan, inst1, reservation } = await createLoan(borrower.id, guarantor.id, 50000)
+    const c = await readyCase(inst1.id)
+    const exposureBefore = await getApplicantLoanExposure(borrower.id)
+
+    await expect(writeOffCase({ caseId: c.id, staff: manager, reason: 'Uncollectable' })).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(writeOffCase({ caseId: c.id, staff: owner, reason: ' ' })).rejects.toMatchObject({ code: 'REASON_REQUIRED' })
+
+    const res = await writeOffCase({ caseId: c.id, staff: owner, reason: 'Member emigrated, uncollectable', today: '2026-03-06' })
+    expect(res.writtenOff.toFixed(2)).toBe('89000.00')
+
+    const inst = await prisma.loanInstalment.findUniqueOrThrow({ where: { id: inst1.id } })
+    expect(inst.principalWrittenOff.toFixed(2)).toBe('50000.00')
+    expect(inst.interestWrittenOff.toFixed(2)).toBe('15000.00')
+    expect(inst.penaltyWaived.toFixed(2)).toBe('24000.00')
+    expect(inst.principalPaid.toFixed(2)).toBe('0.00') // never counted as paid
+    expect(inst.status).toBe(PaymentPeriodStatus.COMPLETED)
+    expect((await caseFor(inst1.id))!.status).toBe(RecoveryCaseStatus.CLOSED_WRITTEN_OFF)
+    const loanAfter = await prisma.loan.findUniqueOrThrow({ where: { id: loan.id } })
+    expect(loanAfter.isDefaulted).toBe(true)
+    expect(loanAfter.status).toBe(LoanStatus.ACTIVE) // instalment 2 is still owed
+
+    const lines = await journalLinesFor([res.journalEntryId])
+    expect(sumBy(lines, LedgerAccountType.BAD_DEBT_EXPENSE, 'debit').toFixed(2)).toBe('89000.00')
+    expect(sumBy(lines, LedgerAccountType.LOAN_PENALTY_RECEIVABLE, 'credit').toFixed(2)).toBe('24000.00')
+    expect(sumBy(lines, LedgerAccountType.LOAN_INTEREST_RECEIVABLE, 'credit').toFixed(2)).toBe('15000.00')
+    expect(sumBy(lines, LedgerAccountType.LOAN_RECEIVABLE_PRINCIPAL, 'credit').toFixed(2)).toBe('50000.00')
+
+    // No penalty accrues on instalment 1 after the write-off; exposure fell by the principal written off.
+    await recalculateLateness({ obligationType: 'LOAN', obligationId: loan.id, asOf: '2026-03-09' })
+    const later = await prisma.loanInstalment.findUniqueOrThrow({ where: { id: inst1.id } })
+    expect(later.penaltyAssessed.toFixed(2)).toBe('24000.00')
+    expect(later.status).toBe(PaymentPeriodStatus.COMPLETED)
+    expect(exposureBefore.minus(await getApplicantLoanExposure(borrower.id)).toFixed(2)).toBe('50000.00')
+    // The guarantor's reservation is not increased (released only as exposure falls).
+    const r = await prisma.guaranteeReservation.findUniqueOrThrow({ where: { id: reservation!.id } })
+    expect(r.reservedAmount.lte(50000)).toBe(true)
+    // The job does not reopen a written-off case.
+    await runRecoveryCasesJob({ asOf: '2026-03-10', notify: false })
+    expect((await caseFor(inst1.id))!.status).toBe(RecoveryCaseStatus.CLOSED_WRITTEN_OFF)
+  })
+
+  it('refuses writing off e-ajo arrears before the payout', async () => {
+    const ownerRow = await prisma.user.findFirstOrThrow({ where: { role: UserRole.OWNER } })
+    const owner = { id: ownerRow.id, email: ownerRow.email, name: ownerRow.name, role: UserRole.OWNER, sessionVersion: 0, permissions: Object.values(AdminPermission) } as StaffActor
+    const borrower = await createUser('wo_eajo')
+    const group = await prisma.eAjoGroup.create({
+      data: {
+        title: `${prefix} wo group`, contributionAmount: 10000, frequency: 'MONTHLY', duration: 'TWELVE_MONTHS',
+        totalSlots: 12, status: 'ACTIVE', startDate: parseDateOnly('2026-01-10'), createdBy: ownerRow.id, latePenaltyDailyPercent: 0,
+      },
+    })
+    const member = await prisma.eAjoMember.create({ data: { groupId: group.id, userId: borrower.id, payoutPosition: 5, status: 'ACTIVE' } })
+    await prisma.eAjoPayout.create({
+      data: { eajoMemberId: member.id, expectedPayout: 120000, advanceAmount: 70000, earlySlotPenaltyPercent: 0, earlySlotPenalty: 0, netPayout: 120000, status: 'NOT_ELIGIBLE' },
+    })
+    const period = await prisma.eAjoContributionPeriod.create({
+      data: { eajoMemberId: member.id, periodNumber: 1, dueDate: parseDateOnly('2026-02-10'), contributionDue: 10000 },
+    })
+    await runRecoveryCasesJob({ asOf: '2026-02-25', notify: false })
+    const c = await prisma.recoveryCase.findUniqueOrThrow({
+      where: { obligationType_obligationId: { obligationType: RecoveryObligationType.EAJO_PERIOD, obligationId: period.id } },
+    })
+    await expect(writeOffCase({ caseId: c.id, staff: owner, reason: 'x y z', today: '2026-02-26' })).rejects.toMatchObject({
+      code: 'WRITE_OFF_BEFORE_PAYOUT',
+    })
+
+    // After the payout the arrears can be written off; the contribution credits the advance receivable.
+    await prisma.eAjoPayout.update({ where: { eajoMemberId: member.id }, data: { status: 'PAID' } })
+    const res = await writeOffCase({ caseId: c.id, staff: owner, reason: 'Uncollectable', today: '2026-02-26' })
+    expect(res.writtenOff.toFixed(2)).toBe('10000.00')
+    const p = await prisma.eAjoContributionPeriod.findUniqueOrThrow({ where: { id: period.id } })
+    expect(p.contributionWrittenOff.toFixed(2)).toBe('10000.00')
+    expect(p.contributionPaid.toFixed(2)).toBe('0.00')
+    const lines = await journalLinesFor([res.journalEntryId])
+    expect(sumBy(lines, LedgerAccountType.EAJO_ADVANCE_RECEIVABLE, 'credit').toFixed(2)).toBe('10000.00')
   })
 
   it('keeps every journal entry it posted balanced', async () => {
