@@ -380,6 +380,10 @@ model User {
   borrowerOfferAcceptances   BorrowerOfferAcceptance[]
   profileChangeRequests      ProfileChangeRequest[]    @relation("MemberProfileChangeRequests")
   reviewedProfileChanges     ProfileChangeRequest[]    @relation("ReviewedProfileChangeRequests")
+  recoveryCasesAsBorrower    RecoveryCase[]            @relation("RecoveryCaseBorrower")
+  recoveryCasesAsGuarantor   RecoveryCase[]            @relation("RecoveryCaseGuarantor")
+  recoveryActions            RecoveryAction[]          @relation("RecoveryActionActor")
+  recoveryFundings           RecoveryFunding[]         @relation("RecoveryFundingPayer")
 
   @@map("users")
 }
@@ -1749,4 +1753,140 @@ model FeeAssessment {
   @@index([memberId, status])
   @@index([feeType, targetId])
   @@map("fee_assessments")
+}
+
+// ---------------------------------------------------------
+// PR P3-06B: Recovery cases, final notice and admin-approved execution (§2.4, D-06)
+// ---------------------------------------------------------
+
+enum RecoveryCaseStatus {
+  ELIGIBLE
+  NOTICE_ISSUED
+  READY_FOR_EXECUTION
+  ON_HOLD
+  EXECUTED // at least one execution attempt recovered part of the amount; the residual stays due
+  CLOSED_PAID
+  CLOSED_WAIVED
+  CLOSED_WRITTEN_OFF
+}
+
+enum RecoveryObligationType {
+  LOAN_INSTALMENT
+  EAJO_PERIOD
+}
+
+enum RecoveryActionType {
+  OPENED
+  REOPENED
+  NOTICE_ISSUED
+  MARKED_READY
+  HELD
+  HOLD_RELEASED
+  PENALTIES_WAIVED
+  EXECUTED
+  CLOSED_PAID
+  CLOSED_WAIVED
+}
+
+enum RecoveryFundingSource {
+  WALLET
+  OWN_SAVINGS
+  GUARANTOR_SAVINGS
+}
+
+model RecoveryCase {
+  id                     String                 @id @default(uuid())
+  obligationType         RecoveryObligationType
+  obligationId           String // LoanInstalment.id or EAjoContributionPeriod.id
+  loanId                 String?
+  eajoMemberId           String?
+  borrowerId             String
+  guarantorId            String?
+  guaranteeReservationId String?
+  dueDate                DateTime               @db.Date
+  idempotencyKey         String                 @unique // recovery-case:{obligationType}:{obligationId}
+  status                 RecoveryCaseStatus     @default(ELIGIBLE)
+  statusBeforeHold       RecoveryCaseStatus?
+  openedAt               DateTime               @default(now())
+  noticeIssuedAt         DateTime?
+  noticeIssuedById       String?
+  noticeDeadline         DateTime?              @db.Date
+  holdReason             String?
+  holdUntil              DateTime?              @db.Date
+  amountDueSnapshot      Decimal?               @db.Decimal(15, 2)
+  penaltyDueSnapshot     Decimal?               @db.Decimal(15, 2)
+  interestDueSnapshot    Decimal?               @db.Decimal(15, 2)
+  principalDueSnapshot   Decimal?               @db.Decimal(15, 2)
+  executionAttempts      Int                    @default(0)
+  totalRecovered         Decimal                @default(0) @db.Decimal(15, 2)
+  closedAt               DateTime?
+  closedById             String?
+  closureReason          String?
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+
+  borrower  User              @relation("RecoveryCaseBorrower", fields: [borrowerId], references: [id], onDelete: Restrict)
+  guarantor User?             @relation("RecoveryCaseGuarantor", fields: [guarantorId], references: [id], onDelete: Restrict)
+  actions   RecoveryAction[]
+  fundings  RecoveryFunding[]
+
+  @@unique([obligationType, obligationId])
+  @@index([status, openedAt])
+  @@index([borrowerId, status])
+  @@index([guarantorId, status])
+  @@index([loanId])
+  @@index([eajoMemberId])
+  @@map("recovery_cases")
+}
+
+/// Every notice, hold, waiver, execution attempt and closure of a recovery case (append-only).
+model RecoveryAction {
+  id               String              @id @default(uuid())
+  caseId           String
+  type             RecoveryActionType
+  actorId          String?
+  fromStatus       RecoveryCaseStatus?
+  toStatus         RecoveryCaseStatus?
+  attemptNumber    Int?
+  idempotencyKey   String?             @unique // recovery:{caseId}:{attempt} for executions
+  reason           String?
+  amount           Decimal?            @db.Decimal(15, 2)
+  details          Json?
+  isSingleOperator Boolean             @default(false)
+  createdAt        DateTime            @default(now())
+
+  recoveryCase RecoveryCase      @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  actor        User?             @relation("RecoveryActionActor", fields: [actorId], references: [id], onDelete: Restrict)
+  fundings     RecoveryFunding[]
+
+  @@index([caseId, createdAt])
+  @@map("recovery_actions")
+}
+
+/// One waterfall step's contribution: wallet, or one savings lot of the debtor or the guarantor.
+model RecoveryFunding {
+  id                     String                @id @default(uuid())
+  caseId                 String
+  actionId               String
+  source                 RecoveryFundingSource
+  payerId                String // member whose wallet or savings was used
+  savingsId              String?
+  savingsLotId           String?
+  guaranteeReservationId String?
+  amount                 Decimal               @db.Decimal(15, 2) // CHECK > 0
+  interestForfeited      Boolean               @default(false)
+  paymentId              String?
+  journalEntryId         String?
+  reversedAt             DateTime? // P3-09
+  createdAt              DateTime              @default(now())
+
+  recoveryCase RecoveryCase   @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  action       RecoveryAction @relation(fields: [actionId], references: [id], onDelete: Restrict)
+  payer        User           @relation("RecoveryFundingPayer", fields: [payerId], references: [id], onDelete: Restrict)
+
+  @@index([caseId])
+  @@index([savingsLotId])
+  @@index([guaranteeReservationId])
+  @@index([payerId, source])
+  @@map("recovery_fundings")
 }

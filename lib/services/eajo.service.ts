@@ -686,12 +686,23 @@ export async function refreshEAjoParticipant(
     ZERO,
   )
   const payoutPaid = payout.status === EAjoPayoutStatus.PAID
-  const required = payoutPaid
-    ? roundMoney(Prisma.Decimal.min(payout.advanceAmount, unpaidContributions))
-    : roundMoney(payout.advanceAmount)
   const reservation = await tx.guaranteeReservation.findFirst({
     where: { eajoMemberId: state.id, state: GuaranteeState.CONSENTED },
   })
+  // P3-06B: money already recovered from the guarantor counts against the advance they secured,
+  // so their total burden (recovered + still reserved) never exceeds the advance (§2.4).
+  const recoveredFromGuarantor = reservation
+    ? ((
+        await tx.recoveryFunding.aggregate({
+          where: { guaranteeReservationId: reservation.id, reversedAt: null },
+          _sum: { amount: true },
+        })
+      )._sum.amount ?? ZERO)
+    : ZERO
+  const securedAdvance = Prisma.Decimal.max(ZERO, payout.advanceAmount.minus(recoveredFromGuarantor))
+  const required = payoutPaid
+    ? roundMoney(Prisma.Decimal.min(securedAdvance, unpaidContributions))
+    : roundMoney(securedAdvance)
   if (reservation && !roundMoney(reservation.reservedAmount).equals(required)) {
     await tx.guaranteeReservation.update({ where: { id: reservation.id }, data: { reservedAmount: required } })
     await recordAuditEvent(

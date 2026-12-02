@@ -37,6 +37,7 @@ import { lockMembers } from '@/lib/db/concurrency'
 import { AuditAction, recordAuditEvent } from '@/lib/services/audit.service'
 import { refreshLoanAfterPayment } from '@/lib/services/loans.service'
 import { refreshEAjoParticipant } from '@/lib/services/eajo.service'
+import { closeSettledRecoveryCases } from '@/lib/services/recovery-obligation.service'
 import {
   recalculateSavingsPeriodForfeiture,
   refreshSavingsPeriodStatus,
@@ -403,6 +404,8 @@ async function recalculateLoanLatenessInTx(
       today: asOfStr,
     })
   }
+  // P3-06B: a recovery case closes as paid as soon as its instalment is settled.
+  await closeSettledRecoveryCases(tx, { loanId: loan.id, actorId: params.actorId ?? null })
 
   // 5. Evaluate recovery-case eligibility (dueDate + 15, unshielded)
   const updatedInstalments = await tx.loanInstalment.findMany({
@@ -732,6 +735,8 @@ async function recalculateEAjoLatenessInTx(
       actorId: params.actorId ?? null,
     })
   }
+  // P3-06B: a recovery case closes as paid as soon as its contribution period is settled.
+  await closeSettledRecoveryCases(tx, { eajoMemberId: member.id, actorId: params.actorId ?? null })
 
   if (accrualsCreated > 0 || accrualsReversed > 0) {
     await recordAuditEvent(
