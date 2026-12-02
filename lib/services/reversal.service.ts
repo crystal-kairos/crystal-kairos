@@ -105,6 +105,10 @@ export interface ReversalNotice {
   recipientId: string
   subject: string
   message: string
+  /** P4-02: where the notice leads in the member's dashboard (sub-path, '' = home). */
+  memberPath?: string
+  /** P4-02: business idempotency key for the outbox. */
+  dedupeKey?: string
 }
 
 export interface ReversePaymentResult {
@@ -220,6 +224,8 @@ export async function reversePayment(input: ReversePaymentInput, db: Db = prisma
       ctx.notices.unshift({
         recipientId: payment.memberId,
         subject: `Payment ${payment.paymentNumber} reversed`,
+        memberPath: 'wallet',
+        dedupeKey: `payment-reversed:${payment.id}`,
         message:
           `Your payment ${payment.paymentNumber} of ${naira(payment.totalConfirmedAmount)} was reversed by the cooperative. ` +
           `Reason: ${reason}. ` +
@@ -648,6 +654,8 @@ async function reverseRecoveryFundings(
       ctx.notices.push({
         recipientId: f.payerId,
         subject: 'A recovery from your savings was reversed',
+        memberPath: f.source === RecoveryFundingSource.WALLET ? 'wallet' : 'savings',
+        dedupeKey: `recovery-funding-reversed:${payment.id}:${f.payerId}`,
         message: `${naira(f.amount)} taken from your ${f.source === RecoveryFundingSource.WALLET ? 'wallet' : 'savings'} to settle another member's overdue debt was returned to you. Reason: ${ctx.reason}.`,
       })
     }
@@ -724,6 +732,8 @@ async function reopenCompletedLoan(tx: Tx, loanId: string, ctx: CascadeContext) 
     ctx.notices.push({
       recipientId: r.guarantorId,
       subject: 'A loan you guarantee is open again',
+      memberPath: 'guarantees',
+      dedupeKey: `guarantee-reheld:${r.id}:${ctx.alertSource.id}`,
       message: `A repayment on a loan you guarantee was reversed, so the loan is open again and ${naira(amount)} of your savings is held for the guarantee.`,
     })
   }

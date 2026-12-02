@@ -421,11 +421,33 @@ performance work (P5-03) waits for it.
   - **P3-10:** suspense-matched payments (`SUSPENSE_MATCH`) reverse through the same cascade; decide whether the money goes back to
     `SUSPENSE_UNIDENTIFIED` instead of leaving cash (today the generic journal reversal credits cash).
   - **P3-11:** settlement payouts need their own reversal path in `reverseDisbursement`.
-  - **P4-02:** notices are emails via `deliverReversalNotices` (`lib/services/reversal-notifications.ts`): member (what was reversed,
-    any shortfall), guarantors whose guarantee is held again, recovery payers refunded. Add in-app copies; staff alerts for new
+  - Notices go through `deliverReversalNotices` (`lib/services/reversal-notifications.ts`) after commit: member (what was reversed,
+    any shortfall), guarantors whose guarantee is held again, recovery payers refunded. Since P4-02 they are outbox
+    `REVERSAL_PERFORMED` notifications (in-app + email, `dedupeKey`/`memberPath` on `ReversalNotice`). Staff alerts for new
     `CapacityBreachAlert` / `ManualCorrectionTask` rows are only on `/admin/reversals` for now.
   - **P5-01:** invariants: `REVERSAL_SHORTFALL_RECEIVABLE` per member ≥ 0; a reversed payment has no `ACTIVE` allocation; each original
     payment journal has at most one reversal.
+
+- **From P4-02 (notifications):**
+  - **How to notify:** inside a business transaction call `enqueueNotificationsSafely(tx, input)`
+    (`features/notification/notification.service.ts`; savepoint, never fails the transaction); outside one call
+    `notify(input)` (never throws). Input = `{ event, recipientIds, title, message (plain text), link: { member, staff,
+    account }, dedupeKey, triggeredBy }`. One row per recipient × channel; audience and default channels per event are
+    in `features/notification/catalogue.ts` (MEMBER events drop staff recipients and vice versa). Staff recipients:
+    `getStaffRecipientIds([permission…], tx)` (active owners + admins with the grant). Import from the module paths,
+    not `@/features/notification` (some tests mock the index). `sendEmail` stays for one-off account emails and refuses
+    address lists. Per-product builders: `lib/services/{payment,loan,eajo,withdrawal,profile-change,security}-notifications.ts`.
+  - **P4-04:** register `runNotificationDispatchJob({ now })` (`lib/jobs/notification-dispatch.job.ts`) every few
+    minutes: it sends PENDING emails left by jobs/scripts (`after()` only works inside a request) and retries FAILED
+    ones (back-off 5/10/20/40 min, 5 attempts). Due reminders (`DUE_DATE_UPCOMING`) and penalty notices
+    (`PENALTY_CHARGED`, ideally a daily digest) are catalogue events with no sender yet — P4-04's jobs send them.
+  - **P3-10:** send `UNIDENTIFIED_DEPOSIT_AGEING` to `RECONCILIATION_MANAGE` staff. **P3-11:** `SETTLEMENT_CASE_ACTION`
+    to `SETTLEMENT_MANAGE` staff. **P4-05:** `ADMIN_BROADCAST` (one row per recipient). **P4-07:** `POLICY_UPDATE`.
+  - **P4-03:** email bodies are rendered by `templates/notification-email.ts` at enqueue time and stored in `body`
+    (what was sent); template editing replaces that renderer, keep values escaped.
+  - **P4-06:** the unread badge is read in the dashboard layouts (`countUnreadInApp`); live refresh can poll it.
+  - Notifications cascade-delete with their recipient (FK `onDelete: Cascade`); `REVIEW_SHIELD_LIFTED` is folded into
+    the `PAYMENT_REJECTED` message. OQ-28 resolved (which staff events email, `ADMIN_EMAIL` retired).
 
 ### Status
 
@@ -443,7 +465,7 @@ performance work (P5-03) waits for it.
 | P3-08 | Done | Wallet withdrawals in `lib/services/withdrawal.service.ts`, member `/dashboard/<id>/wallet`, admin `/admin/wallet-withdrawals` (ageing alert); OQ-25, OQ-26 resolved; see hand-over notes |
 | P3-09 | Done | Reversal cascade `lib/services/reversal.service.ts`, payout reversals `disbursement-reversal.service.ts`, `/admin/reversals` (capacity alerts, OWNER correction tasks); A-13 owner threshold ₦500,000 / 30 days, owner acts alone (OQ-27); see hand-over notes |
 | P3-10 | Not started | |
-| P4-02 | Not started | |
+| P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-28 resolved; see hand-over notes |
 | P3-11 | Not started | |
 | P4-03 | Not started | |
 | P4-04 | Not started | |
@@ -498,7 +520,7 @@ su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres';\" -c 'CREATE 
 ```
 
 Create `.env` (git-ignored) from `.env.test.example` and add dummy values for
-`RESEND_API_KEY`, `ADMIN_EMAIL`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `NEXT_PUBLIC_APP_URL` and
+`RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `NEXT_PUBLIC_APP_URL` and
 `MFA_ENCRYPTION_KEY` (`openssl rand -base64 32`) — modules read these at import time. Leave
 `PAYSTACK_SECRET_KEY` unset to use the deterministic mock bank resolver.
 

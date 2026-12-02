@@ -4,6 +4,7 @@ import AdminSidebar from '@/components/layout/AdminSidebar'
 import { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import { AuthzError, requireStaffSession } from '@/lib/authz/guards'
+import { countUnreadInApp } from '@/features/notification/channels/in-app.channel'
 
 const Layout = async ({ children }: { children: ReactNode }) => {
   let actor
@@ -19,6 +20,8 @@ const Layout = async ({ children }: { children: ReactNode }) => {
     redirect('/unauthorized')
   }
 
+  const unreadCount = await countUnreadInApp(actor.id).catch(() => 0)
+
   return (
     <div className='flex h-screen'>
       <AdminSidebar
@@ -26,7 +29,7 @@ const Layout = async ({ children }: { children: ReactNode }) => {
         permissions={Array.from(actor.permissions)}
       />
       <div className='flex-1 flex flex-col overflow-auto'>
-        <Header />
+        <Header notificationsHref='/admin/notifications' unreadCount={unreadCount} />
         <div className='flex-1 p-3 mb-20'>{children}</div>
         <MobileBottomBar
           role={actor.role}

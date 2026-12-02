@@ -101,6 +101,9 @@ export async function runRecoveryCasesJob(options: RecoveryCasesJobOptions = {})
     for (const id of staffIds) {
       summary.notices.push({
         recipientId: id,
+        event: 'RECOVERY_CASE_OPENED',
+        link: { staff: '/admin/recovery' },
+        dedupeKey: `recovery-cases-attention:${asOf}`,
         subject: 'Recovery cases need attention',
         message: `${lines.join(' ')} Open Admin → Recovery to review them. No money has been moved.`,
       })

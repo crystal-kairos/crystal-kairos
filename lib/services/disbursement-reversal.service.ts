@@ -185,7 +185,14 @@ export async function reverseDisbursement(
     )
 
     const capacityAlertIds = await checkCapacityAfterChange(tx, [...ctx.touchedMembers], ctx, capacityBefore)
-    ctx.notices.unshift({ recipientId: d.recipientUserId, subject: `Payout ${d.disbursementNumber} reversed`, message })
+    ctx.notices.unshift({
+      recipientId: d.recipientUserId,
+      subject: `Payout ${d.disbursementNumber} reversed`,
+      message,
+      memberPath:
+        d.purpose === DisbursementPurpose.WALLET_WITHDRAWAL ? 'wallet' : d.purpose === DisbursementPurpose.EAJO_PAYOUT ? 'eajo' : 'loans',
+      dedupeKey: `disbursement-reversed:${d.id}`,
+    })
     return { ...base, isReplay: false, capacityAlertIds, notices: ctx.notices }
   })
 }

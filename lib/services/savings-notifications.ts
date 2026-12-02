@@ -1,37 +1,23 @@
 /**
- * Best-effort member notices for savings workflows (P3-03). Uses only the public API of
- * features/notification (P4-02 replaces its internals). Called after the transaction commits;
- * a delivery failure never undoes the financial change.
+ * Member notices for savings workflows (P3-03, delivered through the P4-02 outbox: in-app and
+ * email, one row per recipient). Called after the transaction commits; a delivery failure never
+ * undoes the financial change.
  */
-import { prisma } from '@/lib/prisma'
 import { NotificationEventType } from '@/generated/prisma/enums'
-import { sendEmail } from '@/features/notification'
+import { notify } from '@/features/notification/notification.service'
 import type { SavingsNotice } from '@/lib/services/savings.service'
 
 export type SavingsNotifier = (notice: SavingsNotice) => Promise<void>
 
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string)
-}
-
 export const emailSavingsNotice: SavingsNotifier = async (notice) => {
-  try {
-    const member = await prisma.user.findUnique({
-      where: { id: notice.memberId },
-      select: { email: true, name: true },
-    })
-    if (!member?.email) return
-    await sendEmail({
-      to: member.email,
-      subject: notice.subject,
-      html: `<p>Dear ${escapeHtml(member.name)},</p><p>${escapeHtml(notice.message)}</p><p>Crystal Kairos</p>`,
-      recipientId: notice.memberId,
-      type: NotificationEventType.CUSTOM,
-      triggeredBy: 'savings-job',
-    })
-  } catch (error) {
-    console.error('Savings notice could not be sent', { memberId: notice.memberId, subject: notice.subject, error: (error as Error)?.message })
-  }
+  await notify({
+    event: notice.event ? NotificationEventType[notice.event] : NotificationEventType.CUSTOM,
+    recipientIds: [notice.memberId],
+    title: notice.subject,
+    message: notice.message,
+    link: { member: notice.savingsId ? `savings/${notice.savingsId}` : 'savings' },
+    dedupeKey: notice.event && notice.savingsId ? `${notice.event.toLowerCase()}:${notice.savingsId}` : undefined,
+  })
 }
 
 export async function deliverSavingsNotices(notices: SavingsNotice[], notify: SavingsNotifier = emailSavingsNotice) {

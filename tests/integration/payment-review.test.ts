@@ -422,3 +422,73 @@ describe('P3-07 server actions: review APIs are staff-only, ad-hoc creation disa
     expect(migrated.success).toBe(true)
   })
 })
+
+describe('P4-02 payment notifications (one row per recipient, committed with the change)', { timeout: 60_000 }, () => {
+  async function notes(recipientId: string, type: string) {
+    return prisma.notification.findMany({ where: { recipientId, type: type as never }, orderBy: { createdAt: 'asc' } })
+  }
+
+  it('tells eligible reviewers about a new receipt, the member about the review shield and the decision', async () => {
+    const m = await createMember()
+    const plan = await newPlan(m)
+    const s = await submit(m, plan.id)
+
+    // Reviewers who may review savings receipts get one in-app row each; members never get staff events.
+    const savingsRows = await notes(savingsReviewer.id, 'RECEIPT_SUBMITTED')
+    const generalRows = await notes(generalReviewer.id, 'RECEIPT_SUBMITTED')
+    expect(savingsRows.filter((n) => n.dedupeKey === `receipt-submitted:${s.id}`)).toHaveLength(1)
+    expect(generalRows.filter((n) => n.dedupeKey === `receipt-submitted:${s.id}`)).toHaveLength(1)
+    expect(savingsRows[0].channel).toBe('IN_APP')
+    expect(savingsRows[0].linkPath).toBe('/admin/verification')
+    expect(await prisma.notification.count({ where: { recipientId: m, type: 'RECEIPT_SUBMITTED' } })).toBe(0)
+
+    const shield = await notes(m, 'REVIEW_SHIELD_APPLIED')
+    expect(shield).toHaveLength(1)
+    expect(shield[0].linkPath).toBe(`/dashboard/${m}/savings/${plan.id}`)
+
+    await rejectPaymentSubmission({ submissionId: s.id, reviewerId: savingsReviewer.id, rejectionReason: 'Receipt is unreadable' })
+    const rejected = await notes(m, 'PAYMENT_REJECTED')
+    expect(rejected.map((n) => n.channel).sort()).toEqual(['EMAIL', 'IN_APP'])
+    const inApp = rejected.find((n) => n.channel === 'IN_APP')!
+    expect(inApp.body).toContain('Receipt is unreadable')
+    expect(inApp.readAt).toBeNull()
+    const email = rejected.find((n) => n.channel === 'EMAIL')!
+    // Outside a request the email waits in the outbox for the dispatch job.
+    expect(email.status).toBe('PENDING')
+    expect(email.attemptCount).toBe(0)
+
+    const again = await submit(m, plan.id, { resubmissionOfId: s.id })
+    await confirmPaymentSubmission({ submissionId: again.id, confirmedById: savingsReviewer.id })
+    const confirmed = await notes(m, 'PAYMENT_CONFIRMED')
+    expect(confirmed).toHaveLength(2)
+    expect(confirmed.every((n) => n.dedupeKey === `payment-confirmed:${again.id}`)).toBe(true)
+
+    // A replayed confirmation creates nothing new.
+    await confirmPaymentSubmission({ submissionId: again.id, confirmedById: savingsReviewer.id })
+    expect(await notes(m, 'PAYMENT_CONFIRMED')).toHaveLength(2)
+  })
+
+  it('a failed business transaction leaves no notification behind', async () => {
+    const m = await createMember()
+    const plan = await newPlan(m)
+    const s = await submit(m, plan.id)
+    const before = await prisma.notification.count({ where: { recipientId: m } })
+    // Self-review is refused inside the transaction, after nothing was enqueued for the member.
+    await expect(
+      rejectPaymentSubmission({ submissionId: s.id, reviewerId: m, rejectionReason: 'Trying my own' }),
+    ).rejects.toMatchObject({ code: 'SELF_REVIEW_FORBIDDEN' })
+    await expect(
+      prisma.$transaction(async (tx) => {
+        const { enqueueNotifications } = await import('@/features/notification/notification.service')
+        await enqueueNotifications(tx, {
+          event: 'PAYMENT_CONFIRMED' as never,
+          recipientIds: [m],
+          title: 'Should roll back',
+          message: 'x',
+        })
+        throw new Error('rollback')
+      }),
+    ).rejects.toThrow('rollback')
+    expect(await prisma.notification.count({ where: { recipientId: m } })).toBe(before)
+  })
+})

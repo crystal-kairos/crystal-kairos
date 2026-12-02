@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma'
 import { hashSha256 } from '@/lib/authz/crypto'
 import { UserRole } from '@/generated/prisma/enums'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { notifySecurityEvent } from '@/lib/services/security-notifications'
 
 export const LOCKOUT_CONFIG = {
   maxFailures: 5,
@@ -181,6 +182,12 @@ export async function recordLoginAttempt(params: {
       },
       db as any,
     ).catch(() => {})
+
+    // P4-02: tell the account holder (email only; best-effort, never blocks sign-in handling).
+    await notifySecurityEvent(resolvedUserId, 'ACCOUNT_LOCKED', {
+      until: lockedUntil,
+      dedupeKey: `account-locked:${resolvedUserId}:${nextLockoutCount}:${lockedUntil.toISOString()}`,
+    }).catch(() => {})
 
     return { newlyLocked: true, lockedUntil }
   }

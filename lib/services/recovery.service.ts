@@ -18,6 +18,7 @@ import {
   AllocationStatus,
   AllocationTargetType,
   LedgerAccountType,
+  NotificationEventType,
   PaymentComponentType,
   PaymentSource,
   PaymentStatus,
@@ -30,6 +31,7 @@ import {
   UserRole,
 } from '@/generated/prisma/enums'
 import { prisma } from '@/lib/prisma'
+import { enqueueNotificationsSafely } from '@/features/notification/notification.service'
 import { AppError } from '@/lib/errors/app-error'
 import { lockMembers, transition } from '@/lib/db/concurrency'
 import { lockSequence } from '@/lib/db/sequence'
@@ -86,6 +88,15 @@ export interface RecoveryNotice {
   recipientId: string
   subject: string
   message: string
+  /** P4-02: catalogue event, in-app link (member sub-path or admin path) and idempotency key. */
+  event?: 'RECOVERY_CASE_OPENED' | 'RECOVERY_FINAL_NOTICE' | 'RECOVERY_EXECUTED' | 'PENALTY_WAIVED'
+  link?: { member?: string; staff?: string }
+  dedupeKey?: string
+}
+
+/** In-app link for the debtor of a case (P4-02). */
+function borrowerLink(c: { loanId: string | null }): { member: string } {
+  return { member: c.loanId ? `loans/${c.loanId}` : 'eajo' }
 }
 
 function asDb(tx: Tx): Db {
@@ -693,6 +704,9 @@ export async function issueFinalNotice(
     const notices: RecoveryNotice[] = [
       {
         recipientId: c.borrowerId,
+        event: 'RECOVERY_FINAL_NOTICE',
+        link: borrowerLink(c),
+        dedupeKey: `recovery-final-notice:${c.id}:${deadline}`,
         subject: 'Final notice: overdue payment',
         message:
           `Your ${what} (due ${preview.obligation.dueDate}) is overdue. ${breakdown} ` +
@@ -704,6 +718,9 @@ export async function issueFinalNotice(
     if (guarantorMayApply && preview.availability.guarantorId) {
       notices.push({
         recipientId: preview.availability.guarantorId,
+        event: 'RECOVERY_FINAL_NOTICE',
+        link: { member: 'guarantees' },
+        dedupeKey: `recovery-final-notice:${c.id}:${deadline}`,
         subject: 'Final notice to a member you guarantee',
         message:
           `A member you guarantee has an overdue ${what} of ${formatNaira(preview.obligation.outstanding)}. ` +
@@ -907,6 +924,18 @@ export async function waivePenalties(
       reason,
       amount,
       details: { journalEntryId: entry.id, remainingDue: after.outstanding.toFixed(2) },
+    })
+    // P4-02: tell the member (outbox row commits with the waiver).
+    await enqueueNotificationsSafely(tx, {
+      event: NotificationEventType.PENALTY_WAIVED,
+      recipientIds: [c.borrowerId],
+      title: 'Penalty waived',
+      message:
+        `${formatNaira(amount)} of late-payment penalties on your ${describeObligation(obligation)} was waived. ` +
+        (closes ? 'Nothing more is due on it.' : `${formatNaira(after.outstanding)} is still due.`),
+      link: borrowerLink(c),
+      dedupeKey: `penalty-waived:${c.id}:${waiverNumber}`,
+      triggeredBy: params.staff.id,
     })
     if (closes) {
       await addAction(tx, {
@@ -1598,6 +1627,9 @@ export async function executeRecovery(input: ExecuteRecoveryInput, db: Db = pris
     const notices: RecoveryNotice[] = [
       {
         recipientId: c.borrowerId,
+        event: 'RECOVERY_EXECUTED',
+        link: borrowerLink(c),
+        dedupeKey: `recovery-executed:${c.id}:${input.attemptNumber}`,
         subject: 'Overdue amount recovered',
         message:
           `${formatNaira(plan.total)} was recovered for your ${what}: ${parts.join(', ')}.` +
@@ -1611,6 +1643,9 @@ export async function executeRecovery(input: ExecuteRecoveryInput, db: Db = pris
     if (plan.guarantor.gt(0) && preview.availability.guarantorId) {
       notices.push({
         recipientId: preview.availability.guarantorId,
+        event: 'RECOVERY_EXECUTED',
+        link: { member: 'guarantees' },
+        dedupeKey: `recovery-executed:${c.id}:${input.attemptNumber}`,
         subject: 'Your guaranteed savings were used',
         message:
           `${formatNaira(plan.guarantor)} of your reserved savings was used to recover an overdue ${what} of a ` +

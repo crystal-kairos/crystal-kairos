@@ -4,6 +4,7 @@ import UserSidebar from '@/components/layout/UserSidebar'
 import { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import { AuthzError, requireMemberSession } from '@/lib/authz/guards'
+import { countUnreadInApp } from '@/features/notification/channels/in-app.channel'
 
 interface MemberDashboardLayoutProps {
   children: ReactNode
@@ -13,8 +14,9 @@ interface MemberDashboardLayoutProps {
 const Layout = async ({ children, params }: MemberDashboardLayoutProps) => {
   const resolvedParams = await params
 
+  let memberId: string
   try {
-    await requireMemberSession(resolvedParams.users)
+    memberId = (await requireMemberSession(resolvedParams.users)).id
   } catch (error) {
     if (error instanceof AuthzError && error.code === 'UNAUTHENTICATED') {
       redirect('/login?error=session_expired')
@@ -22,11 +24,13 @@ const Layout = async ({ children, params }: MemberDashboardLayoutProps) => {
     redirect('/unauthorized')
   }
 
+  const unreadCount = await countUnreadInApp(memberId).catch(() => 0)
+
   return (
     <div className='flex h-screen'>
       <UserSidebar />
       <div className='flex-1 flex flex-col overflow-auto'>
-        <Header />
+        <Header notificationsHref={`/dashboard/${memberId}/notifications`} unreadCount={unreadCount} />
         <div className='flex-1 p-3 mb-20'>{children}</div>
         <MobileBottomBar />
       </div>

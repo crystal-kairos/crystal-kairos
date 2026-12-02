@@ -177,3 +177,14 @@ This document records architectural, financial, and policy open questions arisin
   - A reversed wallet top-up reopens wallet payments (`WALLET` source and wallet-funded recovery steps) made **after** it, newest first, whole payments at a time, until the available wallet covers the credit.
   - Reversal journal entries are dated the reversal day (the original entries keep their dates).
 
+## 11. Notifications (P4-02)
+
+### OQ-28: Which events email staff, and where staff notices go (P4-02)
+- **Context:** The guide asks for email and in-app notifications per recipient but does not say which staff events should also email. Before P4-02 the "new member registered" email went to the single `ADMIN_EMAIL` inbox and was stored against whichever user was OWNER.
+- **Resolved (owner, 2026-12-03): as assumed.**
+  - Staff notices go to each **active** OWNER and each active ADMIN holding the permission that acts on the event (e.g. `PROFILE_CHANGES_REVIEW`, `WALLET_WITHDRAWALS_REVIEW`, the receipt-review permission of the product); one row each. `ADMIN_EMAIL` is no longer read.
+  - New receipts, new profile-change requests and new wallet-withdrawal requests notify staff **in-app only** (an email per receipt would flood inboxes). Review-SLA breaches, new recovery cases, e-ajo payouts becoming due, member registrations, unidentified deposits and settlement actions also email.
+  - Members get every decision about their money in-app **and** by email; the review-shield and withdrawal-received acknowledgements are in-app only. Account lock and deactivation notices are email only (the member cannot sign in to see them).
+  - Rejection reasons written by staff are shown to the member (payment, profile change, loan, e-ajo, withdrawal); the internal reason for a penalty waiver is not.
+- **Where to change:** `features/notification/catalogue.ts` (audience and default channels per event).
+

@@ -1172,6 +1172,28 @@ Immutable tamper-evident operational activity log (§1.10).
 - **Relations:** `actor`: `User?` (`onDelete: Restrict`)
 - **Indexes:** `[entityType, entityId]`, `[actorId, timestamp]`, `[timestamp]`
 
+#### 3.10.1A `Notification` (P4-02: recipient-specific delivery + outbox)
+One row = **one recipient and one channel** (`IN_APP` or `EMAIL`). A message to several people is
+several rows; `sendEmail` refuses a list of addresses. The rows are the outbox: services write them
+inside the business transaction (`enqueueNotificationsSafely`, savepoint so a notification problem never
+fails the transaction); emails are sent after the response (`after()`) or by `runNotificationDispatchJob`.
+- **Fields added in P4-02:**
+  - `title`: `String?` — in-app headline (email subject is `title – Crystal Kairos`)
+  - `linkPath`: `String?` — authenticated in-app destination, a same-origin path resolved per recipient
+    (`/dashboard/<memberId>/…`, `/admin/…`, `/security`); unsafe paths are dropped
+  - `dedupeKey`: `String?` — business-event key (e.g. `payment-confirmed:<submissionId>`)
+  - `attemptCount`: `Int @default(0)`, `lastAttemptAt`, `failedAt`: `DateTime?`, `failureCode`: `String?`
+    (redacted code, e.g. `RESEND_SEND_FAILED`, `PROVIDER_BOUNCED`), `retryable`: `Boolean @default(true)`
+- **Existing fields, meaning fixed by P4-02:** `status` is the *provider* state (email: `PENDING → SENT →
+  DELIVERED`, or `FAILED`; in-app rows are stored `DELIVERED`); `readAt` is the *user-visible* read state of
+  an in-app row; `body` is the rendered HTML (email) or plain text (in-app); `errorMsg` is redacted.
+- **Relations:** `recipient`: `User` (`onDelete: Cascade` — users are soft-deactivated, so this only
+  matters for test/migration clean-up); `triggerer`: `User?` (`onDelete: SetNull`)
+- **Constraints/indexes:** `@@unique([dedupeKey, recipientId, channel])` (NULL keys never collide);
+  `[recipientId, channel, readAt]` (unread badge); `[channel, status]` (dispatch job)
+- **Enum `NotificationEventType`:** extended with the P4-02 catalogue; audience (MEMBER / STAFF / ANY) and
+  default channels per event live in `features/notification/catalogue.ts`.
+
 #### 3.10.2 `JobRun`
 Execution log and error tracking for background jobs (§0, P4-04).
 - **Fields:**

@@ -435,6 +435,23 @@ describe('P3-08 — Wallet withdrawal flow (§2.11, A-15, A-19)', () => {
     await expect(
       prisma.$transaction((tx) => rejectWalletWithdrawal(tx, { withdrawalId: w.id, actor: approver, reason: 'too late now' })),
     ).rejects.toMatchObject({ code: 'STALE_STATE' })
+
+    // P4-02: the member hears about each step once (the replay added nothing); account numbers are masked.
+    const memberNotes = await prisma.notification.findMany({
+      where: { recipientId: m.id, dedupeKey: { startsWith: `wallet-withdrawal:${w.id}:` } },
+    })
+    const byKey = (k: string) => memberNotes.filter((n) => n.dedupeKey === `wallet-withdrawal:${w.id}:${k}`)
+    expect(byKey('requested').map((n) => n.channel)).toEqual(['IN_APP'])
+    expect(byKey('approved').map((n) => n.channel).sort()).toEqual(['EMAIL', 'IN_APP'])
+    expect(byKey('paid').map((n) => n.channel).sort()).toEqual(['EMAIL', 'IN_APP'])
+    expect(byKey('paid')[0].body).toContain(`TRF-${prefix}`)
+    expect(memberNotes.every((n) => !n.body.includes(original.accountNumber))).toBe(true)
+    expect(memberNotes.every((n) => n.linkPath === `/dashboard/${m.id}/wallet`)).toBe(true)
+    // Staff reviewers got the new request (in-app); the member never gets the staff copy.
+    const staffNote = await prisma.notification.findFirst({
+      where: { recipientId: approver.id, dedupeKey: `wallet-withdrawal:${w.id}:requested` },
+    })
+    expect(staffNote?.linkPath).toBe('/admin/wallet-withdrawals')
   })
 
   it('reject, cancel and failure release the hold without touching the journal', async () => {

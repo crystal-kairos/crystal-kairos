@@ -15,6 +15,7 @@ import { AppError } from '@/lib/errors/app-error'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { lockMembers, transition } from '@/lib/db/concurrency'
 import { recordAuditEvent, AuditAction } from '@/lib/services/audit.service'
+import { enqueueProfileChangeDecided } from '@/lib/services/profile-change-notifications'
 import {
   parseProposedValue,
   toRedactedProfileChange,
@@ -328,6 +329,13 @@ export const approveProfileChangeRequestAction = async (requestId: string) => {
         },
         tx,
       )
+      await enqueueProfileChangeDecided(tx, {
+        requestId: request.id,
+        memberId: request.userId,
+        changeType: request.changeType,
+        approved: true,
+        actorId: actor.id,
+      })
     })
 
     revalidateReviewPaths(request.userId)
@@ -388,6 +396,14 @@ export const rejectProfileChangeRequestAction = async (
         },
         tx,
       )
+      await enqueueProfileChangeDecided(tx, {
+        requestId: request.id,
+        memberId: request.userId,
+        changeType: request.changeType,
+        approved: false,
+        rejectionReason: trimmedReason,
+        actorId: actor.id,
+      })
     })
 
     revalidateReviewPaths(request.userId)

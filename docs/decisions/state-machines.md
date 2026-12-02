@@ -333,6 +333,26 @@ stateDiagram-v2
 
 ---
 
+### 2.9B Notification delivery (`NotificationStatus`, P4-02)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: EMAIL row enqueued (in the business transaction)
+    [*] --> DELIVERED: IN_APP row enqueued (visible at once; readAt = user-visible read state)
+    PENDING --> SENT: Provider accepted (claim by conditional update; idempotency key notification/<id>)
+    PENDING --> FAILED: Provider error / network error (retryable while attemptCount < 5)
+    FAILED --> SENT: Retry after back-off 5/10/20/40 min (same row, same key)
+    SENT --> DELIVERED: Signed webhook email.delivered
+    SENT --> READ: Webhook opened/clicked
+    SENT --> FAILED: Webhook bounced/complained/suppressed/failed (retryable = false)
+```
+
+- An accepted API call never marks a row `DELIVERED`; only the verified webhook does.
+- Each attempt claims the row with `updateMany` on (`status`, `attemptCount`), so two dispatchers never send it twice.
+- In-app rows never change `status`; marking read sets `readAt` and only for the recipient's own row.
+
+---
+
 ### 2.10 Recovery Case Lifecycle (`RecoveryCaseStatus`) — as implemented in P3-06B
 
 ```mermaid
