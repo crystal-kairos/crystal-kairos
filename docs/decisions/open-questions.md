@@ -125,3 +125,27 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** §2.7 lets a guarantor withdraw "while the application is still awaiting admin activation" and says approval needs a consenting guarantor, but does not say what happens to an already approved or accepted offer.
 - **Current Assumption (conservative):** The offer is `CANCELLED` (reservations released, unpaid fee waived). The member may apply again with another guarantor. A pending application simply stays pending and cannot be approved.
 - **Action Required:** Owner to confirm, or prefer letting the member nominate a replacement guarantor on the same offer.
+
+## 7. Recovery cases (P3-06B)
+
+### OQ-19: How a write-off is recorded (P3-06B)
+- **Context:** §2.4 lets the OWNER write off a case: post bad-debt expense and release reservations "only after the write-off is recorded". The instalment and contribution-period models have no field for a written-off amount, and every balance (loan statuses, lateness, settlement quotes, wallet auto-apply, exposure and capacity) treats `due − paid` as still owed. Posting `Dr BAD_DEBT_EXPENSE / Cr receivable` without changing the instalment would leave the member still "owing" the amount, penalties still accruing, and a later payment crediting an already written-off receivable.
+- **Current behaviour (conservative):** write-off is disabled. `writeOffCase` / `writeOffRecoveryCaseAction` check that the actor is the OWNER (with step-up) and refuse with `WRITE_OFF_NOT_AVAILABLE`; the case screen shows the button disabled with this reference.
+- **Options:** (a) add `principalWrittenOff` / `interestWrittenOff` / `penaltyWrittenOff` (and `contributionWrittenOff`) columns and treat them as settled everywhere (a cross-cutting change to loans, e-ajo, lateness and capacity); (b) write off whole loans only, moving them to `DEFAULTED` with a "written off" flag that stops accrual and makes later money a "recovery of bad debt" (`Dr cash / Cr BAD_DEBT_EXPENSE`); (c) keep write-off for P3-11 settlement cases only.
+- **Action Required:** Owner (with the accountant) to choose.
+
+### OQ-20: Which savings are taken first in recovery (P3-06B)
+- **Context:** §2.4 step 5.2 takes "the debtor's confirmed savings principal", and §2.5 says savings recovered before maturity lose the affected lots' accrued interest, but does not say which lots are affected.
+- **Current Assumption:** matured plans first (their interest is already earned and stays payable), then lots of active plans from the newest value date backwards (they have earned the least interest). A lot that is used, even partly, loses all its accrued interest (as on an early withdrawal); untouched lots keep earning. A plan with a withdrawal pending is frozen and not used. A plan whose principal is used up becomes `WITHDRAWN` with `withdrawalKind = RECOVERY` (an active plan always; a matured plan when no interest remains payable). Tagged `// ASSUMPTION OQ-20` in `lib/domain/recovery.ts`.
+- **Action Required:** Owner to confirm, or to prefer forfeiting interest only on the recovered part of a lot.
+
+### OQ-21: E-ajo arrears and the own-loan lock / e-ajo guarantor (P3-06B)
+- **Context:** §2.4 recovers from savings "locked for or eligible to support this obligation (own-loan lock first)". The own-loan lock (D-02) holds all of a borrower's savings for their loan. §2.1 says an e-ajo guarantor secures the cooperative's **advance**, which only exists after the participant's payout.
+- **Current Assumption (conservative):** (1) for an **e-ajo** obligation, a member's savings locked for their own loan are not used (the lock protects the loan); wallet credit still is. (2) The e-ajo guarantor stage is only available after the participant's payout was paid; before it, the reservation is shown but not usable. When guarantor money is used, `refreshEAjoParticipant` keeps the guarantor's total burden (recovered + still reserved) within the advance they secured.
+- **Action Required:** Owner to confirm.
+
+### OQ-22: Guarantor's claim against the borrower after a guarantor-stage recovery (P3-06B)
+- **Context:** When a guarantor's savings pay a borrower's debt, the guarantor normally gains a claim against the borrower. The guide does not model it.
+- **Current behaviour:** the amount is recorded (`RecoveryFunding` with `source = GUARANTOR_SAVINGS`, the guarantor's `SAVINGS_PRINCIPAL_LIABILITY` debit carries the guarantor's `memberId`), but no receivable from the borrower to the guarantor is created.
+- **Action Required:** Owner/counsel to decide whether the app should track it (for example in P3-11 settlement).
+

@@ -4,6 +4,7 @@ import {
   Handshake,
   History,
   LayoutDashboard,
+  ShieldAlert,
   ShieldCheck,
   Users,
   Wallet,
@@ -134,6 +135,12 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.eajo',
     href: '/eajo',
     icon: Handshake,
+  },
+  {
+    id: 'recovery',
+    label: 'layout.sidebar.menu-items.recovery',
+    href: '/recovery',
+    icon: ShieldAlert,
   },
   {
     id: 'activity',

@@ -178,6 +178,12 @@ function serializePreview(p: RecoveryPreview) {
   return {
     asOf: p.asOf,
     nextAttemptNumber: p.nextAttemptNumber,
+    due: {
+      penalty: p.obligation.due.penalty.toFixed(2),
+      interest: p.obligation.due.interest.toFixed(2),
+      principal: p.obligation.due.principal.toFixed(2),
+      total: p.obligation.outstanding.toFixed(2),
+    },
     availability: {
       walletAvailable: p.availability.walletAvailable.toFixed(2),
       ownSavingsAvailable: p.availability.ownSavingsAvailable.toFixed(2),

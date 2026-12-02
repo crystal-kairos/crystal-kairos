@@ -326,6 +326,26 @@ performance work (P5-03) waits for it.
     (`lib/jobs/interest-recognition.job.ts`); run interest recognition and due-date wallet auto-apply before daily
     penalty/forfeiture evaluation.
 
+- **From P3-06B (recovery cases):**
+  - One `RecoveryCase` per loan instalment / e-ajo period (`LOAN_INSTALMENT` | `EAJO_PERIOD`). Money moved by an execution
+    is a normal `Payment` with `source = RECOVERY` (one per waterfall step) with ACTIVE allocations, plus `RecoveryFunding`
+    rows (wallet, or one per savings lot of the debtor/guarantor). `closeSettledRecoveryCases` runs at the end of every
+    LOAN/EAJO `recalculateLatenessInTx`, so any payment that settles the obligation closes the case as paid.
+  - **P4-04:** register `runRecoveryCasesJob({ asOf })` (`lib/jobs/recovery-cases.job.ts`) daily **after** the penalty job;
+    it only opens/advances cases and notifies staff, never moves money.
+  - **P3-07:** recovery receipts need no queue entry (they are not receipts). A receipt in review pauses the case and is
+    listed on the case screen; after a value-date correction, `recalculateLatenessInTx` also closes settled cases.
+  - **P3-09:** reversing a `RECOVERY` payment must (a) for savings steps restore `Savings.currentBalance`, reopen a plan
+    closed with `withdrawalKind = RECOVERY`, set `RecoveryFunding.reversedAt` (that frees the lot's principal again) and
+    decide whether the lot's forfeited interest is restored; (b) for the guarantor stage, give back the guarantor's
+    reservation (`reservedAmount += amount`) — `refreshEAjoParticipant` already subtracts active guarantor fundings from the
+    e-ajo advance; (c) let the next job run reopen the case (`openCaseIfEligible` reopens a `CLOSED_PAID` case).
+  - **P3-11:** settlement uses the same waterfall; the guide requires **OWNER approval for the guarantor stage** in
+    settlement cases (`executeRecovery` currently needs `RECOVERY_EXECUTE` only). Write-off waits for OQ-19.
+  - **P4-02:** recovery notices are emails through `deliverRecoveryNotices` (`lib/services/recovery-notifications.ts`):
+    staff summary on new/ready cases, final notice to debtor (and guarantor when the guarantor stage may apply), execution
+    result to debtor and guarantor. Add in-app copies; members already see notices on the loan, e-ajo and Guarantees pages.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -337,7 +357,7 @@ performance work (P5-03) waits for it.
 | P3-05 | Done | E-ajo slots/payouts; see hand-over notes "P3-05 → …" |
 | P3-06 | Done | Wallet application (`applyWallet`), value-date lateness engine (`recalculateLateness` in `lib/domain/lateness.ts` & `lib/services/lateness.service.ts`), jobs in `lib/jobs/{penalties,wallet-auto-apply,interest-recognition}.job.ts`; see hand-over notes |
 | P4-01 | Done | Resend provider migration, signed delivery webhook, stable idempotency, domain runbook |
-| P3-06B | Not started | |
+| P3-06B | Done | Recovery cases (`lib/services/recovery.service.ts`, `recovery-obligation.service.ts`, `lib/domain/recovery.ts`, job `lib/jobs/recovery-cases.job.ts`, `/admin/recovery`); write-off disabled (OQ-19); OQ-20 … OQ-22 open; see hand-over notes |
 | P3-07 | Not started | |
 | P3-08 | Not started | |
 | P3-09 | Not started | |

@@ -58,7 +58,7 @@ describe('P3-06B recovery domain rules', () => {
     const withG = planRecoveryWaterfall({ ...base, includeGuarantorStage: true })
     expect(withG.guarantor.toFixed(2)).toBe(C7.expected.scenarioB.guarantorSavingsDeduction.toFixed(2))
     expect(withG.total.toFixed(2)).toBe(C7.expected.scenarioB.totalRecovered.toFixed(2))
-    expect(D(C7.input.scenarioB.guarantorSavings).minus(withG.guarantor).toFixed(2)).toBe(
+    expect(C7.input.scenarioB.guarantorSavings.minus(withG.guarantor).toFixed(2)).toBe(
       C7.expected.scenarioB.remainingGuarantorReservation.toFixed(2),
     )
   })

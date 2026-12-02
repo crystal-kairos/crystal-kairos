@@ -618,8 +618,8 @@ export async function issueFinalNotice(
   const finalNoticeDays = await getSocietySetting('finalNoticeDays')
 
   return db.$transaction(async (tx) => {
-    // The notice states the balances as they stand; no penalty catch-up is written here.
-    const preview = await buildPreview(tx, params.caseId, today, params.staff.id, { syncLateness: false })
+    // Same caught-up balances as the preview and an execution today (penalties up to yesterday).
+    const preview = await buildPreview(tx, params.caseId, today, params.staff.id)
     const c = await loadCase(tx, params.caseId)
     if (c.status !== RecoveryCaseStatus.ELIGIBLE) {
       throw err('INVALID_STATE', 'A final notice can only be issued for a case that is eligible.')
@@ -844,6 +844,9 @@ export async function waivePenalties(
   return db.$transaction(async (tx) => {
     const c = await lockCase(tx, params.caseId)
     if (!RECOVERY_OPEN_STATUSES.includes(c.status)) throw err('INVALID_STATE', 'This case is closed.')
+    // Waive against the same caught-up balances the case screen shows (penalties up to yesterday).
+    const current = await loadObligationOrThrow(tx, c)
+    if (current.productOpen) await syncLateness(tx, current, today, params.staff.id)
     const obligation = await loadObligationOrThrow(tx, c)
     const outstandingPenalty = obligation.due.penalty
     if (outstandingPenalty.lte(0)) throw err('NOTHING_TO_WAIVE', 'There are no outstanding penalties to waive.', 422)
