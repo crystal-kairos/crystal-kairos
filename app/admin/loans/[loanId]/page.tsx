@@ -1,6 +1,8 @@
 import { getLoanByIdQuery } from '@/models/admin/query'
 import { AdminLoanDetailsClient } from '@/components/admin/AdminLoanDetailsClient'
 import { notFound } from 'next/navigation'
+import { getRecoveryCasesForProductQuery } from '@/models/recovery/query'
+import { RecoveryCasesPanel } from '@/components/admin/RecoveryCaseClient'
 
 export const metadata = {
   title: 'Loan Details | Admin Dashboard',
@@ -25,5 +27,11 @@ export default async function AdminLoanDetailsPage({ params }: PageProps) {
     )
   }
 
-  return <AdminLoanDetailsClient loan={result.data} />
+  const cases = await getRecoveryCasesForProductQuery({ loanId })
+  return (
+    <>
+      <RecoveryCasesPanel cases={cases.success ? cases.data : []} />
+      <AdminLoanDetailsClient loan={result.data} />
+    </>
+  )
 }

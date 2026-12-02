@@ -288,26 +288,47 @@ stateDiagram-v2
 
 ---
 
-### 2.10 Recovery Case Lifecycle (`RecoveryCaseStatus`)
+### 2.10 Recovery Case Lifecycle (`RecoveryCaseStatus`) — as implemented in P3-06B
 
 ```mermaid
 stateDiagram-v2
-    [*] --> ELIGIBLE: Day +15 unpaid & unshielded (Scheduler)
-    ELIGIBLE --> NOTICE_ISSUED: Staff issues final notice (RECOVERY_MANAGE)
-    NOTICE_ISSUED --> READY_FOR_EXECUTION: Notice deadline elapsed (7 days A-10)
-    NOTICE_ISSUED --> ON_HOLD: Admin pauses case (Reason required)
-    ON_HOLD --> READY_FOR_EXECUTION: Hold expires or lifted
-    READY_FOR_EXECUTION --> EXECUTED: Staff approves waterfall (RECOVERY_EXECUTE)
-    EXECUTED --> READY_FOR_EXECUTION: Partial recovery (Remaining balance open)
-    ANY_OPEN_STATE --> CLOSED_PAID: Fully paid by value date
-    ANY_OPEN_STATE --> CLOSED_WAIVED: Penalties waived
-    ANY_OPEN_STATE --> CLOSED_WRITTEN_OFF: Bad debt write-off (OWNER only)
+    [*] --> ELIGIBLE: Day +15, outstanding, no receipt in review (scheduler, idempotent)
+    CLOSED_PAID --> ELIGIBLE: Overdue again on day +15 (e.g. after a reversal) — REOPENED
+    ELIGIBLE --> NOTICE_ISSUED: Staff issues final notice (RECOVERY_MANAGE); deadline = today + finalNoticeDays
+    NOTICE_ISSUED --> READY_FOR_EXECUTION: Scheduler, day after the deadline, no receipt in review
+    READY_FOR_EXECUTION --> EXECUTED: Approved attempt recovered part (RECOVERY_EXECUTE + step-up + dual control)
+    EXECUTED --> EXECUTED: Next attempt (new approval, attempt n+1)
+    ELIGIBLE --> ON_HOLD: Hold (reason, optional until-date)
+    NOTICE_ISSUED --> ON_HOLD
+    READY_FOR_EXECUTION --> ON_HOLD
+    EXECUTED --> ON_HOLD
+    ON_HOLD --> ELIGIBLE: Release / until-date passed (back to statusBeforeHold)
+    ON_HOLD --> NOTICE_ISSUED
+    ON_HOLD --> READY_FOR_EXECUTION
+    ON_HOLD --> EXECUTED
+    ELIGIBLE --> CLOSED_PAID: Obligation settled (any payment path, automatic)
+    NOTICE_ISSUED --> CLOSED_PAID
+    READY_FOR_EXECUTION --> CLOSED_PAID: Execution recovered everything
+    EXECUTED --> CLOSED_PAID
+    ON_HOLD --> CLOSED_PAID
+    ELIGIBLE --> CLOSED_WAIVED: Waiver leaves nothing due (PENALTY_WAIVE)
+    EXECUTED --> CLOSED_WAIVED
+    READY_FOR_EXECUTION --> CLOSED_WRITTEN_OFF: OWNER write-off (step-up, reason)
+    ELIGIBLE --> CLOSED_WRITTEN_OFF
+    NOTICE_ISSUED --> CLOSED_WRITTEN_OFF
+    EXECUTED --> CLOSED_WRITTEN_OFF
+    ON_HOLD --> CLOSED_WRITTEN_OFF
 ```
 
-- **Waterfall Order:**
-  1. Debtor Wallet Credit
-  2. Debtor Confirmed Savings Principal (Lien / locked lots)
-  3. Guarantor Reserved Savings (Requires explicit checkbox on approval screen)
+- Every transition is a conditional update (`transition()`), under the borrower's (and guarantor's) member lock, and writes a `RecoveryAction` row and an audit event.
+- **Paused:** a case never advances while a receipt for its obligation is in review (`SUBMITTED`), or while `ON_HOLD`; execution is refused in both cases.
+- `CLOSED_WRITTEN_OFF`: OWNER-only write-off of everything still due (OQ-19 option a); refused while a receipt is in review and, for e-ajo, before the payout. A written-off case is never reopened.
+- `closeSettledRecoveryCases` runs at the end of every loan/e-ajo `recalculateLatenessInTx`, so confirmations, wallet payments, reversals and waivers close settled cases.
+- **Waterfall Order (per execution):**
+  1. Debtor's available wallet credit
+  2. Debtor's savings principal not reserved for other members' guarantees (matured plans first, then the newest active lots; lots of plans before maturity lose their accrued interest, OQ-20). For an e-ajo obligation, savings locked for the member's own loan are not used (OQ-21).
+  3. Only when step 2 is exhausted and the approver ticks the separate confirmation: the guarantor's savings, up to the reservation of this loan/participation and never touching their other reservations. E-ajo: only after the payout was paid (OQ-21).
+  Within each step: penalties → interest → principal (contribution).
 
 ---
 

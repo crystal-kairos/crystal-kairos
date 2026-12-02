@@ -441,7 +441,7 @@ export async function confirmPaymentSubmission(
           )
           const principalDue = Math.max(
             0,
-            Number(period.contributionDue) - Number(period.contributionPaid),
+            Number(period.contributionDue) - Number(period.contributionPaid) - Number(period.contributionWrittenOff),
           )
 
           periodItems.push({
@@ -479,7 +479,7 @@ export async function confirmPaymentSubmission(
             )
             const principalDue = Math.max(
               0,
-              Number(period.contributionDue) - Number(period.contributionPaid),
+              Number(period.contributionDue) - Number(period.contributionPaid) - Number(period.contributionWrittenOff),
             )
             if (penaltyDue + principalDue > 0 && !periodItems.some((p) => p.periodId === period.id)) {
               periodItems.push({
@@ -602,7 +602,7 @@ export async function confirmPaymentSubmission(
           })
           if (
             refreshed &&
-            Number(refreshed.contributionPaid) >= Number(refreshed.contributionDue) &&
+            Number(refreshed.contributionPaid) + Number(refreshed.contributionWrittenOff) >= Number(refreshed.contributionDue) &&
             Number(refreshed.penaltyPaid) >=
               Number(refreshed.penaltyAssessed) - Number(refreshed.penaltyWaived)
           ) {

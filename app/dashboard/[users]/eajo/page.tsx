@@ -4,6 +4,9 @@ import { ShieldAlert } from 'lucide-react'
 import { getUserEAjoMemberships, getOpenEAjoGroups, getMyEAjoGuaranteeRequests } from '@/models/eajo/query'
 import { lagosToday } from '@/lib/domain/dates'
 import { EAjoDashboardClient } from '@/components/eajo/EAjoDashboardClient'
+import { getGuaranteeUsageRecordsQuery, getMyRecoveryNoticesQuery } from '@/models/recovery/query'
+import { GuaranteeUsageRecords } from '@/components/recovery/GuaranteeUsageRecords'
+import { RecoveryNoticeBanner } from '@/components/recovery/RecoveryNoticeBanner'
 
 interface PageProps {
   params: Promise<{ users: string }>
@@ -29,21 +32,32 @@ const EAjoPage = async ({ params }: PageProps) => {
     )
   }
 
-  const [membershipsResult, openGroupsResult, guaranteeResult] = await Promise.all([
+  const [membershipsResult, openGroupsResult, guaranteeResult, noticesResult, usageResult] = await Promise.all([
     getUserEAjoMemberships(profileId),
     getOpenEAjoGroups(),
     getMyEAjoGuaranteeRequests(profileId),
+    getMyRecoveryNoticesQuery(profileId),
+    getGuaranteeUsageRecordsQuery(profileId),
   ])
+  // Loan notices are shown on the loan page; e-ajo notices (and guarantor notices) here.
+  const recoveryNotices = noticesResult.success ? noticesResult.data.filter((n) => !n.loanId) : []
 
   return (
-    <EAjoDashboardClient
-      userId={profileId}
-      today={lagosToday()}
-      memberships={membershipsResult.success ? membershipsResult.data : []}
-      openGroups={openGroupsResult.success ? openGroupsResult.data : []}
-      guaranteeRequests={guaranteeResult.success ? guaranteeResult.data : []}
-      canActAsGuarantor={isSelf && guaranteeResult.viewerIsGuarantor}
-    />
+    <>
+      <RecoveryNoticeBanner notices={recoveryNotices} />
+      <GuaranteeUsageRecords
+        records={usageResult.success ? usageResult.data.filter((r) => r.label.startsWith('E-ajo')) : []}
+        role="BORROWER"
+      />
+      <EAjoDashboardClient
+        userId={profileId}
+        today={lagosToday()}
+        memberships={membershipsResult.success ? membershipsResult.data : []}
+        openGroups={openGroupsResult.success ? openGroupsResult.data : []}
+        guaranteeRequests={guaranteeResult.success ? guaranteeResult.data : []}
+        canActAsGuarantor={isSelf && guaranteeResult.viewerIsGuarantor}
+      />
+    </>
   )
 }
 

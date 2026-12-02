@@ -5,6 +5,9 @@ import { getMyLoanGuaranteeRequests } from '@/models/loans/query'
 import { getMyEAjoGuaranteeRequests } from '@/models/eajo/query'
 import { LoanGuaranteesClient } from '@/components/loans/LoanGuaranteesClient'
 import { EAjoGuaranteesSection } from '@/components/eajo/EAjoGuaranteesSection'
+import { getGuaranteeUsageRecordsQuery, getMyRecoveryNoticesQuery } from '@/models/recovery/query'
+import { GuaranteeUsageRecords } from '@/components/recovery/GuaranteeUsageRecords'
+import { RecoveryNoticeBanner } from '@/components/recovery/RecoveryNoticeBanner'
 
 interface PageProps {
   params: Promise<{ users: string }>
@@ -28,9 +31,11 @@ export default async function GuaranteesPage({ params }: PageProps) {
     )
   }
 
-  const [loanRes, eajoRes] = await Promise.all([
+  const [loanRes, eajoRes, noticesRes, usageRes] = await Promise.all([
     getMyLoanGuaranteeRequests(profileId),
     getMyEAjoGuaranteeRequests(profileId),
+    getMyRecoveryNoticesQuery(profileId),
+    getGuaranteeUsageRecordsQuery(profileId),
   ])
 
   if (!loanRes.success) {
@@ -42,12 +47,18 @@ export default async function GuaranteesPage({ params }: PageProps) {
   }
 
   return (
-    <LoanGuaranteesClient rows={loanRes.data} canAct={loanRes.viewerIsGuarantor}>
-      <EAjoGuaranteesSection
-        rows={eajoRes.success ? eajoRes.data : []}
-        canAct={eajoRes.viewerIsGuarantor}
-        eajoHref={`/dashboard/${profileId}/eajo`}
+    <>
+      <RecoveryNoticeBanner
+        notices={noticesRes.success ? noticesRes.data.filter((n) => n.role === 'GUARANTOR') : []}
       />
-    </LoanGuaranteesClient>
+      <GuaranteeUsageRecords records={usageRes.success ? usageRes.data : []} role='GUARANTOR' />
+      <LoanGuaranteesClient rows={loanRes.data} canAct={loanRes.viewerIsGuarantor}>
+        <EAjoGuaranteesSection
+          rows={eajoRes.success ? eajoRes.data : []}
+          canAct={eajoRes.viewerIsGuarantor}
+          eajoHref={`/dashboard/${profileId}/eajo`}
+        />
+      </LoanGuaranteesClient>
+    </>
   )
 }

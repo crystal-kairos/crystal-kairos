@@ -125,3 +125,21 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** §2.7 lets a guarantor withdraw "while the application is still awaiting admin activation" and says approval needs a consenting guarantor, but does not say what happens to an already approved or accepted offer.
 - **Current Assumption (conservative):** The offer is `CANCELLED` (reservations released, unpaid fee waived). The member may apply again with another guarantor. A pending application simply stays pending and cannot be approved.
 - **Action Required:** Owner to confirm, or prefer letting the member nominate a replacement guarantor on the same offer.
+
+## 7. Recovery cases (P3-06B)
+
+### OQ-19: How a write-off is recorded (P3-06B)
+- **Context:** §2.4 lets the OWNER write off a case: post bad-debt expense and release reservations "only after the write-off is recorded". The instalment and contribution-period models had no field for a written-off amount, and every balance treated `due − paid` as still owed.
+- **Resolved (owner, 2026-12-02): option (a).** New columns `LoanInstalment.principalWrittenOff` / `interestWrittenOff` and `EAjoContributionPeriod.contributionWrittenOff` (plus `writtenOffOn`); written-off penalties are added to `penaltyWaived`. Every "still owed" calculation subtracts them (instalment/period outstanding, settlement quote, loan exposure, statuses, wallet and receipt allocation, e-ajo reservation/completion, recovery). The lateness engine treats a written-off amount as settled from `writtenOffOn` (no penalty afterwards) but never as paid. Journal: `Dr BAD_DEBT_EXPENSE / Cr` the loan penalty, interest and principal receivables (e-ajo: penalty receivable and the contribution account, i.e. the advance receivable). OWNER only, with step-up and a reason; the loan gets `isDefaulted = true` as a history flag. Reservations are released afterwards by the normal refresh (lower exposure, completion).
+- **Safeguard added:** e-ajo arrears can only be written off after the participant's payout (before it the cooperative has advanced nothing; cancel the participation instead).
+
+### OQ-20: Which savings are taken first in recovery (P3-06B)
+- **Resolved (owner, 2026-12-02):** matured plans first, then lots of active plans from the newest value date backwards. A lot that is used, even partly, loses all its accrued interest (as on an early withdrawal); untouched lots keep earning. A plan with a withdrawal pending is not used. A plan whose principal is used up becomes `WITHDRAWN` with `withdrawalKind = RECOVERY`.
+
+### OQ-21: E-ajo arrears and the own-loan lock / e-ajo guarantor (P3-06B)
+- **Resolved (owner, 2026-12-02):** (1) for an e-ajo obligation, savings locked for the member's own loan are not used (wallet credit still is). (2) The e-ajo guarantor stage is only available after the participant's payout was paid. When guarantor money is used, `refreshEAjoParticipant` keeps the guarantor's total burden (recovered + still reserved) within the advance they secured.
+
+### OQ-22: Record of a guarantor's savings used for a borrower's debt (P3-06B)
+- **Resolved (owner, 2026-12-02):** the use must be recorded and visible to Crystal Kairos staff, the borrower and the guarantor, **for reference and disputes only**. Crystal Kairos does not collect the amount for the guarantor and does not coordinate the settlement: the borrower and the guarantor settle it between themselves outside the app. No receivable between the members is created.
+- **Implementation:** `RecoveryFunding` rows with `source = GUARANTOR_SAVINGS` are the record (`getGuaranteeUsageRecordsQuery`): shown on the guarantor's Guarantees page, the borrower's loan and e-ajo pages and the staff case screen, each with that statement; the execution emails say the same.
+

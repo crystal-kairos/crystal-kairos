@@ -11,7 +11,8 @@
         "guarantees": "Guarantees",
         "settings": "Settings",
         "profile": "Profile",
-        "activity": "Activities"
+        "activity": "Activities",
+        "recovery": "Recovery"
       }
     },
     "mobile-bottom-bar": {

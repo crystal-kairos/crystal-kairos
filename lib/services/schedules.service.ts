@@ -47,6 +47,8 @@ export function getLoanInstalmentOutstanding(instalment: {
   penaltyAssessed: Prisma.Decimal | string | number
   penaltyPaid: Prisma.Decimal | string | number
   penaltyWaived: Prisma.Decimal | string | number
+  principalWrittenOff?: Prisma.Decimal | string | number | null
+  interestWrittenOff?: Prisma.Decimal | string | number | null
 }): LoanInstalmentOutstanding {
   const pDue = toDecimal(instalment.principalDue)
   const pPaid = toDecimal(instalment.principalPaid)
@@ -56,8 +58,8 @@ export function getLoanInstalmentOutstanding(instalment: {
   const penPaid = toDecimal(instalment.penaltyPaid)
   const penWaived = toDecimal(instalment.penaltyWaived)
 
-  const principalOutstanding = Prisma.Decimal.max(0, pDue.minus(pPaid))
-  const interestOutstanding = Prisma.Decimal.max(0, iDue.minus(iPaid))
+  const principalOutstanding = Prisma.Decimal.max(0, pDue.minus(pPaid).minus(toDecimal(instalment.principalWrittenOff ?? 0)))
+  const interestOutstanding = Prisma.Decimal.max(0, iDue.minus(iPaid).minus(toDecimal(instalment.interestWrittenOff ?? 0)))
   const penaltyOutstanding = Prisma.Decimal.max(
     0,
     penAssessed.minus(penPaid).minus(penWaived),
@@ -96,6 +98,7 @@ export function getEAjoPeriodOutstanding(period: {
   penaltyAssessed: Prisma.Decimal | string | number
   penaltyPaid: Prisma.Decimal | string | number
   penaltyWaived: Prisma.Decimal | string | number
+  contributionWrittenOff?: Prisma.Decimal | string | number | null
 }): EAjoPeriodOutstanding {
   const cDue = toDecimal(period.contributionDue)
   const cPaid = toDecimal(period.contributionPaid)
@@ -103,7 +106,10 @@ export function getEAjoPeriodOutstanding(period: {
   const penPaid = toDecimal(period.penaltyPaid)
   const penWaived = toDecimal(period.penaltyWaived)
 
-  const contributionOutstanding = Prisma.Decimal.max(0, cDue.minus(cPaid))
+  const contributionOutstanding = Prisma.Decimal.max(
+    0,
+    cDue.minus(cPaid).minus(toDecimal(period.contributionWrittenOff ?? 0)),
+  )
   const penaltyOutstanding = Prisma.Decimal.max(
     0,
     penAssessed.minus(penPaid).minus(penWaived),

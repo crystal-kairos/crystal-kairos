@@ -74,6 +74,7 @@ export const LotForfeitReason = {
   PERIOD_LATE: 'PERIOD_LATE',
   EARLY_WITHDRAWAL: 'EARLY_WITHDRAWAL',
   VOIDED: 'VOIDED',
+  RECOVERY: 'RECOVERY', // P3-06B: principal recovered before maturity (forced withdrawal, §2.4)
 } as const
 
 /** Statuses whose principal is still held as savings (and may accrue/receive deposits). */
@@ -935,7 +936,7 @@ export async function recalculateSavingsPeriodForfeiture(
 // ============================================================================
 
 /** Reverses every active accrual of a lot (journal reversal + `reversedAt`). Idempotent. */
-async function reverseLotAccruals(tx: Tx, lotId: string, reason: string, actorId: string | null) {
+export async function reverseLotAccruals(tx: Tx, lotId: string, reason: string, actorId: string | null) {
   const accruals = await tx.savingsInterestAccrual.findMany({
     where: { lotId, reversedAt: null },
     orderBy: { accrualDate: 'desc' },

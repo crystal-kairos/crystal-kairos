@@ -289,6 +289,11 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
     AdminPermission.POLICY_NOTICES_MANAGE,
   ],
   activity: [AdminPermission.AUDIT_READ],
+  recovery: [
+    AdminPermission.RECOVERY_MANAGE,
+    AdminPermission.RECOVERY_EXECUTE,
+    AdminPermission.PENALTY_WAIVE,
+  ],
 }
 
 export function hasPermissionInSet(
@@ -390,6 +395,9 @@ export function resolveRequiredPermissionsForAdminPath(
       AdminPermission.EAJO_PAYMENTS_REVIEW,
       AdminPermission.EAJO_PAYOUTS_MANAGE,
     ]
+  }
+  if (pathname.startsWith('/admin/recovery')) {
+    return ADMIN_NAV_SECTION_PERMISSIONS.recovery
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]

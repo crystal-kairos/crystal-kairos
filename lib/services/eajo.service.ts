@@ -597,6 +597,7 @@ function periodStates(
     penaltyAssessed: Prisma.Decimal
     penaltyPaid: Prisma.Decimal
     penaltyWaived: Prisma.Decimal
+    contributionWrittenOff?: Prisma.Decimal
   }>,
 ) {
   return periods.map((p) => ({
@@ -604,6 +605,7 @@ function periodStates(
     dueDate: p.dueDate,
     contributionDue: p.contributionDue,
     contributionPaid: p.contributionPaid,
+    contributionWrittenOff: p.contributionWrittenOff ?? ZERO,
     penaltyOutstanding: Prisma.Decimal.max(0, p.penaltyAssessed.minus(p.penaltyPaid).minus(p.penaltyWaived)),
   }))
 }
@@ -682,16 +684,30 @@ export async function refreshEAjoParticipant(
 
   // 2. Guarantee reservation (§2.1)
   const unpaidContributions = states.reduce(
-    (acc, p) => acc.plus(Prisma.Decimal.max(0, new Prisma.Decimal(p.contributionDue).minus(p.contributionPaid))),
+    (acc, p) =>
+      acc.plus(
+        Prisma.Decimal.max(0, new Prisma.Decimal(p.contributionDue).minus(p.contributionPaid).minus(p.contributionWrittenOff)),
+      ),
     ZERO,
   )
   const payoutPaid = payout.status === EAjoPayoutStatus.PAID
-  const required = payoutPaid
-    ? roundMoney(Prisma.Decimal.min(payout.advanceAmount, unpaidContributions))
-    : roundMoney(payout.advanceAmount)
   const reservation = await tx.guaranteeReservation.findFirst({
     where: { eajoMemberId: state.id, state: GuaranteeState.CONSENTED },
   })
+  // P3-06B: money already recovered from the guarantor counts against the advance they secured,
+  // so their total burden (recovered + still reserved) never exceeds the advance (§2.4).
+  const recoveredFromGuarantor = reservation
+    ? ((
+        await tx.recoveryFunding.aggregate({
+          where: { guaranteeReservationId: reservation.id, reversedAt: null },
+          _sum: { amount: true },
+        })
+      )._sum.amount ?? ZERO)
+    : ZERO
+  const securedAdvance = Prisma.Decimal.max(ZERO, payout.advanceAmount.minus(recoveredFromGuarantor))
+  const required = payoutPaid
+    ? roundMoney(Prisma.Decimal.min(securedAdvance, unpaidContributions))
+    : roundMoney(securedAdvance)
   if (reservation && !roundMoney(reservation.reservedAmount).equals(required)) {
     await tx.guaranteeReservation.update({ where: { id: reservation.id }, data: { reservedAmount: required } })
     await recordAuditEvent(
@@ -711,7 +727,7 @@ export async function refreshEAjoParticipant(
 
   // 3. Completion: payout received and every contribution and assessed penalty settled
   const nothingOutstanding = states.every((p) =>
-    Prisma.Decimal.max(0, new Prisma.Decimal(p.contributionDue).minus(p.contributionPaid))
+    Prisma.Decimal.max(0, new Prisma.Decimal(p.contributionDue).minus(p.contributionPaid).minus(p.contributionWrittenOff))
       .plus(p.penaltyOutstanding)
       .lte(0),
   )
@@ -1490,7 +1506,7 @@ export async function applyEAjoContribution(params: {
   }
   const outstanding = (p: (typeof selected)[number]) =>
     roundMoney(
-      Prisma.Decimal.max(0, p.contributionDue.minus(p.contributionPaid)).plus(
+      Prisma.Decimal.max(0, p.contributionDue.minus(p.contributionPaid).minus(p.contributionWrittenOff)).plus(
         Prisma.Decimal.max(0, p.penaltyAssessed.minus(p.penaltyPaid).minus(p.penaltyWaived)),
       ),
     )
