@@ -15,6 +15,8 @@ export interface SocietySettingsMap {
   sessionIdleMinutes: number
   maxConsecutiveFailedLogins: number
   lockoutDurationMinutes: number
+  /** P3-07: receipts waiting longer than this are flagged in the review queue. */
+  paymentReviewSlaHours: number
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -32,6 +34,7 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   sessionIdleMinutes: 30,
   maxConsecutiveFailedLogins: 5,
   lockoutDurationMinutes: 15,
+  paymentReviewSlaHours: 48,
 }
 
 /**

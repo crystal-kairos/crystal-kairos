@@ -12,7 +12,9 @@
         "settings": "Settings",
         "profile": "Profile",
         "activity": "Activities",
-        "recovery": "Recovery"
+        "recovery": "Recovery",
+        "payments": "Payments",
+        "payouts": "Payouts"
       }
     },
     "mobile-bottom-bar": {

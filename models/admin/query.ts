@@ -7,9 +7,10 @@ import {
   AdminPermission,
   MembershipStatus,
   LoanStatus,
+  DisbursementStatus,
+  PaymentSubmissionStatus,
   EAjoStatus,
   TransactionStatus,
-  TransactionType,
   TransactionCategory,
   UserRole,
 } from '@/generated/prisma/enums'
@@ -31,21 +32,19 @@ export const getAdminDashboardStats = async () => {
   try {
     await requireStaffSession()
 
-    // 1. Pending Receipts (awaiting review - deposits that are PENDING)
-    const pendingReceiptsCount = await prisma.transaction.count({
-      where: {
-        status: TransactionStatus.PENDING,
-        type: TransactionType.DEPOSIT,
-      },
+    // 1. Receipts waiting for review (P3-07: member PaymentSubmissions, not legacy transactions)
+    const pendingReceiptsCount = await prisma.paymentSubmission.count({
+      where: { status: PaymentSubmissionStatus.SUBMITTED },
     })
 
-    // 2. Disbursements Due (money-out transactions that are PENDING)
-    const disbursementsDueCount = await prisma.transaction.count({
-      where: {
-        status: TransactionStatus.PENDING,
-        type: TransactionType.WITHDRAWAL,
-      },
-    })
+    // 2. Money waiting to go out: loans accepted but unpaid + disbursements requested/approved
+    const [acceptedLoans, openDisbursements] = await Promise.all([
+      prisma.loan.count({ where: { status: LoanStatus.ACCEPTED } }),
+      prisma.disbursement.count({
+        where: { status: { in: [DisbursementStatus.REQUESTED, DisbursementStatus.APPROVED] } },
+      }),
+    ])
+    const disbursementsDueCount = acceptedLoans + openDisbursements
 
     // 3. Active Members (approved KYC users)
     const activeMembersCount = await prisma.user.count({
@@ -214,155 +213,6 @@ export const getAdminStaffMembers = async () => {
       success: false,
       error:
         error instanceof Error ? error.message : 'Failed to fetch admin staff.',
-    }
-  }
-}
-
-/**
- * Fetches all pending deposit receipts for the Verification Queue
- */
-export const getPendingReceipts = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.TRANSACTIONS_READ,
-      AdminPermission.TRANSACTIONS_REVIEW,
-      AdminPermission.SAVINGS_PAYMENTS_REVIEW,
-      AdminPermission.LOANS_REVIEW,
-      AdminPermission.EAJO_PAYMENTS_REVIEW,
-    ])
-
-    const receipts = await prisma.transaction.findMany({
-      where: {
-        status: TransactionStatus.PENDING,
-        type: TransactionType.DEPOSIT,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            userInfo: {
-              select: {
-                phoneNumber: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'asc',
-      },
-    })
-
-    // Serialize Decimal values to prevent RSC errors
-    const serializedReceipts = receipts.map((rx) => ({
-      id: rx.id,
-      userId: rx.userId,
-      amount: Number(rx.amount),
-      category: rx.category,
-      type: rx.type,
-      status: rx.status,
-      eAjoId: rx.eAjoId,
-      savingsId: rx.savingsId,
-      loanId: rx.loanId,
-      receiptUrl: rx.receiptUrl,
-      rejectionReason: rx.rejectionReason,
-      referenceNumber: rx.referenceNumber,
-      notes: rx.notes,
-      recordedBy: rx.recordedBy,
-      createdAt: rx.createdAt,
-      user: rx.user,
-    }))
-
-    return { success: true, data: serializedReceipts }
-  } catch (error) {
-    console.error('Error fetching pending receipts:', error)
-    return {
-      success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : 'Failed to fetch pending receipts.',
-    }
-  }
-}
-
-/**
- * Fetches all pending money-out disbursements for the Disbursements Queue
- */
-export const getPendingDisbursements = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.TRANSACTIONS_READ,
-      AdminPermission.TRANSACTIONS_REVIEW,
-      AdminPermission.LOANS_DISBURSE,
-      AdminPermission.EAJO_PAYOUTS_MANAGE,
-      AdminPermission.WALLET_WITHDRAWALS_REVIEW,
-    ])
-
-    const disbursements = await prisma.transaction.findMany({
-      where: {
-        status: TransactionStatus.PENDING,
-        type: TransactionType.WITHDRAWAL,
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            membership: {
-              select: {
-                membershipNumber: true,
-              },
-            },
-          },
-        },
-        bankAccount: {
-          select: {
-            bankName: true,
-            accountNumber: true,
-            accountName: true,
-          },
-        },
-      },
-      orderBy: {
-        createdAt: 'asc', // Oldest first
-      },
-    })
-
-    // Serialize Decimal amounts to prevent RSC errors
-    const serializedDisbursements = disbursements.map((dx) => ({
-      id: dx.id,
-      userId: dx.userId,
-      amount: Number(dx.amount),
-      category: dx.category,
-      type: dx.type,
-      status: dx.status,
-      eAjoId: dx.eAjoId,
-      savingsId: dx.savingsId,
-      loanId: dx.loanId,
-      receiptUrl: dx.receiptUrl,
-      rejectionReason: dx.rejectionReason,
-      referenceNumber: dx.referenceNumber,
-      notes: dx.notes,
-      bankAccountId: dx.bankAccountId,
-      recordedBy: dx.recordedBy,
-      createdAt: dx.createdAt,
-      user: dx.user,
-      bankAccount: dx.bankAccount,
-    }))
-
-    return { success: true, data: serializedDisbursements }
-  } catch (error) {
-    console.error('Error fetching pending disbursements:', error)
-    return {
-      success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : 'Failed to fetch pending disbursements.',
     }
   }
 }

@@ -26,7 +26,9 @@ import {
   requireAuthenticatedSession,
   requireStaffSession,
   requirePermission,
+  requireAnyPermission,
 } from '@/lib/authz/guards'
+import { REVIEW_QUEUE_PERMISSIONS, assertCanReviewSubmission } from '@/lib/services/payment-review.service'
 import { AdminPermission, UserRole } from '@/generated/prisma/enums'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { revalidatePath } from 'next/cache'
@@ -70,10 +72,17 @@ export async function confirmPaymentSubmissionAction(
   input: Omit<ConfirmPaymentSubmissionInput, 'confirmedById'>,
 ) {
   try {
-    const staff = await requirePermission(AdminPermission.TRANSACTIONS_REVIEW)
+    // P3-07: same rule as the review queue — the product's review permission (or the general
+    // TRANSACTIONS_REVIEW); the reviewer comes from the guard, never from the input.
+    const staff = await requireAnyPermission(REVIEW_QUEUE_PERMISSIONS)
+    await assertCanReviewSubmission(staff, input.submissionId)
 
     const result = await confirmPaymentSubmission({
-      ...input,
+      submissionId: input.submissionId,
+      confirmedAmount: input.confirmedAmount,
+      valueDate: input.valueDate,
+      valueDateChangeReason: input.valueDateChangeReason,
+      allowDuplicateOverride: input.allowDuplicateOverride,
       confirmedById: staff.id,
       isOwner: staff.role === UserRole.OWNER,
     })
@@ -101,7 +110,8 @@ export async function rejectPaymentSubmissionAction(params: {
   rejectionReason: string
 }) {
   try {
-    const staff = await requirePermission(AdminPermission.TRANSACTIONS_REVIEW)
+    const staff = await requireAnyPermission(REVIEW_QUEUE_PERMISSIONS)
+    await assertCanReviewSubmission(staff, params.submissionId)
 
     const result = await rejectPaymentSubmission({
       submissionId: params.submissionId,

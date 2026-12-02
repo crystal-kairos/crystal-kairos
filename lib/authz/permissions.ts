@@ -288,6 +288,21 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
     AdminPermission.NOTIFICATIONS_MANAGE,
     AdminPermission.POLICY_NOTICES_MANAGE,
   ],
+  // P3-07: receipt review queue (each item further needs its product's review permission)
+  payments: [
+    AdminPermission.TRANSACTIONS_REVIEW,
+    AdminPermission.SAVINGS_PAYMENTS_REVIEW,
+    AdminPermission.LOANS_REVIEW,
+    AdminPermission.EAJO_PAYMENTS_REVIEW,
+  ],
+  // P3-07: money-out queue (read-only overview; actions stay on the product pages)
+  payouts: [
+    AdminPermission.TRANSACTIONS_READ,
+    AdminPermission.LOANS_DISBURSE,
+    AdminPermission.SAVINGS_PAYOUTS_MANAGE,
+    AdminPermission.EAJO_PAYOUTS_MANAGE,
+    AdminPermission.WALLET_WITHDRAWALS_REVIEW,
+  ],
   activity: [AdminPermission.AUDIT_READ],
   recovery: [
     AdminPermission.RECOVERY_MANAGE,
@@ -384,17 +399,11 @@ export function resolveRequiredPermissionsForAdminPath(
   if (pathname.startsWith('/admin/eajo')) {
     return ADMIN_NAV_SECTION_PERMISSIONS.eajo
   }
-  if (pathname.startsWith('/admin/verification') || pathname.startsWith('/admin/disbursements')) {
-    return [
-      AdminPermission.TRANSACTIONS_READ,
-      AdminPermission.TRANSACTIONS_REVIEW,
-      AdminPermission.SAVINGS_PAYMENTS_REVIEW,
-      AdminPermission.SAVINGS_PAYOUTS_MANAGE,
-      AdminPermission.LOANS_REVIEW,
-      AdminPermission.LOANS_DISBURSE,
-      AdminPermission.EAJO_PAYMENTS_REVIEW,
-      AdminPermission.EAJO_PAYOUTS_MANAGE,
-    ]
+  if (pathname.startsWith('/admin/verification')) {
+    return ADMIN_NAV_SECTION_PERMISSIONS.payments
+  }
+  if (pathname.startsWith('/admin/disbursements')) {
+    return ADMIN_NAV_SECTION_PERMISSIONS.payouts
   }
   if (pathname.startsWith('/admin/recovery')) {
     return ADMIN_NAV_SECTION_PERMISSIONS.recovery

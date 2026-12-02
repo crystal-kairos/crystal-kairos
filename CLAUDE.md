@@ -206,8 +206,10 @@ performance work (P5-03) waits for it.
   refundability) and OQ-04 (partial early settlement); proceed with them.
 - **Wave 2 (P4-01):** Resend account, API key and verified domain/DNS are the owner's job. Without
   them, build and test behind the mocked provider and report what still needs credentials.
-- **Wave 3:** confirm staffing for dual control (A-19), wallet-withdrawal minimum (A-15) and final
-  notice days (A-10) — all are settings with defaults, so work can proceed on the defaults.
+- **Wave 3:** cleared (owner, 2026-12-02): dual control needs **two different staff**; only the owner
+  may stand in for both, and only when no second active eligible staff member exists (flagged
+  `SINGLE_OPERATOR`) — `enforceDualControl` counts active staff only; wallet-withdrawal minimum
+  **₦1,000** (A-15, `minWalletWithdrawal`); final notice **7 days** (A-10, `finalNoticeDays`).
 - **Wave 4:** reversal thresholds for OWNER-only reversals (A-13).
 - **Wave 5:** scheduler host for P4-04 (Render cron, GitHub Actions or the hosting platform's cron);
   rich-text (Tiptap) vs simple block editor for P4-03.
@@ -357,6 +359,30 @@ performance work (P5-03) waits for it.
     staff summary on new/ready cases, final notice to debtor (and guarantor when the guarantor stage may apply), execution
     result to debtor and guarantor. Add in-app copies; members already see notices on the loan, e-ajo and Guarantees pages.
 
+- **From P3-07 (payment review & dual control):**
+  - Review rules live in `confirmPaymentSubmission` / `rejectPaymentSubmission`: no self-review
+    (`SELF_REVIEW_FORBIDDEN`), conditional status transition (`STALE_STATE` for a second reviewer), rejection reason
+    ≥ 5 characters, duplicate of a **confirmed** payment blocked (same file hash, or same bank reference — compared with
+    `normaliseBankReference` in `lib/domain/bank-reference.ts` — + amount + paid-on date); only the owner can override
+    (`allowDuplicateOverride` + `isOwner`). Who may review what: `REVIEW_PERMISSION_BY_TARGET` /
+    `assertCanReviewSubmission` (`payment-review.service.ts`); product-page confirm actions (savings plan, e-ajo group,
+    loan page) still work and go through the same service rules.
+  - **P3-09:** `correctPaymentValueDate` refuses the payment that started a savings plan (`FIRST_DEPOSIT_VALUE_DATE`);
+    the reversal flow is the way to fix that. A reversed payment cannot be corrected. Reversals should appear in the
+    Payments "Recently confirmed" tab (status `REVERSED` is already shown).
+  - **P3-08 / P3-11:** the payouts overview already lists `WALLET_WITHDRAWAL` / `MEMBER_SETTLEMENT` disbursements
+    (`PAYOUT_PERMISSION_BY_PURPOSE`); add their `actionHref` in `money-out-queue.service.ts` when their pages exist.
+  - **P3-06B / P3-08 / P3-09:** dual control = `enforceDualControl` (active staff only). New audit codes:
+    `PAYMENT.VALUE_DATE_CORRECTED`, `PAYMENT.REVIEW_SLA_BREACHED`, `SECURITY.AD_HOC_CREATION_BLOCKED`.
+  - **P4-04:** register `runReviewSlaJob` (`lib/jobs/review-sla.job.ts`, takes `{ now }`, idempotent). **P4-02:** it is
+    the hook for a staff reminder; receipts confirmed/rejected still send no member notification.
+  - **P5-04:** legacy `Transaction` review (`transitionTransaction`) has no UI any more; staff `createTransaction` is
+    refused. Setting `paymentReviewSlaHours` (48) added to `SocietySettingsMap`.
+  - **Owner decisions (2026-12-02):** OQ-23 — staff may enrol members on their behalf (savings subscription,
+    e-ajo application; same rules as the member's own); direct loan creation and staff-recorded payments stay refused
+    (`lib/authz/ad-hoc-creation.ts`). OQ-24 — a value-date correction keeps the original journal date and the audit
+    event records old date, new date and reason.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -369,7 +395,7 @@ performance work (P5-03) waits for it.
 | P3-06 | Done | Wallet application (`applyWallet`), value-date lateness engine (`recalculateLateness` in `lib/domain/lateness.ts` & `lib/services/lateness.service.ts`), jobs in `lib/jobs/{penalties,wallet-auto-apply,interest-recognition}.job.ts`; see hand-over notes |
 | P4-01 | Done | Resend provider migration, signed delivery webhook, stable idempotency, domain runbook |
 | P3-06B | Done | Recovery cases (`lib/services/recovery.service.ts`, `recovery-obligation.service.ts`, `lib/domain/recovery.ts`, job `lib/jobs/recovery-cases.job.ts`, `/admin/recovery`); OWNER write-off (OQ-19 a); OQ-19 … OQ-22 resolved; see hand-over notes |
-| P3-07 | Not started | |
+| P3-07 | Done | Unified receipt queue `/admin/verification` (`lib/services/payment-review.service.ts`), payouts overview `/admin/disbursements` (`money-out-queue.service.ts`), value-date correction (`payment-value-date.service.ts`), review-SLA job, ad-hoc creation disabled (OQ-19); see hand-over notes |
 | P3-08 | Not started | |
 | P3-09 | Not started | |
 | P3-10 | Not started | |

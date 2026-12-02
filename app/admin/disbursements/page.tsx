@@ -1,35 +1,23 @@
-import { DisbursementsQueueClient } from '@/components/admin/DisbursementsQueueClient'
-import { getPendingDisbursements } from '@/models/admin/query'
-import { auth } from '@/auth'
 import { AlertCircle } from 'lucide-react'
+import { MoneyOutQueueClient } from '@/components/admin/payments/MoneyOutQueueClient'
+import { getMoneyOutQueueAction } from '@/models/admin/paymentReviewActions'
 
-const AdminDisbursementsQueuePage = async () => {
-  const session = await auth()
-  if (!session?.user) {
-    return null
-  }
+export const dynamic = 'force-dynamic'
 
-  const disbursementsRes = await getPendingDisbursements()
-
-  if (!disbursementsRes.success || !disbursementsRes.data) {
+/** P3-07: money-out overview (loan disbursements, savings and e-ajo payouts). */
+export default async function AdminPayoutsPage() {
+  const res = await getMoneyOutQueueAction()
+  if (!res.success || !res.data) {
     return (
-      <div className="bg-error-container/10 border border-error-container/30 text-error p-4 rounded-lg flex items-start gap-2 text-xs">
-        <AlertCircle className="w-4.5 h-4.5 shrink-0 mt-0.5" />
-        <span>Failed to load disbursement queue: {disbursementsRes.error}</span>
+      <div className='p-4 rounded-lg flex items-start gap-2 text-sm bg-error-container/10 text-error'>
+        <AlertCircle className='w-4 h-4 shrink-0 mt-0.5' />
+        <span>The payouts queue could not be loaded: {res.error}</span>
       </div>
     )
   }
-
-  const disbursements = disbursementsRes.data
-
   return (
-    <div className="container mx-auto py-6">
-      <DisbursementsQueueClient
-        disbursements={disbursements}
-        adminId={session.user.id}
-      />
+    <div className='container mx-auto py-6 px-2'>
+      <MoneyOutQueueClient items={res.data.items} totals={res.data.totals} />
     </div>
   )
 }
-
-export default AdminDisbursementsQueuePage

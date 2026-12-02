@@ -1,5 +1,6 @@
 'use server'
 
+import { refuseAdHocCreation } from '@/lib/authz/ad-hoc-creation'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
@@ -364,6 +365,8 @@ export const addMemberToEAjoGroupAction = async (data: {
   try {
     const actor = await requirePermission(AdminPermission.EAJO_MANAGE)
     await assertTargetUserIsMember(data.userId)
+    // P3-07: staff do not file e-ajo applications for members until the owners decide otherwise.
+    await refuseAdHocCreation(actor, 'EAJO_PARTICIPANT', { affectedUserId: data.userId })
     if (!data.guarantorId) {
       throw new AppError('GUARANTOR_REQUIRED', 'Choose a guarantor who is an active member.', {
         statusCode: 422,

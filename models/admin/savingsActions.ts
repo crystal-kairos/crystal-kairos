@@ -1,5 +1,6 @@
 'use server'
 
+import { refuseAdHocCreation } from '@/lib/authz/ad-hoc-creation'
 import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
 import {
@@ -213,6 +214,8 @@ export const createSavingsForMemberAction = async (data: {
     const actor = await requirePermission(AdminPermission.SAVINGS_MANAGE)
     // D-15 first: staff can never hold savings, whatever else is wrong with the request.
     await assertTargetUserIsMember(z.string().min(1).parse(data?.userId))
+    // P3-07: staff do not open plans for members until the owners decide otherwise.
+    await refuseAdHocCreation(actor, 'SAVINGS_PLAN', { affectedUserId: data?.userId })
     const parsed = z
       .object({
         userId: z.string().min(1),

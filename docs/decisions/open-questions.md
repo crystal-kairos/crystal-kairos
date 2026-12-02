@@ -103,7 +103,7 @@ This document records architectural, financial, and policy open questions arisin
 ### OQ-11: Savings payout permission and value-date corrections
 - **Context:** P3-03 first used the general `SAVINGS_MANAGE` permission to approve and pay savings withdrawals.
 - **Resolved (owner):** a separate permission. `SAVINGS_PAYOUTS_MANAGE` now guards approving, paying and rejecting savings withdrawals, and dual control (A-19) counts staff holding it. `SAVINGS_MANAGE` keeps plan management; `SAVINGS_PAYMENTS_REVIEW` keeps receipt review.
-- **Still open (scheduled):** a screen to correct a payment's value date after confirmation is built in P3-07; reversing a plan's first deposit (§2.10 step 4) in P3-09. Both are in the CLAUDE.md hand-over notes. `recalculateSavingsPeriodForfeiture` already restores interest when a corrected value date falls inside the grace window.
+- **Still open (scheduled):** reversing a plan's first deposit (§2.10 step 4) in P3-09. The screen to correct a payment's value date after confirmation was built in P3-07 (Payments → Recently confirmed; see OQ-24). Both are in the CLAUDE.md hand-over notes. `recalculateSavingsPeriodForfeiture` already restores interest when a corrected value date falls inside the grace window.
 
 ### OQ-12: Re-posting accruals after a cleared forfeiture
 - **Context:** When a period's forfeiture is cleared (value-date correction), its lots' reversed accruals must be posted again.
@@ -142,4 +142,14 @@ This document records architectural, financial, and policy open questions arisin
 ### OQ-22: Record of a guarantor's savings used for a borrower's debt (P3-06B)
 - **Resolved (owner, 2026-12-02):** the use must be recorded and visible to Crystal Kairos staff, the borrower and the guarantor, **for reference and disputes only**. Crystal Kairos does not collect the amount for the guarantor and does not coordinate the settlement: the borrower and the guarantor settle it between themselves outside the app. No receivable between the members is created.
 - **Implementation:** `RecoveryFunding` rows with `source = GUARANTOR_SAVINGS` are the record (`getGuaranteeUsageRecordsQuery`): shown on the guarantor's Guarantees page, the borrower's loan and e-ajo pages and the staff case screen, each with that statement; the execution emails say the same.
+
+## 8. Payment review (P3-07)
+
+### OQ-23: Staff creating records for members (P3-07)
+- **Context:** The guide disables admin functions that create savings, loan or e-ajo records ad hoc "until owners decide otherwise". Before P3-07 staff could create a loan in any status with fallback rates, subscribe a member to a savings plan, file an e-ajo application for a member, and record a payment transaction for a member.
+- **Resolved (owner, 2026-12-02):** staff **may enrol members on their behalf** — subscribe them to a savings plan or file their e-ajo application (for members without a phone). Both go through exactly the same rules as the member's own action (snapshot rate, `PENDING` plan with no schedule; slot capacity, guarantor consent, approval) and are audited with the staff member as actor. Still refused in the server action (`AD_HOC_CREATION_DISABLED`, audited as `SECURITY.AD_HOC_CREATION_BLOCKED`): creating a **loan** directly (any status, fallback rates — a loan always starts as the member's own application) and **recording a payment** for a member (members upload receipts; staff review them). Creating a member account for migration stays. Historical balances come in through the controlled import (P5-04).
+
+### OQ-24: Ledger date after a value-date correction (P3-07)
+- **Context:** Staff can correct a confirmed receipt's value date (Payments → Recently confirmed). The correction moves the payment, its savings lots (interest reversed and re-posted from the new date) and re-runs lateness for every affected loan, e-ajo participation and plan.
+- **Resolved (owner, 2026-12-02):** keep the record of both dates. The receipt's original journal entry keeps its effective date (the amounts and accounts do not change), and the `PAYMENT.VALUE_DATE_CORRECTED` audit event records the **old date, the new date and the reason** (plus who corrected it). A payment that started a savings plan cannot be corrected in place (its date anchors the plan's start and maturity) — reverse and confirm again (P3-09). A move of more than `maxBackdateDays` (30) days needs the owner.
 

@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { BookPlus, PackagePlus, TicketPlus, UserPlus } from 'lucide-react'
+import { PackagePlus, TicketPlus, UserPlus } from 'lucide-react'
 import Link from 'next/link'
 import { useTranslation } from 'react-i18next'
 
@@ -28,11 +28,6 @@ const AddPopUp = ({ trigger }: { trigger: ReactElement }) => {
           href='/admin/savings/new'
           Icon={TicketPlus}
           label={t('layout.mobile-bottom-bar.add.new-saving')}
-        />
-        <AddMenuItem
-          href='/admin/loans/new'
-          Icon={BookPlus}
-          label={t('layout.mobile-bottom-bar.add.new-loan')}
         />
         <AddMenuItem
           href='/admin/eajo/new'
