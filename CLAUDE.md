@@ -404,6 +404,29 @@ performance work (P5-03) waits for it.
   - **P4-02:** no notifications yet: request received, approved, paid (with reference), rejected/failed (reason).
   - New sequence prefix `WTH` (`lockSequence(tx, 'WTH')`).
 
+- **From P3-09 (reversals):**
+  - `reversePayment` moved from `payments.service.ts` to `lib/services/reversal.service.ts` (input `{ paymentId, reason, actor }`);
+    payout reversals are `reverseDisbursement` (`disbursement-reversal.service.ts`). Both need `PAYMENTS_REVERSE` + step-up in the
+    action (`models/reversals/actions.ts`); the OWNER for > 30 days or > `reversalOwnerThreshold` (₦500,000, A-13/OQ-27).
+  - `skipStatusRefresh` is no longer passed on reversal: statuses are re-derived. COMPLETED loans/e-ajo participants are reopened
+    and released guarantees held again; trimmed loan reservations are re-grown up to consent; gaps raise `CapacityBreachAlert`
+    (only when the reversal made cover worse).
+  - Re-paying after a payout reversal: `resolveRepostKey(tx, base)` (`ledger.service.ts`) gives `base:2`, `base:3`… once the earlier
+    entry is reversed. **Every new "post once" key for something that can be reversed and re-done must use it.**
+  - Savings first deposit: `findFirstDepositConflicts` / `SavingsFirstDepositReversalError`; the only deposit returns the plan to
+    `PENDING` and the next first deposit re-dates its periods. The "first lot" now ignores voided lots.
+  - Not supported yet (refused): reversing savings payouts and member settlements (`DISBURSEMENT_REVERSAL_UNSUPPORTED`), deposits into
+    plans being/already paid out (`SAVINGS_PLAN_PAID_OUT`), loan disbursements with any repayment/penalty/recovery (`LOAN_HAS_ACTIVITY`).
+    There is no "un-write-off" (a reversed payment on a written-off instalment is owed again only for what was paid).
+  - **P3-10:** suspense-matched payments (`SUSPENSE_MATCH`) reverse through the same cascade; decide whether the money goes back to
+    `SUSPENSE_UNIDENTIFIED` instead of leaving cash (today the generic journal reversal credits cash).
+  - **P3-11:** settlement payouts need their own reversal path in `reverseDisbursement`.
+  - **P4-02:** notices are emails via `deliverReversalNotices` (`lib/services/reversal-notifications.ts`): member (what was reversed,
+    any shortfall), guarantors whose guarantee is held again, recovery payers refunded. Add in-app copies; staff alerts for new
+    `CapacityBreachAlert` / `ManualCorrectionTask` rows are only on `/admin/reversals` for now.
+  - **P5-01:** invariants: `REVERSAL_SHORTFALL_RECEIVABLE` per member ≥ 0; a reversed payment has no `ACTIVE` allocation; each original
+    payment journal has at most one reversal.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -418,7 +441,7 @@ performance work (P5-03) waits for it.
 | P3-06B | Done | Recovery cases (`lib/services/recovery.service.ts`, `recovery-obligation.service.ts`, `lib/domain/recovery.ts`, job `lib/jobs/recovery-cases.job.ts`, `/admin/recovery`); OWNER write-off (OQ-19 a); OQ-19 … OQ-22 resolved; see hand-over notes |
 | P3-07 | Done | Unified receipt queue `/admin/verification` (`lib/services/payment-review.service.ts`), payouts overview `/admin/disbursements` (`money-out-queue.service.ts`), value-date correction (`payment-value-date.service.ts`), review-SLA job, staff on-behalf enrolment allowed but direct loans and staff-recorded payments refused (OQ-23), value-date audit (OQ-24); see hand-over notes |
 | P3-08 | Done | Wallet withdrawals in `lib/services/withdrawal.service.ts`, member `/dashboard/<id>/wallet`, admin `/admin/wallet-withdrawals` (ageing alert); OQ-25, OQ-26 resolved; see hand-over notes |
-| P3-09 | Not started | |
+| P3-09 | Done | Reversal cascade `lib/services/reversal.service.ts`, payout reversals `disbursement-reversal.service.ts`, `/admin/reversals` (capacity alerts, OWNER correction tasks); A-13 owner threshold ₦500,000 / 30 days, owner acts alone (OQ-27); see hand-over notes |
 | P3-10 | Not started | |
 | P4-02 | Not started | |
 | P3-11 | Not started | |

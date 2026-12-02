@@ -643,10 +643,56 @@ export async function onSavingsSubmissionRejected(submissionId: string, actorId:
   })
 }
 
+/** P3-09: a plan's first deposit is the payment of its earliest lot that is not voided. */
+async function firstActiveLot(tx: Tx, savingsId: string) {
+  return tx.savingsLot.findFirst({
+    where: { savingsId, voidedAt: null },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: { allocation: { select: { paymentId: true } } },
+  })
+}
+
+/** P3-09: raised when a payment that started a plan is reversed while later deposits exist. */
+export class SavingsFirstDepositReversalError extends AppError {
+  readonly savingsIds: string[]
+  constructor(savingsIds: string[]) {
+    super(
+      'SAVINGS_FIRST_DEPOSIT_REVERSAL',
+      'This payment started a savings plan that has later deposits. The reversal was refused and the owner was given a manual-correction task.',
+      { statusCode: 409 },
+    )
+    this.savingsIds = savingsIds
+  }
+}
+
 /**
- * Reversal hook (minimal; the full cascade is P3-09): voids the payment's savings lots,
- * reverses their accrued interest and recomputes balances and periods. Reversing a plan's
- * first deposit is refused until P3-09 implements the manual-correction path (§2.10 step 4).
+ * Savings plans of a payment that cannot be reversed automatically (§2.10 step 4): the payment
+ * made the plan's first deposit and the plan has other confirmed (non-voided) lots. Read-only.
+ */
+export async function findFirstDepositConflicts(tx: Tx, paymentId: string): Promise<string[]> {
+  const lots = await tx.savingsLot.findMany({
+    where: { allocation: { paymentId }, voidedAt: null },
+    select: { savingsId: true },
+  })
+  const conflicts: string[] = []
+  for (const savingsId of [...new Set(lots.map((l) => l.savingsId))]) {
+    const first = await firstActiveLot(tx, savingsId)
+    if (first?.allocation.paymentId !== paymentId) continue
+    const others = await tx.savingsLot.count({
+      where: { savingsId, voidedAt: null, allocation: { paymentId: { not: paymentId } } },
+    })
+    if (others > 0) conflicts.push(savingsId)
+  }
+  return conflicts
+}
+
+/**
+ * Reversal hook (P3-09, §2.10 step 4): voids the payment's savings lots, reverses their accrued
+ * interest and recomputes balances and periods. If the payment made a plan's first deposit:
+ * with other confirmed lots the reversal is refused (`SavingsFirstDepositReversalError`, the
+ * caller raises the OWNER task); when it was the plan's only deposit the plan returns to
+ * `PENDING` (no start or maturity date; a regular plan's periods are reset and re-dated by the
+ * next first deposit). Plans already paid out or being paid out are refused.
  */
 export async function onSavingsAllocationsReversed(
   tx: Tx,
@@ -655,19 +701,24 @@ export async function onSavingsAllocationsReversed(
   const lots = await tx.savingsLot.findMany({
     where: { allocation: { paymentId: params.paymentId }, voidedAt: null },
   })
-  for (const lot of lots) {
-    const firstLot = await tx.savingsLot.findFirst({
-      where: { savingsId: lot.savingsId },
-      orderBy: [{ valueDate: 'asc' }, { createdAt: 'asc' }],
-    })
-    if (firstLot?.id === lot.id) {
+  const conflicts = await findFirstDepositConflicts(tx, params.paymentId)
+  if (conflicts.length > 0) throw new SavingsFirstDepositReversalError(conflicts)
+
+  const planIds = [...new Set(lots.map((l) => l.savingsId))]
+  const startedHere = new Set<string>()
+  for (const savingsId of planIds) {
+    const plan = await tx.savings.findUniqueOrThrow({ where: { id: savingsId } })
+    if (plan.status === SavingsStatus.WITHDRAWAL_PENDING || plan.status === SavingsStatus.WITHDRAWN) {
       throw new AppError(
-        'SAVINGS_FIRST_DEPOSIT_REVERSAL',
-        'Reversing the first deposit of a savings plan needs a manual correction by the owner.',
+        'SAVINGS_PLAN_PAID_OUT',
+        'This payment went into a savings plan that is being or has been paid out. Cancel the withdrawal first, or ask the owner for a manual correction.',
         { statusCode: 409 },
       )
     }
+    const first = await firstActiveLot(tx, savingsId)
+    if (first?.allocation.paymentId === params.paymentId) startedHere.add(savingsId)
   }
+
   const today = lagosToday()
   const periods = new Set<string>()
   for (const lot of lots) {
@@ -705,10 +756,55 @@ export async function onSavingsAllocationsReversed(
       tx,
     )
   }
+  for (const savingsId of startedHere) {
+    await returnSavingsPlanToPending(tx, savingsId, params)
+  }
   for (const periodId of periods) {
+    const period = await tx.savingsPeriod.findUnique({ where: { id: periodId }, select: { savingsId: true } })
+    if (period && startedHere.has(period.savingsId)) continue
     await recalculateSavingsPeriodForfeiture(tx, periodId, today, params.actorId)
     await refreshSavingsPeriodStatus(tx, periodId, today)
   }
+  return { returnedToPending: [...startedHere] }
+}
+
+/** P3-09: the plan's only deposit was reversed: ACTIVE/MATURED → PENDING, schedule cleared. */
+async function returnSavingsPlanToPending(
+  tx: Tx,
+  savingsId: string,
+  params: { paymentId: string; memberId: string; actorId: string; reason: string },
+) {
+  const plan = await tx.savings.findUniqueOrThrow({ where: { id: savingsId } })
+  await transition(tx.savings, plan.id, [SavingsStatus.ACTIVE, SavingsStatus.MATURED], {
+    status: SavingsStatus.PENDING,
+    startDate: null,
+    maturityDate: null,
+    maturedAt: null,
+  })
+  // Periods stay (voided lots still point at them) but carry nothing until the plan restarts;
+  // activateSavingsPlan re-dates them from the next first deposit.
+  await tx.savingsPeriod.updateMany({
+    where: { savingsId: plan.id },
+    data: { status: PaymentPeriodStatus.PENDING, interestForfeited: false, amountPaid: 0 },
+  })
+  await recordAuditEvent(
+    {
+      actorId: params.actorId,
+      affectedUserId: params.memberId,
+      action: AuditAction.SAVINGS_PLAN_RETURNED_TO_PENDING,
+      entityType: 'Savings',
+      entityId: plan.id,
+      outcome: AuditOutcome.SUCCESS,
+      beforeState: {
+        status: plan.status,
+        startDate: plan.startDate ? toIsoDate(plan.startDate) : null,
+        maturityDate: plan.maturityDate ? toIsoDate(plan.maturityDate) : null,
+      },
+      afterState: { status: SavingsStatus.PENDING },
+      metadata: { paymentId: params.paymentId, reason: params.reason },
+    },
+    tx,
+  )
 }
 
 // ============================================================================
@@ -748,7 +844,19 @@ async function activateSavingsPlan(tx: Tx, savingsId: string, valueDate: Date, a
 
   if (plan.savingsType === SavingsType.REGULAR) {
     const existing = await tx.savingsPeriod.count({ where: { savingsId: plan.id } })
-    if (existing === 0) {
+    if (existing > 0) {
+      // P3-09: a plan returned to PENDING by a reversal keeps its (empty) periods; re-date them
+      // from the new start date. Only reached when the plan holds no active lot.
+      const dueDates = generateRegularSavingsDueDates(plan.frequency, startDate, plan.durationMonths)
+      const amountDue = roundMoney(plan.targetAmount ?? 0)
+      for (let idx = 0; idx < dueDates.length; idx++) {
+        await tx.savingsPeriod.upsert({
+          where: { savingsId_periodNumber: { savingsId: plan.id, periodNumber: idx + 1 } },
+          update: { dueDate: dueDates[idx], amountDue, amountPaid: 0, status: PaymentPeriodStatus.PENDING, interestForfeited: false },
+          create: { savingsId: plan.id, periodNumber: idx + 1, dueDate: dueDates[idx], amountDue },
+        })
+      }
+    } else {
       const dueDates = generateRegularSavingsDueDates(plan.frequency, startDate, plan.durationMonths)
       const amountDue = roundMoney(plan.targetAmount ?? 0)
       await tx.savingsPeriod.createMany({
@@ -1558,11 +1666,7 @@ export async function savingsPlansStartedByPayment(tx: Tx, paymentId: string): P
   })
   const started: string[] = []
   for (const savingsId of [...new Set(lots.map((l) => l.savingsId))]) {
-    const first = await tx.savingsLot.findFirst({
-      where: { savingsId },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: { allocation: { select: { paymentId: true } } },
-    })
+    const first = await firstActiveLot(tx, savingsId)
     if (first?.allocation.paymentId === paymentId) started.push(savingsId)
   }
   return started

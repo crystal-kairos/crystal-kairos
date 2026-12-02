@@ -221,9 +221,15 @@ export const PaymentReviewQueueClient = ({
                       <td className='p-2'>{r.confirmedByName ?? '—'}</td>
                       <td className='p-2 text-right'>
                         {r.payment?.status === 'CONFIRMED' ? (
-                          <Button size='sm' variant='outline' className='h-7 text-xs' onClick={() => setCorrecting(r)}>
-                            Correct value date
-                          </Button>
+                          <span className='inline-flex gap-1'>
+                            <Button size='sm' variant='outline' className='h-7 text-xs' onClick={() => setCorrecting(r)}>
+                              Correct value date
+                            </Button>
+                            {/* P3-09: reversal needs PAYMENTS_REVERSE (checked on that page) */}
+                            <Button asChild size='sm' variant='ghost' className='h-7 text-xs'>
+                              <Link href={`/admin/reversals?q=${encodeURIComponent(r.payment.paymentNumber)}`}>Reverse…</Link>
+                            </Button>
+                          </span>
                         ) : (
                           <span className='text-muted-foreground'>{r.payment?.status === 'REVERSED' ? 'Reversed' : ''}</span>
                         )}

@@ -1,6 +1,7 @@
 import { FacebookIcon, InstagramIcon, TwitterIcon } from './Icons'
 import {
   ArrowDownToLine,
+  Undo2,
   Banknote,
   Handshake,
   History,
@@ -164,6 +165,13 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.wallet_withdrawals',
     href: '/wallet-withdrawals',
     icon: ArrowDownToLine,
+  },
+  {
+    // P3-09: reverse payments and payouts; capacity alerts and owner correction tasks
+    id: 'reversals',
+    label: 'layout.sidebar.menu-items.reversals',
+    href: '/reversals',
+    icon: Undo2,
   },
   {
     id: 'activity',

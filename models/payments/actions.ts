@@ -5,10 +5,8 @@ import {
   confirmPaymentSubmission,
   rejectPaymentSubmission,
   resubmitPaymentSubmission,
-  reversePayment,
   CreatePaymentSubmissionInput,
   ConfirmPaymentSubmissionInput,
-  ReversePaymentInput,
 } from '@/lib/services/payments.service'
 import {
   requestDisbursement,
@@ -159,38 +157,6 @@ export async function resubmitPaymentSubmissionAction(params: {
     const err = toActionErrorResult(error, {
       actionName: 'resubmitPaymentSubmissionAction',
       fallbackMessage: 'Failed to resubmit payment receipt.',
-    })
-    return { success: false, error: err.error, code: err.code }
-  }
-}
-
-/**
- * Server action to reverse a confirmed payment (§2.10)
- */
-export async function reversePaymentAction(input: {
-  paymentId: string
-  reversalReason: string
-}) {
-  try {
-    const staff = await requirePermission(AdminPermission.PAYMENTS_REVERSE)
-
-    const result = await reversePayment({
-      paymentId: input.paymentId,
-      reversedById: staff.id,
-      reversalReason: input.reversalReason,
-      isOwner: staff.role === UserRole.OWNER,
-    })
-
-    try {
-      revalidatePath('/admin/transactions')
-      revalidatePath('/dashboard')
-    } catch {}
-
-    return { success: true, data: result }
-  } catch (error) {
-    const err = toActionErrorResult(error, {
-      actionName: 'reversePaymentAction',
-      fallbackMessage: 'Failed to reverse payment.',
     })
     return { success: false, error: err.error, code: err.code }
   }

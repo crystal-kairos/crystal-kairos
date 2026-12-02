@@ -165,3 +165,15 @@ This document records architectural, financial, and policy open questions arisin
   - An **ageing alert**: the admin queue flags requests waiting longer than `walletWithdrawalAgeingAlertHours` (society setting, default 48 hours) and shows how many are overdue for attention. It is a flag only — nothing is cancelled or blocked.
   - **Dual control (A-19, same rule as the wave 3 gate):** approval and the recorded transfer are done by two different staff members; the OWNER may substitute for both only when no second active eligible staff member exists (`enforceDualControl`), and the payment is then flagged `SINGLE_OPERATOR` in the audit log.
 
+## 10. Reversals (P3-09)
+
+### OQ-27: Reversal authority, thresholds and what the app reverses (A-13, A-19, §2.10)
+- **Resolved (owner, 2026-12-02, wave 4 gate):** a payment or payout above **₦500,000** (`reversalOwnerThreshold`, strictly above) or confirmed/paid **more than 30 days** ago can only be reversed by the **OWNER**. The OWNER acts **alone** (no second approver for large reversals; the guide's A-19 "large reversals by different staff" is replaced by this owner decision). Every reversal needs `PAYMENTS_REVERSE`, a reason (≥ 5 characters) and a fresh step-up.
+- **Assumptions (conservative, owner to confirm):**
+  - A reversed **recovery** step restores the savings balance, reopens a plan the recovery closed (`ACTIVE`, or `MATURED` after its maturity date), gives the guarantor's reservation back and restores the lot's **interest** (the recovery was a mistake), unless another active recovery still uses the lot; missed accruals are re-posted back-dated.
+  - A reversal that would reverse a deposit into a savings plan that is `WITHDRAWAL_PENDING` / `WITHDRAWN` is refused (`SAVINGS_PLAN_PAID_OUT`).
+  - Payout reversals are supported for **wallet withdrawals, e-ajo payouts and loan disbursements** only. **Savings payouts and member settlements** are refused (`DISBURSEMENT_REVERSAL_UNSUPPORTED`) until a flow is agreed. A loan disbursement can be reversed only while the loan has no active repayment, penalty accrual or recovery case.
+  - A capacity alert is raised only when the reversal makes a member's cover **worse** than before it (gaps that already existed are not re-flagged).
+  - A reversed wallet top-up reopens wallet payments (`WALLET` source and wallet-funded recovery steps) made **after** it, newest first, whole payments at a time, until the available wallet covers the credit.
+  - Reversal journal entries are dated the reversal day (the original entries keep their dates).
+

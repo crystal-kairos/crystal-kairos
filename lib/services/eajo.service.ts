@@ -33,7 +33,7 @@ import { planEAjoPenaltyAccruals } from '@/lib/domain/eajo-penalty'
 import { enforceDualControl, type StaffActor } from '@/lib/authz/guards'
 import { getMemberUnencumberedSavings, requestEAjoGuarantor } from '@/lib/services/guarantees.service'
 import { generateAndPersistEAjoSchedule, recordEAjoPenaltyAccrual } from '@/lib/services/schedules.service'
-import { postEajoPayout, postJournalEntry, type JournalLineInput } from '@/lib/services/ledger.service'
+import { postEajoPayout, postJournalEntry, resolveRepostKey, type JournalLineInput } from '@/lib/services/ledger.service'
 import { assertProductEligibility } from '@/lib/services/profile.service'
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
 
@@ -1226,7 +1226,8 @@ export async function recordEAjoPayoutPaid(tx: Tx, params: RecordEAjoPayoutPaidP
     netPayout: payout.netPayout,
     earlySlotPenalty: payout.earlySlotPenalty,
     effectiveDate: valueDate,
-    idempotencyKey: `eajo-payout-paid:${payout.id}`,
+    // P3-09: a payout reversed by a disbursement reversal is posted again under a new key
+    idempotencyKey: await resolveRepostKey(tx, `eajo-payout-paid:${payout.id}`),
     postedById: params.actor.id,
     description: `E-ajo payout (slot ${payout.eajoMember.payoutPosition}) for ${payout.eajoMember.group.title}`,
   })

@@ -19,7 +19,7 @@ import { lockMembers, transition } from '@/lib/db/concurrency'
 import { lockSequence } from '@/lib/db/sequence'
 import { enforceDualControl, type StaffActor } from '@/lib/authz/guards'
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
-import { postWalletWithdrawal } from '@/lib/services/ledger.service'
+import { postWalletWithdrawal, resolveRepostKey } from '@/lib/services/ledger.service'
 import { getLoanAllocationPeriods } from '@/lib/services/loans.service'
 import { getEAjoPeriodOutstanding } from '@/lib/services/schedules.service'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
@@ -556,7 +556,8 @@ export async function recordWalletWithdrawalPaid(tx: Tx, params: RecordWalletWit
     memberId: w.memberId,
     withdrawalId: w.id,
     effectiveDate: valueDate,
-    idempotencyKey: `wallet-withdrawal-paid:${w.id}`,
+    // P3-09: a payment reversed by a disbursement reversal is posted again under a new key
+    idempotencyKey: await resolveRepostKey(tx, `wallet-withdrawal-paid:${w.id}`),
     postedById: params.actor.id,
     description: `Wallet withdrawal ${w.withdrawalNumber} paid`,
   })

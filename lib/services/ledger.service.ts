@@ -286,6 +286,22 @@ export async function reverseJournalEntry(
   return reversal
 }
 
+/**
+ * P3-09: idempotency key for posting something that may have been posted and reversed before
+ * (a payout re-paid after a disbursement reversal). Returns `baseKey` when it is unused or its entry
+ * still stands (so a retry replays it); otherwise the first `baseKey:N` that is.
+ */
+export async function resolveRepostKey(tx: Prisma.TransactionClient, baseKey: string): Promise<string> {
+  // Unit tests stub the client without the journal model.
+  if (typeof (tx as { journalEntry?: { findUnique?: unknown } })?.journalEntry?.findUnique !== 'function') return baseKey
+  for (let n = 1; n < 1000; n++) {
+    const key = n === 1 ? baseKey : `${baseKey}:${n}`
+    const entry = await tx.journalEntry.findUnique({ where: { idempotencyKey: key }, select: { reversedBy: { select: { id: true } } } })
+    if (!entry || !entry.reversedBy) return key
+  }
+  throw new AppError('INTERNAL_ERROR', 'Too many re-postings of the same entry.')
+}
+
 // ============================================
 // TYPED POSTING BUILDERS (§2.12)
 // ============================================
