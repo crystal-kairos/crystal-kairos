@@ -395,7 +395,7 @@ performance work (P5-03) waits for it.
 | P3-06 | Done | Wallet application (`applyWallet`), value-date lateness engine (`recalculateLateness` in `lib/domain/lateness.ts` & `lib/services/lateness.service.ts`), jobs in `lib/jobs/{penalties,wallet-auto-apply,interest-recognition}.job.ts`; see hand-over notes |
 | P4-01 | Done | Resend provider migration, signed delivery webhook, stable idempotency, domain runbook |
 | P3-06B | Done | Recovery cases (`lib/services/recovery.service.ts`, `recovery-obligation.service.ts`, `lib/domain/recovery.ts`, job `lib/jobs/recovery-cases.job.ts`, `/admin/recovery`); OWNER write-off (OQ-19 a); OQ-19 … OQ-22 resolved; see hand-over notes |
-| P3-07 | Done | Unified receipt queue `/admin/verification` (`lib/services/payment-review.service.ts`), payouts overview `/admin/disbursements` (`money-out-queue.service.ts`), value-date correction (`payment-value-date.service.ts`), review-SLA job, ad-hoc creation disabled (OQ-19); see hand-over notes |
+| P3-07 | Done | Unified receipt queue `/admin/verification` (`lib/services/payment-review.service.ts`), payouts overview `/admin/disbursements` (`money-out-queue.service.ts`), value-date correction (`payment-value-date.service.ts`), review-SLA job, staff on-behalf enrolment allowed but direct loans and staff-recorded payments refused (OQ-23), value-date audit (OQ-24); see hand-over notes |
 | P3-08 | Not started | |
 | P3-09 | Not started | |
 | P3-10 | Not started | |

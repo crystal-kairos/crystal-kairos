@@ -58,7 +58,7 @@ late penalties and forfeiture are recalculated. Limits:
 - the new date cannot be in the future; moving it by more than 30 days needs the owner;
 - a payment that **started a savings plan** cannot be corrected here (its date is the plan's start
   and maturity date) — it has to be reversed and confirmed again (reversals arrive in P3-09);
-- the receipt's ledger entry keeps its original date (OQ-20 — accountant to confirm).
+- the receipt's ledger entry keeps its original date (owner decision OQ-24: the audit record keeps the old date, the new date and the reason).
 
 ## Money going out and two-person control
 
@@ -71,11 +71,16 @@ cannot also record the payment while another active staff member holds the permi
 owner may do both, and only when no second eligible staff member exists; that action is recorded
 as a single-operator override. Deactivated staff never count as the second person.
 
-## What staff can no longer do (OQ-19)
+## What staff can and cannot create (OQ-23)
 
-Staff cannot create loans, open savings plans, file e-ajo applications or record payments for a
-member. Members do these themselves; staff review them. Creating a member account for an existing
-cooperative member (migration) still works from **Members → New member**.
+Staff **can** enrol a member on their behalf (for members without a phone) from the member's
+page: **Enrol in savings plan** and **Apply for e-ajo**. These follow exactly the same rules as the
+member's own action — the plan waits for its first deposit, the e-ajo application needs the
+guarantor's consent and approval.
+
+Staff **cannot** create a loan directly (a loan always starts as the member's own application) or
+record a payment for a member (members upload receipts; staff review them). Creating a member
+account for an existing cooperative member (migration) still works from **Members → New member**.
 
 ## Jobs
 

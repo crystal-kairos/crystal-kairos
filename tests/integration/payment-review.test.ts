@@ -387,7 +387,7 @@ describe('P3-07 server actions: review APIs are staff-only, ad-hoc creation disa
     expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: s.id } })).confirmedById).toBe(reviewer.id)
   })
 
-  it('ad-hoc loan, savings, e-ajo and payment creation fails when called directly; member creation still works', async () => {
+  it('direct loan creation and staff-recorded payments are refused; on-behalf enrolment and member creation work (OQ-23)', async () => {
     const { createLoanForMemberAction } = await import('@/models/admin/loanActions')
     const { createSavingsForMemberAction } = await import('@/models/admin/savingsActions')
     const { addMemberToEAjoGroupAction } = await import('@/models/admin/eajoActions')
@@ -398,18 +398,25 @@ describe('P3-07 server actions: review APIs are staff-only, ad-hoc creation disa
     signIn({ id: o.id, email: o.email, name: o.name, role: 'OWNER' })
 
     const loan = await createLoanForMemberAction({ userId: m, purpose: 'Ad hoc', requestedAmount: 50000, duration: 6, status: 'ACTIVE' as never })
-    const savings = await createSavingsForMemberAction({ userId: m, productId, durationMonths: 6, targetAmount: 1000, frequency: SavingsFrequency.MONTHLY })
-    const eajo = await addMemberToEAjoGroupAction({ userId: m, groupId: '00000000-0000-4000-8000-000000000999', payoutPosition: 1, guarantorId: ownerId })
     const tx = await createTransaction({ userId: m, amount: 5000, category: 'WALLET_TOPUP' as never, type: 'DEPOSIT' as never })
-    for (const r of [loan, savings, eajo, tx]) {
+    for (const r of [loan, tx]) {
       expect(r.success).toBe(false)
       expect((r as { code?: string }).code).toBe('AD_HOC_CREATION_DISABLED')
     }
     expect(await prisma.loan.count({ where: { userId: m } })).toBe(0)
-    expect(await prisma.savings.count({ where: { userId: m } })).toBe(0)
     expect(
       await prisma.auditEvent.count({ where: { action: AuditAction.AD_HOC_CREATION_BLOCKED, affectedUserId: m } }),
-    ).toBe(4)
+    ).toBe(2)
+
+    // OQ-23: staff may subscribe a member on their behalf. It is no longer refused as ad hoc; the member's own
+    // eligibility rules apply (this test member is not approved yet, exactly as if they had subscribed themselves).
+    const savings = await createSavingsForMemberAction({ userId: m, productId, durationMonths: 6, targetAmount: 1000, frequency: SavingsFrequency.MONTHLY })
+    expect(savings.success).toBe(false)
+    expect((savings as { code?: string }).code).toBe('INELIGIBLE_FOR_PRODUCT')
+    // E-ajo on behalf is no longer refused as ad hoc; it fails here only on its own rules (unknown group / guarantor).
+    const eajo = await addMemberToEAjoGroupAction({ userId: m, groupId: '00000000-0000-4000-8000-000000000999', payoutPosition: 1, guarantorEmail: 'nobody@example.test' })
+    expect(eajo.success).toBe(false)
+    expect((eajo as { code?: string }).code).not.toBe('AD_HOC_CREATION_DISABLED')
 
     const migrated = await createMemberAction({ name: 'Migrated Member', email: `${prefix}-migrated@example.test` })
     expect(migrated.success).toBe(true)

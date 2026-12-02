@@ -2,18 +2,17 @@ import { AppError } from '@/lib/errors/app-error'
 import type { UserRole } from '@/generated/prisma/enums'
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
 
-export type AdHocRecordKind = 'LOAN' | 'SAVINGS_PLAN' | 'EAJO_PARTICIPANT' | 'TRANSACTION'
+export type AdHocRecordKind = 'LOAN' | 'TRANSACTION'
 
 const MESSAGES: Record<AdHocRecordKind, string> = {
   LOAN: 'Staff cannot create loans directly. The member applies from their Loans page, and staff review the application.',
-  SAVINGS_PLAN: 'Staff cannot open savings plans for members. The member subscribes from their Savings page.',
-  EAJO_PARTICIPANT: 'Staff cannot add members to an e-ajo group. The member applies from their e-ajo page.',
   TRANSACTION: 'Staff cannot record payments for members. The member uploads the receipt, and staff review it in the payment queue.',
 }
 
 /**
- * P3-07 (guide §P3-07): staff may not create savings, loan, e-ajo or payment records ad hoc
- * until the owners decide otherwise (OQ-19). Enforced in every server action that could do it,
+ * P3-07 (guide §P3-07, owner decision OQ-23): staff may not create a loan directly or record a
+ * payment for a member. (Enrolling a member on their behalf — savings subscription or e-ajo
+ * application — is allowed: those follow the member's own rules.) Enforced in the server action,
  * not only hidden in the UI. Each blocked attempt is audited. Historical data comes in through a
  * controlled import (P5-04), not through these screens.
  */

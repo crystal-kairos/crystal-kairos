@@ -3,7 +3,7 @@ import { Info } from 'lucide-react'
 
 /**
  * P3-07: staff do not create loans directly (any status, fallback rates). A loan always starts as
- * the member's own application; staff review it on the Loans page. See OQ-19.
+ * the member's own application; staff review it on the Loans page. See OQ-23.
  */
 export default function NewLoanPage() {
   return (
