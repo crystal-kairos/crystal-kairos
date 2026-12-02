@@ -27,7 +27,7 @@ This document defines every stateful lifecycle enum, its allowed state transitio
 | `EAjoContributionPeriod` | `status` | `COMPLETED`, `WAIVED` | Derived from payment allocations |
 | `EAjoPayout` | `status` | `PAID`, `CANCELLED` | Member advisory lock + conditional update; dual control on PAID |
 | `Disbursement` | `status` | `PAID`, `CANCELLED`, `FAILED` | Advisory lock on `disbursementId` |
-| `WalletWithdrawal` | `status` | `PAID`, `REJECTED`, `CANCELLED`, `FAILED` | Advisory lock on `memberId` |
+| `WalletWithdrawal` | `status` | `PAID`, `REJECTED`, `CANCELLED`, `FAILED` | Advisory lock on `memberId` + conditional update; dual control on PAID (§2.9A) |
 | `RecoveryCase` | `status` | `CLOSED_PAID`, `CLOSED_WAIVED`, `CLOSED_WRITTEN_OFF` | Conditional update on `caseId` |
 | `UnidentifiedDeposit` | `status` | `ASSIGNED`, `REFUNDED` | Advisory lock on deposit reference |
 | `MemberSettlementCase` | `status` | `CLOSED`, `CANCELLED` | Advisory lock on `memberId` |
@@ -285,6 +285,34 @@ stateDiagram-v2
 ```
 
 - An EAJO_PAYOUT `Disbursement` is never paid through the generic `disbursePayment` (it refuses with `USE_EAJO_PAYOUT_FLOW`); `recordEAjoPayoutPaid` posts the §2.12/C4 journal and marks the disbursement PAID.
+
+---
+
+### 2.9A Wallet Withdrawal Lifecycle (`WalletWithdrawalStatus`, P3-08)
+
+```mermaid
+stateDiagram-v2
+    [*] --> REQUESTED: Member asks (step-up; wallet auto-applied first; nothing overdue; no open settlement case; >= minimum; <= availableWallet; verified account snapshotted)
+    REQUESTED --> APPROVED: WALLET_WITHDRAWALS_REVIEW approves (step-up; still nothing overdue; wallet covers all holds; WALLET_WITHDRAWAL disbursement created APPROVED)
+    APPROVED --> PAID: Different staff member records value date, bank reference and evidence (dual control A-19; step-up); journal posted once
+    REQUESTED --> CANCELLED: Member cancels
+    REQUESTED --> REJECTED: Staff reject with reason
+    APPROVED --> REJECTED: Staff reject with reason (disbursement CANCELLED)
+    APPROVED --> FAILED: Staff record that the transfer failed, with reason (disbursement FAILED)
+```
+
+| From | To | Guard | Actor | Side effects |
+|---|---|---|---|---|
+| — | `REQUESTED` | Step-up; active member; no open settlement case (P3-11 hook); amount ≥ `minWalletWithdrawal` (A-15, default ₦1,000) and ≤ `availableWallet`; `applyWallet(AUTO)` runs first and then no loan instalment / e-ajo contribution may be past due with anything outstanding (OQ-19); verified account of the member | Member | Holds the amount (excluded from `availableWallet`); snapshot of the bank account; audit `WALLET.WITHDRAWAL_REQUESTED` |
+| `REQUESTED` | `APPROVED` | Step-up; still nothing overdue; ledger wallet ≥ all holds | Staff with `WALLET_WITHDRAWALS_REVIEW` | `Disbursement` (`WALLET_WITHDRAWAL`, `APPROVED`, key `wallet-withdrawal:{id}`); audit |
+| `APPROVED` | `PAID` | Step-up; payer ≠ approver when two eligible staff exist, else OWNER flagged `SINGLE_OPERATOR` (A-19); value date between the request date and today; bank reference; evidence uploaded by the payer and unused; ledger wallet ≥ amount | Staff with `WALLET_WITHDRAWALS_REVIEW` | Dr `MEMBER_WALLET_LIABILITY` / Cr `COOPERATIVE_CASH` (key `wallet-withdrawal-paid:{id}`); disbursement `PAID`; hold ends; evidence owned by the member; audit `WALLET.WITHDRAWAL_PAID` |
+| `REQUESTED` | `CANCELLED` | Own request | Member | Hold released; audit |
+| `REQUESTED` / `APPROVED` | `REJECTED` | Reason (≥ 5 characters) | Staff with `WALLET_WITHDRAWALS_REVIEW` | Hold released; disbursement `CANCELLED` if approved; audit |
+| `APPROVED` | `FAILED` | Reason | Staff with `WALLET_WITHDRAWALS_REVIEW` | Hold released; disbursement `FAILED`; nothing was posted; audit |
+
+- Every transition locks the member (`lockMembers`, the same lock as wallet application) and uses `transition()`.
+- The generic disbursement flow (`requestDisbursement`, `approveDisbursement`, `disbursePayment`) refuses `WALLET_WITHDRAWAL` with `USE_WALLET_WITHDRAWAL_FLOW`; legacy `Transaction` wallet withdrawals can only be rejected.
+- A transfer that fails **after** `PAID` is a disbursement reversal (P3-09: the failed-payout path returns the withdrawal to `APPROVED`).
 
 ---
 

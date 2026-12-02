@@ -309,6 +309,7 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
     AdminPermission.RECOVERY_EXECUTE,
     AdminPermission.PENALTY_WAIVE,
   ],
+  'wallet-withdrawals': [AdminPermission.WALLET_WITHDRAWALS_REVIEW],
 }
 
 export function hasPermissionInSet(
@@ -407,6 +408,9 @@ export function resolveRequiredPermissionsForAdminPath(
   }
   if (pathname.startsWith('/admin/recovery')) {
     return ADMIN_NAV_SECTION_PERMISSIONS.recovery
+  }
+  if (pathname.startsWith('/admin/wallet-withdrawals')) {
+    return [AdminPermission.WALLET_WITHDRAWALS_REVIEW]
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]

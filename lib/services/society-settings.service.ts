@@ -17,6 +17,8 @@ export interface SocietySettingsMap {
   lockoutDurationMinutes: number
   /** P3-07: receipts waiting longer than this are flagged in the review queue. */
   paymentReviewSlaHours: number
+  /** P3-08 (OQ-26): open wallet withdrawals waiting longer than this are flagged in the queue. */
+  walletWithdrawalAgeingAlertHours: number
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -35,6 +37,7 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   maxConsecutiveFailedLogins: 5,
   lockoutDurationMinutes: 15,
   paymentReviewSlaHours: 48,
+  walletWithdrawalAgeingAlertHours: 48,
 }
 
 /**

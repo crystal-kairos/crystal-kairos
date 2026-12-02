@@ -153,3 +153,15 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** Staff can correct a confirmed receipt's value date (Payments → Recently confirmed). The correction moves the payment, its savings lots (interest reversed and re-posted from the new date) and re-runs lateness for every affected loan, e-ajo participation and plan.
 - **Resolved (owner, 2026-12-02):** keep the record of both dates. The receipt's original journal entry keeps its effective date (the amounts and accounts do not change), and the `PAYMENT.VALUE_DATE_CORRECTED` audit event records the **old date, the new date and the reason** (plus who corrected it). A payment that started a savings plan cannot be corrected in place (its date anchors the plan's start and maturity) — reverse and confirm again (P3-09). A move of more than `maxBackdateDays` (30) days needs the owner.
 
+## 9. Wallet withdrawals (P3-08)
+
+### OQ-25: What "overdue obligation" blocks a wallet withdrawal (P3-08)
+- **Context:** §P3-08 / A-15: "the request is refused if the member has any overdue obligation (automatic wallet application runs first)". The guide does not say which obligations count, whether a receipt still in review clears them, or whether approval re-checks.
+- **Resolved (owner, 2026-12-02): as assumed.** After `applyWallet(AUTO)`, any **loan instalment or e-ajo contribution** whose due date is before today with anything outstanding (principal, interest, contribution or assessed penalty) blocks the request — including one covered by a receipt still in review (`findOverdueObligations` in `lib/services/withdrawal.service.ts`). Missed **regular-savings** periods do not block (they are not debts; blocking would trap wallet money, D-12). Unpaid fees do not block. Approval re-checks; if the member fell overdue after asking, approval is refused and staff reject the request so the released money can pay the overdue item.
+
+### OQ-26: Wallet withdrawal minimum, processing time and dual control (A-15, A-19)
+- **Resolved (owner, 2026-12-02):**
+  - Minimum ₦1,000 (`minWalletWithdrawal` society setting). No processing-time deadline.
+  - An **ageing alert**: the admin queue flags requests waiting longer than `walletWithdrawalAgeingAlertHours` (society setting, default 48 hours) and shows how many are overdue for attention. It is a flag only — nothing is cancelled or blocked.
+  - **Dual control (A-19, same rule as the wave 3 gate):** approval and the recorded transfer are done by two different staff members; the OWNER may substitute for both only when no second active eligible staff member exists (`enforceDualControl`), and the payment is then flagged `SINGLE_OPERATOR` in the audit log.
+

@@ -11,6 +11,7 @@ import {
   DisbursementPurpose,
   DisbursementStatus,
   LoanStatus,
+  WalletWithdrawalStatus,
 } from '@/generated/prisma/enums'
 import type { StaffActor } from '@/lib/authz/guards'
 import { hasPermissionInSet } from '@/lib/authz/permissions'
@@ -122,6 +123,33 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
     }
   }
 
+  // P3-08: wallet withdrawals asked for by the member and not yet approved (no disbursement yet).
+  if (visible.includes(DisbursementPurpose.WALLET_WITHDRAWAL)) {
+    const full = canAct(actor, DisbursementPurpose.WALLET_WITHDRAWAL)
+    const requested = await db.walletWithdrawal.findMany({
+      where: { status: WalletWithdrawalStatus.REQUESTED },
+      orderBy: { requestedAt: 'asc' },
+      include: { member: { select: { id: true, name: true, membership: { select: { membershipNumber: true } } } } },
+    })
+    for (const w of requested) {
+      items.push({
+        key: `wallet-withdrawal:${w.id}`,
+        kind: DisbursementPurpose.WALLET_WITHDRAWAL,
+        kindLabel: PAYOUT_KIND_LABEL.WALLET_WITHDRAWAL,
+        stage: 'REQUESTED',
+        reference: w.withdrawalNumber,
+        member: { id: w.member.id, name: w.member.name, membershipNumber: w.member.membership?.membershipNumber ?? null },
+        amount: Number(w.amount),
+        account: account(w, full), // the snapshot taken at request time
+        requestedAt: w.requestedAt.toISOString(),
+        requestedByName: w.member.name,
+        approvedByName: null,
+        actionHref: '/admin/wallet-withdrawals?filter=requested',
+        canAct: full,
+      })
+    }
+  }
+
   // Disbursements requested or approved but not yet paid.
   const disbursements = await db.disbursement.findMany({
     where: {
@@ -137,6 +165,7 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
       savingsWithdrawal: { select: { id: true } },
       loan: { select: { id: true } },
       eajoPayout: { select: { eajoMember: { select: { groupId: true } } } },
+      walletWithdrawal: { select: { bankName: true, accountName: true, accountNumber: true } },
     },
   })
   for (const d of disbursements) {
@@ -148,7 +177,9 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
           ? `/admin/loans/${d.loan.id}`
           : d.purpose === DisbursementPurpose.EAJO_PAYOUT && d.eajoPayout
             ? `/admin/eajo/${d.eajoPayout.eajoMember.groupId}`
-            : null
+            : d.purpose === DisbursementPurpose.WALLET_WITHDRAWAL
+              ? '/admin/wallet-withdrawals?filter=approved'
+              : null
     items.push({
       key: `disbursement:${d.id}`,
       kind: d.purpose,
@@ -157,7 +188,8 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
       reference: d.disbursementNumber,
       member: { id: d.recipient.id, name: d.recipient.name, membershipNumber: d.recipient.membership?.membershipNumber ?? null },
       amount: Number(d.amount),
-      account: account(d.bankAccount, full),
+      // P3-08: a wallet withdrawal is paid to the account snapshotted at request time
+      account: account(d.walletWithdrawal ?? d.bankAccount, full),
       requestedAt: d.createdAt.toISOString(),
       requestedByName: d.requestedBy?.name ?? null,
       approvedByName: d.approvedBy?.name ?? null,
