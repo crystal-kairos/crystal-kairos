@@ -769,7 +769,8 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
       status: LoanStatus.APPROVED,
     })
     expect(staffLoan.success).toBe(false)
-    expect(staffLoan.error).toMatch(/Staff accounts .* cannot hold membership/i)
+    // P3-07: ad-hoc loan creation is disabled for every target (members included).
+    expect(staffLoan.code).toBe('AD_HOC_CREATION_DISABLED')
 
     const staffSavings = await createSavingsForMemberAction({
       userId: 'owner-1',

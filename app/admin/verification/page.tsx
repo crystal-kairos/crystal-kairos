@@ -1,37 +1,50 @@
-import { VerificationQueueClient } from '@/components/admin/VerificationQueueClient'
-import { getPendingReceipts } from '@/models/admin/query'
-import { auth } from '@/auth'
 import { AlertCircle } from 'lucide-react'
-import Link from 'next/link'
-import { Button } from '@/components/ui/button'
+import { PaymentReviewQueueClient } from '@/components/admin/payments/PaymentReviewQueueClient'
+import { getPaymentReviewQueueAction, getRecentlyConfirmedAction } from '@/models/admin/paymentReviewActions'
+import { requireAnyPermission } from '@/lib/authz/guards'
+import { REVIEW_QUEUE_PERMISSIONS } from '@/lib/services/payment-review.service'
+import { UserRole } from '@/generated/prisma/enums'
 
-const AdminVerificationQueuePage = async () => {
-  const session = await auth()
-  if (!session?.user) {
-    return null
-  }
+export const dynamic = 'force-dynamic'
 
-  const receiptsRes = await getPendingReceipts()
+const PRODUCTS = ['SAVINGS', 'LOAN', 'FEE', 'EAJO', 'WALLET'] as const
 
-  if (!receiptsRes.success || !receiptsRes.data) {
+interface PageProps {
+  searchParams: Promise<{ tab?: string; product?: string; q?: string; overdue?: string; page?: string }>
+}
+
+/** P3-07: one review queue for every member receipt (filters in the URL). */
+export default async function AdminPaymentReviewPage({ searchParams }: PageProps) {
+  const actor = await requireAnyPermission(REVIEW_QUEUE_PERMISSIONS)
+  const sp = await searchParams
+  const tab = sp.tab === 'confirmed' ? 'confirmed' : 'queue'
+  const page = Math.max(1, Number(sp.page) || 1)
+  const product = PRODUCTS.find((p) => p === sp.product) ?? 'ALL'
+
+  const [queueRes, confirmedRes] = await Promise.all([
+    tab === 'queue'
+      ? getPaymentReviewQueueAction({ product, search: sp.q, overdueOnly: sp.overdue === '1', page })
+      : Promise.resolve(null),
+    tab === 'confirmed' ? getRecentlyConfirmedAction({ search: sp.q, page }) : Promise.resolve(null),
+  ])
+  const failed = (queueRes && !queueRes.success && queueRes) || (confirmedRes && !confirmedRes.success && confirmedRes)
+  if (failed) {
     return (
-      <div className="bg-error-container/10 border border-error-container/30 text-error p-4 rounded-lg flex items-start gap-2 text-xs">
-        <AlertCircle className="w-4.5 h-4.5 shrink-0 mt-0.5" />
-        <span>Failed to load verification queue: {receiptsRes.error}</span>
+      <div className='p-4 rounded-lg flex items-start gap-2 text-sm bg-error-container/10 text-error'>
+        <AlertCircle className='w-4 h-4 shrink-0 mt-0.5' />
+        <span>The payment review queue could not be loaded: {failed.error}</span>
       </div>
     )
   }
 
-  const receipts = receiptsRes.data
-
   return (
-    <div className="container mx-auto py-6">
-      <VerificationQueueClient
-        receipts={receipts}
-        adminId={session.user.id}
+    <div className='container mx-auto py-6 px-2'>
+      <PaymentReviewQueueClient
+        tab={tab}
+        queue={queueRes && queueRes.success ? queueRes.data ?? null : null}
+        confirmed={confirmedRes && confirmedRes.success ? confirmedRes.data ?? null : null}
+        isOwner={actor.role === UserRole.OWNER}
       />
     </div>
   )
 }
-
-export default AdminVerificationQueuePage

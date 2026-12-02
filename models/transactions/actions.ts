@@ -1,5 +1,6 @@
 'use server'
 
+import { refuseAdHocCreation } from '@/lib/authz/ad-hoc-creation'
 import { prisma } from '@/lib/prisma'
 import {
   AdminPermission,
@@ -116,6 +117,11 @@ export const createTransaction = async (input: CreateTransactionInput) => {
       AdminPermission.LOANS_REVIEW,
       AdminPermission.EAJO_MANAGE,
     ])
+
+    // P3-07: staff never record payments for members (no ad-hoc records); members upload receipts.
+    if (actor.role !== UserRole.USER) {
+      await refuseAdHocCreation(actor, 'TRANSACTION', { affectedUserId: input.userId })
+    }
 
     const targetUserId =
       actor.role === UserRole.USER ? actor.id : input.userId

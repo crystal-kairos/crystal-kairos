@@ -11,7 +11,8 @@ import {
   SubmissionPurpose,
 } from '@/generated/prisma/client'
 import { AppError } from '@/lib/errors/app-error'
-import { lockMembers } from '@/lib/db/concurrency'
+import { lockMembers, transition } from '@/lib/db/concurrency'
+import { normaliseBankReference } from '@/lib/domain/bank-reference'
 import { lockSequence } from '@/lib/db/sequence'
 import {
   calculatePaymentAllocation,
@@ -79,6 +80,53 @@ export interface ReversePaymentInput {
   reversedById: string
   reversalReason: string
   isOwner?: boolean
+}
+
+/** P3-07: shortest rejection reason accepted (the member must understand what to fix). */
+export const MIN_REJECTION_REASON_LENGTH = 5
+
+/** P3-07: a reviewer never confirms or rejects a receipt they submitted themselves. */
+function assertNotOwnSubmission(memberId: string, reviewerId: string) {
+  if (memberId === reviewerId) {
+    throw new AppError('SELF_REVIEW_FORBIDDEN', 'You cannot review your own payment receipt.', {
+      statusCode: 403,
+    })
+  }
+}
+
+export { normaliseBankReference } from '@/lib/domain/bank-reference'
+
+/**
+ * P3-07 (§2.10): an already CONFIRMED submission that duplicates this one — the same receipt
+ * file (hash), or the same bank reference + claimed amount + paid-on date.
+ */
+export async function findConfirmedDuplicate(
+  db: Prisma.TransactionClient | typeof prisma,
+  submission: { id: string; fileHash: string | null; bankReference: string | null; claimedAmount: Prisma.Decimal | number; paidOn: Date },
+): Promise<{ kind: 'FILE' | 'REFERENCE'; submissionId: string; submissionNumber: string } | null> {
+  if (submission.fileHash) {
+    const byFile = await db.paymentSubmission.findFirst({
+      where: { fileHash: submission.fileHash, status: PaymentSubmissionStatus.CONFIRMED, id: { not: submission.id } },
+      select: { id: true, submissionNumber: true },
+    })
+    if (byFile) return { kind: 'FILE', submissionId: byFile.id, submissionNumber: byFile.submissionNumber }
+  }
+  const ref = normaliseBankReference(submission.bankReference)
+  if (ref) {
+    const candidates = await db.paymentSubmission.findMany({
+      where: {
+        status: PaymentSubmissionStatus.CONFIRMED,
+        id: { not: submission.id },
+        claimedAmount: submission.claimedAmount,
+        paidOn: submission.paidOn,
+        bankReference: { not: null },
+      },
+      select: { id: true, submissionNumber: true, bankReference: true },
+    })
+    const byRef = candidates.find((c) => normaliseBankReference(c.bankReference) === ref)
+    if (byRef) return { kind: 'REFERENCE', submissionId: byRef.id, submissionNumber: byRef.submissionNumber }
+  }
+  return null
 }
 
 /**
@@ -174,34 +222,27 @@ export async function createPaymentSubmission(
     }
   }
 
-  if (input.bankReference) {
-    const confirmedRef = await db.paymentSubmission.findFirst({
+  const normalisedRef = normaliseBankReference(input.bankReference)
+  if (normalisedRef) {
+    // P3-07: references match ignoring case, spaces and punctuation.
+    const sameAmountDay = await db.paymentSubmission.findMany({
       where: {
-        bankReference: input.bankReference,
         claimedAmount: numAmount,
         paidOn: paymentDate,
-        status: PaymentSubmissionStatus.CONFIRMED,
+        bankReference: { not: null },
+        status: { in: [PaymentSubmissionStatus.CONFIRMED, PaymentSubmissionStatus.SUBMITTED] },
       },
-      select: { id: true },
+      select: { status: true, bankReference: true },
     })
-    if (confirmedRef) {
+    const matches = sameAmountDay.filter((x) => normaliseBankReference(x.bankReference) === normalisedRef)
+    if (matches.some((x) => x.status === PaymentSubmissionStatus.CONFIRMED)) {
       throw new AppError(
         'DUPLICATE_PAYMENT',
         'Duplicate payment detected: A confirmed payment with this bank reference, amount, and date already exists.',
         { statusCode: 409 },
       )
     }
-
-    const pendingRef = await db.paymentSubmission.findFirst({
-      where: {
-        bankReference: input.bankReference,
-        claimedAmount: numAmount,
-        paidOn: paymentDate,
-        status: PaymentSubmissionStatus.SUBMITTED,
-      },
-      select: { id: true },
-    })
-    if (pendingRef) {
+    if (matches.length > 0) {
       hasDuplicateReferenceWarning = true
     }
   }
@@ -315,23 +356,23 @@ export async function confirmPaymentSubmission(
       )
     }
 
+    // P3-07: nobody reviews their own receipt (staff are never members, D-15, but guard anyway).
+    assertNotOwnSubmission(submission.memberId, confirmedById)
+
     // 1. Advisory Lock for member
     await lockMembers(tx, [submission.memberId])
 
-    // Duplicate check on confirmed payments
-    if (submission.fileHash && !input.allowDuplicateOverride) {
-      const duplicateConfirmed = await tx.paymentSubmission.findFirst({
-        where: {
-          fileHash: submission.fileHash,
-          status: PaymentSubmissionStatus.CONFIRMED,
-          id: { not: submission.id },
-        },
-        select: { id: true },
-      })
-      if (duplicateConfirmed) {
+    // P3-07 (§2.10): confirming a duplicate of an already confirmed payment is blocked — same
+    // receipt file, or same bank reference + amount + paid-on date. Only the owner may override.
+    const duplicateOverride = input.allowDuplicateOverride === true && input.isOwner === true
+    if (!duplicateOverride) {
+      const duplicate = await findConfirmedDuplicate(tx, submission)
+      if (duplicate) {
         throw new AppError(
           'DUPLICATE_PAYMENT',
-          'A confirmed payment with this receipt already exists. Owner override required.',
+          duplicate.kind === 'FILE'
+            ? `This receipt file was already confirmed in ${duplicate.submissionNumber}. Only the owner can override.`
+            : `A payment with the same bank reference, amount and date was already confirmed (${duplicate.submissionNumber}). Only the owner can override.`,
           { statusCode: 409 },
         )
       }
@@ -698,16 +739,20 @@ export async function confirmPaymentSubmission(
       { actorId: confirmedById },
     )
 
-    // 7. Update PaymentSubmission status
-    const updatedSubmission = await tx.paymentSubmission.update({
-      where: { id: submission.id },
-      data: {
+    // 7. Update PaymentSubmission status (conditional: a receipt is confirmed only once)
+    await transition(
+      tx.paymentSubmission,
+      submission.id,
+      PaymentSubmissionStatus.SUBMITTED,
+      {
         status: PaymentSubmissionStatus.CONFIRMED,
         confirmedAt: new Date(),
         confirmedById,
         valueDate,
       },
-    })
+      'This receipt was already reviewed by someone else. Refresh the queue.',
+    )
+    const updatedSubmission = await tx.paymentSubmission.findUniqueOrThrow({ where: { id: submission.id } })
 
     // Savings (P3-03): lots, balances, period amounts, forfeiture and statuses.
     await onSavingsAllocationsConfirmed(tx, {
@@ -790,7 +835,11 @@ export async function confirmPaymentSubmission(
           submissionId: submission.id,
           paymentNumber: payment.paymentNumber,
           totalConfirmedAmount: confirmedAmount,
+          claimedAmount: Number(submission.claimedAmount),
           valueDate: valueDate.toISOString(),
+          paidOn: new Date(submission.paidOn).toISOString(),
+          valueDateChangeReason: input.valueDateChangeReason ?? null,
+          duplicateOverride,
           allocationCount: createdAllocations.length,
           excessToWallet: allocationResult.excessToWallet,
         },
@@ -815,12 +864,14 @@ export async function rejectPaymentSubmission(params: {
   reviewerId: string
   rejectionReason: string
 }) {
-  const { submissionId, reviewerId, rejectionReason } = params
+  const { submissionId, reviewerId } = params
+  const rejectionReason = (params.rejectionReason ?? '').trim()
 
-  if (!rejectionReason || rejectionReason.trim().length === 0) {
+  // P3-07: a meaningful reason — the member sees it and re-uploads against it.
+  if (rejectionReason.length < MIN_REJECTION_REASON_LENGTH) {
     throw new AppError(
       'REJECTION_REASON_REQUIRED',
-      'A meaningful rejection reason must be provided.',
+      `Give the member a clear reason for the rejection (at least ${MIN_REJECTION_REASON_LENGTH} characters).`,
       { statusCode: 400 },
     )
   }
@@ -836,6 +887,8 @@ export async function rejectPaymentSubmission(params: {
     })
   }
 
+  assertNotOwnSubmission(submission.memberId, reviewerId)
+
   if (submission.status !== PaymentSubmissionStatus.SUBMITTED) {
     throw new AppError(
       'INVALID_STATUS',
@@ -844,31 +897,41 @@ export async function rejectPaymentSubmission(params: {
     )
   }
 
-  const updated = await prisma.paymentSubmission.update({
-    where: { id: submissionId },
-    data: {
-      status: PaymentSubmissionStatus.REJECTED,
-      rejectionReason: rejectionReason.trim(),
-      confirmedAt: new Date(),
-      confirmedById: reviewerId,
-    },
+  // Conditional transition and its audit event in one transaction: two reviewers acting at
+  // once cannot both reject, or reject a receipt that is being confirmed.
+  const updated = await prisma.$transaction(async (tx) => {
+    await transition(
+      tx.paymentSubmission,
+      submission.id,
+      PaymentSubmissionStatus.SUBMITTED,
+      {
+        status: PaymentSubmissionStatus.REJECTED,
+        rejectionReason,
+        confirmedAt: new Date(),
+        confirmedById: reviewerId,
+      },
+      'This receipt was already reviewed by someone else. Refresh the queue.',
+    )
+    await recordAuditEvent(
+      {
+        actorId: reviewerId,
+        affectedUserId: submission.memberId,
+        action: AuditAction.PAYMENT_REJECTED,
+        entityType: 'PaymentSubmission',
+        entityId: submission.id,
+        outcome: AuditOutcome.SUCCESS,
+        metadata: {
+          submissionNumber: submission.submissionNumber,
+          rejectionReason,
+        },
+      },
+      tx,
+    )
+    return tx.paymentSubmission.findUniqueOrThrow({ where: { id: submission.id } })
   })
 
   // Savings (P3-03): lift the review shield and refresh the targeted periods.
   await onSavingsSubmissionRejected(submission.id, reviewerId)
-
-  await recordAuditEvent({
-    actorId: reviewerId,
-    affectedUserId: submission.memberId,
-    action: AuditAction.PAYMENT_REJECTED,
-    entityType: 'PaymentSubmission',
-    entityId: submission.id,
-    outcome: AuditOutcome.SUCCESS,
-    metadata: {
-      submissionNumber: submission.submissionNumber,
-      rejectionReason: rejectionReason.trim(),
-    },
-  })
 
   // P3-04 & P3-06: the review shield ends; back-fill any missed penalties/forfeitures and re-derive statuses
   const loanIds = new Set(

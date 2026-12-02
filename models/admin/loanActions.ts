@@ -1,5 +1,6 @@
 'use server'
 
+import { refuseAdHocCreation } from '@/lib/authz/ad-hoc-creation'
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import {
@@ -180,6 +181,8 @@ export const createLoanForMemberAction = async (data: {
 }) => {
   try {
     const actor = await requirePermission(AdminPermission.LOANS_REVIEW)
+    // P3-07: ad-hoc loan creation (any status, fallback rates) is disabled until the owners decide otherwise.
+    await refuseAdHocCreation(actor, 'LOAN', { affectedUserId: data?.userId })
 
     const {
       userId,

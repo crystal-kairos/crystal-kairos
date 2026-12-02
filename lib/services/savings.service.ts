@@ -1542,3 +1542,61 @@ export async function cancelSavingsWithdrawal(
 export function pendingPlanExpiresOn(createdAt: Date, windowDays: number): string {
   return toIsoDate(addDays(toLagosDateString(createdAt), windowDays + 1))
 }
+
+// ============================================================================
+// Value-date correction of a confirmed payment (P3-07, OQ-11, OQ-12)
+// ============================================================================
+
+/**
+ * The payment that created a plan's first lot set the plan's start and maturity dates, so its
+ * value date cannot be corrected in place (reverse and re-confirm instead, P3-09).
+ */
+export async function savingsPlansStartedByPayment(tx: Tx, paymentId: string): Promise<string[]> {
+  const lots = await tx.savingsLot.findMany({
+    where: { allocation: { paymentId } },
+    select: { savingsId: true },
+  })
+  const started: string[] = []
+  for (const savingsId of [...new Set(lots.map((l) => l.savingsId))]) {
+    const first = await tx.savingsLot.findFirst({
+      where: { savingsId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { allocation: { select: { paymentId: true } } },
+    })
+    if (first?.allocation.paymentId === paymentId) started.push(savingsId)
+  }
+  return started
+}
+
+/**
+ * After staff correct a confirmed payment's value date (the payment row already carries the new
+ * date): each of its savings lots takes the new value date, its interest is reversed and posted
+ * again from the new date (back-dated, OQ-12), and the forfeiture of its period is re-evaluated
+ * (a date inside the grace window restores the lot's interest; a late one forfeits it).
+ * The caller holds the member lock. Returns the affected plan ids.
+ */
+export async function onSavingsPaymentValueDateChanged(
+  tx: Tx,
+  params: { paymentId: string; newValueDate: Date; actorId: string; asOf?: string },
+): Promise<string[]> {
+  const asOf = params.asOf ?? lagosToday()
+  const lots = await tx.savingsLot.findMany({
+    where: { allocation: { paymentId: params.paymentId }, voidedAt: null },
+  })
+  for (const lot of lots) {
+    await reverseLotAccruals(tx, lot.id, 'VALUE_DATE_CORRECTED', params.actorId)
+    await tx.savingsLot.update({ where: { id: lot.id }, data: { valueDate: params.newValueDate } })
+  }
+  const periodIds = [...new Set(lots.map((l) => l.savingsPeriodId).filter((p): p is string => Boolean(p)))]
+  for (const periodId of periodIds) {
+    await recalculateSavingsPeriodForfeiture(tx, periodId, asOf, params.actorId)
+    await refreshSavingsPeriodStatus(tx, periodId, asOf)
+  }
+  const savingsIds = [...new Set(lots.map((l) => l.savingsId))]
+  for (const savingsId of savingsIds) {
+    await accrueSavingsPlanInterest(tx, savingsId, asOf, params.actorId, {
+      lotIds: lots.filter((l) => l.savingsId === savingsId).map((l) => l.id),
+    })
+  }
+  return savingsIds
+}

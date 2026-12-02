@@ -360,10 +360,27 @@ export const addMemberToEAjoGroupAction = async (data: {
   groupId: string
   payoutPosition: number
   guarantorId?: string
+  /** Alternative to `guarantorId`: the guarantor's email, resolved on the server. */
+  guarantorEmail?: string
 }) => {
   try {
     const actor = await requirePermission(AdminPermission.EAJO_MANAGE)
     await assertTargetUserIsMember(data.userId)
+    // OQ-23 (owner, 2026-12-02): staff may file an e-ajo application on a member's behalf —
+    // the same rules as the member's own application (slot, guarantor consent, approval).
+    if (!data.guarantorId && data.guarantorEmail?.trim()) {
+      const g = await prisma.user.findUnique({
+        where: { email: data.guarantorEmail.trim().toLowerCase() },
+        select: { id: true },
+      })
+      if (!g) {
+        throw new AppError('GUARANTOR_NOT_FOUND', 'No member has that email address.', {
+          statusCode: 422,
+          fieldErrors: { guarantorEmail: ['Not found'] },
+        })
+      }
+      data = { ...data, guarantorId: g.id }
+    }
     if (!data.guarantorId) {
       throw new AppError('GUARANTOR_REQUIRED', 'Choose a guarantor who is an active member.', {
         statusCode: 422,

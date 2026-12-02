@@ -419,13 +419,16 @@ export async function enforceDualControl(
     return { singleOperator: false }
   }
 
-  // Count distinct staff users eligible for the required permission (all OWNERs + ADMINs with the grant)
+  // Count distinct *active* staff users eligible for the required permission (all OWNERs + ADMINs
+  // with the grant). A deactivated admin cannot act, so they never make up the second person.
+  // Owner decision (wave 3, A-19): two people are needed; only the owner may stand in for both,
+  // and only when no second eligible staff member exists (flagged SINGLE_OPERATOR).
   const owners = await db.user.findMany({
-    where: { role: UserRole.OWNER },
+    where: { role: UserRole.OWNER, isActive: true },
     select: { id: true },
   })
   const grantedAdmins = await db.adminPermissionGrant.findMany({
-    where: { permission: requiredPermission },
+    where: { permission: requiredPermission, admin: { role: UserRole.ADMIN, isActive: true } },
     select: { adminUserId: true },
   })
 

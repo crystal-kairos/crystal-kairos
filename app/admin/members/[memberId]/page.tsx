@@ -7,6 +7,12 @@ import { MembershipStatus, MembershipTier, ProfileChangeType } from '@/generated
 import { getMemberById } from '@/models/members/query'
 import { getMemberPendingProfileChangesAction } from '@/models/members/profile-change-actions'
 import Link from 'next/link'
+import { EnrolOnBehalf } from '@/components/admin/members/EnrolOnBehalf'
+import { requireStaffSession } from '@/lib/authz/guards'
+import { hasPermissionInSet } from '@/lib/authz/permissions'
+import { AdminPermission } from '@/generated/prisma/enums'
+import { getAllSavingsProducts } from '@/models/admin/query'
+import { getOpenEAjoGroups } from '@/models/eajo/query'
 
 const MemberDetailsPage = async ({
   params,
@@ -33,6 +39,35 @@ const MemberDetailsPage = async ({
   }
 
   const nextOfKin = memberDetails.nextOfKin
+
+  // OQ-23: staff may enrol an approved member on their behalf (savings plan, e-ajo application).
+  const actor = await requireStaffSession()
+  const isApprovedMember = memberDetails.membership?.status === MembershipStatus.APPROVED
+  const canSavings = isApprovedMember && hasPermissionInSet(actor.role, actor.permissions, AdminPermission.SAVINGS_MANAGE)
+  const canEAjo = isApprovedMember && hasPermissionInSet(actor.role, actor.permissions, AdminPermission.EAJO_MANAGE)
+  const [productsRes, groupsRes] = await Promise.all([
+    canSavings ? getAllSavingsProducts() : Promise.resolve(null),
+    canEAjo ? getOpenEAjoGroups() : Promise.resolve(null),
+  ])
+  const enrolProducts = productsRes?.success
+    ? productsRes.data
+        .filter((p) => p.isActive && p.termRates.length > 0)
+        .map((p) => ({
+          id: p.id,
+          title: p.title,
+          type: p.type as 'FIXED' | 'REGULAR' | 'STAGGERED',
+          termRates: p.termRates.map((t) => ({ durationMonths: t.durationMonths, ratePercent: Number(t.ratePercent) })),
+        }))
+    : null
+  const enrolGroups = groupsRes?.success
+    ? groupsRes.data.map((g) => ({
+        id: g.id,
+        title: g.title,
+        totalSlots: g.totalSlots,
+        contributionAmount: g.contributionAmount,
+        availableSlots: g.availableSlots,
+      }))
+    : null
 
   const pendingChangesRes = await getMemberPendingProfileChangesAction(memberId)
   const pendingChanges =
@@ -61,6 +96,12 @@ const MemberDetailsPage = async ({
       <div className='max-w-md mt-4'>
         <PassportPhotoCard photoUrl={memberDetails.photoUrl ?? null} canEdit={false} />
       </div>
+      <EnrolOnBehalf
+        memberId={memberDetails.id}
+        memberName={memberDetails.name}
+        products={canSavings ? enrolProducts ?? [] : null}
+        groups={canEAjo ? enrolGroups ?? [] : null}
+      />
       <Details
         personalInfo={{
           name: memberDetails.name,

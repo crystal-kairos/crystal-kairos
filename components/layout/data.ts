@@ -4,6 +4,8 @@ import {
   Handshake,
   History,
   LayoutDashboard,
+  ReceiptText,
+  SendHorizontal,
   ShieldAlert,
   ShieldCheck,
   Users,
@@ -141,6 +143,20 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.recovery',
     href: '/recovery',
     icon: ShieldAlert,
+  },
+  {
+    // P3-07: one review queue for every member receipt
+    id: 'payments',
+    label: 'layout.sidebar.menu-items.payments',
+    href: '/verification',
+    icon: ReceiptText,
+  },
+  {
+    // P3-07: money going out (loan disbursements, savings and e-ajo payouts)
+    id: 'payouts',
+    label: 'layout.sidebar.menu-items.payouts',
+    href: '/disbursements',
+    icon: SendHorizontal,
   },
   {
     id: 'activity',
