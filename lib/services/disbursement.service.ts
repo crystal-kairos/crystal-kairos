@@ -7,6 +7,7 @@ import {
 } from '@/generated/prisma/client'
 import { AppError } from '@/lib/errors/app-error'
 import { lockMembers } from '@/lib/db/concurrency'
+import { lockSequence } from '@/lib/db/sequence'
 import { formatSequentialNumber, nextSequenceAfter } from '@/lib/domain/payment-reference'
 import { postJournalEntry } from '@/lib/services/ledger.service'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
@@ -35,6 +36,17 @@ export interface DisbursePaymentInput {
   actorStaff?: any
 }
 
+/** P3-08: wallet withdrawals hold funds and run only through lib/services/withdrawal.service.ts. */
+function assertNotWalletWithdrawal(purpose: DisbursementPurpose) {
+  if (purpose === DisbursementPurpose.WALLET_WITHDRAWAL) {
+    throw new AppError(
+      'USE_WALLET_WITHDRAWAL_FLOW',
+      'Wallet withdrawals are requested by the member and handled on the wallet withdrawals page.',
+      { statusCode: 409 },
+    )
+  }
+}
+
 /**
  * Requests money paid out of cooperative cash (§1.4, §1.5, §2.11, §3.4.5)
  */
@@ -43,6 +55,7 @@ export async function requestDisbursement(
   db: typeof prisma = prisma,
 ) {
   const { recipientUserId, purpose, amount, bankAccountId, requestedById } = input
+  assertNotWalletWithdrawal(purpose)
   const numAmount = Number(amount)
 
   if (numAmount <= 0) {
@@ -51,39 +64,48 @@ export async function requestDisbursement(
     })
   }
 
-  const last = await db.disbursement.findFirst({
-    orderBy: { disbursementNumber: 'desc' },
-    select: { disbursementNumber: true },
-  })
-  const disbursementNumber = formatSequentialNumber('DSB', nextSequenceAfter(last?.disbursementNumber))
-  const idempotencyKey = input.idempotencyKey || `disb-req:${disbursementNumber}`
+  // P3-08 (hand-over from P3-04): number and insert inside one transaction under the shared DSB
+  // sequence lock, like every other DSB- writer, so concurrent requests never collide.
+  const disbursement = await db.$transaction(async (tx) => {
+    await lockSequence(tx, 'DSB')
+    const last = await tx.disbursement.findFirst({
+      orderBy: { disbursementNumber: 'desc' },
+      select: { disbursementNumber: true },
+    })
+    const disbursementNumber = formatSequentialNumber('DSB', nextSequenceAfter(last?.disbursementNumber))
+    const idempotencyKey = input.idempotencyKey || `disb-req:${disbursementNumber}`
 
-  const disbursement = await db.disbursement.create({
-    data: {
-      disbursementNumber,
-      recipientUserId,
-      purpose,
-      amount: numAmount,
-      bankAccountId,
-      requestedById,
-      status: DisbursementStatus.REQUESTED,
-      valueDate: new Date(),
-      idempotencyKey,
-    },
-  })
+    const created = await tx.disbursement.create({
+      data: {
+        disbursementNumber,
+        recipientUserId,
+        purpose,
+        amount: numAmount,
+        bankAccountId,
+        requestedById,
+        status: DisbursementStatus.REQUESTED,
+        valueDate: new Date(),
+        idempotencyKey,
+      },
+    })
 
-  await recordAuditEvent({
-    actorId: requestedById,
-    affectedUserId: recipientUserId,
-    action: AuditAction.DISBURSEMENT_REQUESTED,
-    entityType: 'Disbursement',
-    entityId: disbursement.id,
-    outcome: AuditOutcome.SUCCESS,
-    metadata: {
-      disbursementNumber,
-      purpose,
-      amount: numAmount,
-    },
+    await recordAuditEvent(
+      {
+        actorId: requestedById,
+        affectedUserId: recipientUserId,
+        action: AuditAction.DISBURSEMENT_REQUESTED,
+        entityType: 'Disbursement',
+        entityId: created.id,
+        outcome: AuditOutcome.SUCCESS,
+        metadata: {
+          disbursementNumber,
+          purpose,
+          amount: numAmount,
+        },
+      },
+      tx,
+    )
+    return created
   })
 
   return disbursement
@@ -105,6 +127,8 @@ export async function approveDisbursement(
   if (!disbursement) {
     throw new AppError('NOT_FOUND', 'Disbursement not found.', { statusCode: 404 })
   }
+
+  assertNotWalletWithdrawal(disbursement.purpose)
 
   if (disbursement.status !== DisbursementStatus.REQUESTED) {
     throw new AppError(
@@ -176,6 +200,7 @@ export async function disbursePayment(
         { statusCode: 409 },
       )
     }
+    assertNotWalletWithdrawal(disbursement.purpose)
 
     if (disbursement.status !== DisbursementStatus.APPROVED) {
       throw new AppError(

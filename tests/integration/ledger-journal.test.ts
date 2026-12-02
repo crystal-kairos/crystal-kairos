@@ -39,8 +39,8 @@ import {
   getWalletHolds,
   getWalletSummary,
   assertSufficientWallet,
-  requestWalletWithdrawal,
 } from '@/lib/services/wallet.service'
+import { requestWalletWithdrawal } from '@/lib/services/withdrawal.service'
 import { lockMembers, transition } from '@/lib/db/concurrency'
 import { roundMoney } from '@/lib/domain/money'
 
@@ -386,6 +386,7 @@ describe('Operational Double-Entry Ledger, Wallet & Concurrency (PR P2-02, §2.1
         accountNumber: `058${String(timestamp).slice(-7)}`,
         accountName: 'Wallet Holder Payout',
         isPrimary: true,
+        isVerified: true, // P3-08: withdrawals are paid only to a verified account
       },
     })
 
@@ -461,10 +462,13 @@ describe('Operational Double-Entry Ledger, Wallet & Concurrency (PR P2-02, §2.1
     })
     const withdrawal = await prisma.walletWithdrawal.create({
       data: {
-        withdrawalNumber: `WTH-TST-${timestamp}`,
+        withdrawalNumber: `TST-WTH-${timestamp}`,
         memberId: member.id,
         amount: new Prisma.Decimal('100.00'),
         bankAccountId: bankAcc.id,
+        bankName: bankAcc.bankName,
+        accountNumber: bankAcc.accountNumber,
+        accountName: bankAcc.accountName,
         status: WalletWithdrawalStatus.REQUESTED,
         idempotencyKey: `p202-${timestamp}-wth-trans-dummy`,
       },

@@ -294,6 +294,7 @@ const FILE_ACCESS_STAFF_PERMISSIONS: readonly AdminPermission[] = [
   AdminPermission.EAJO_MANAGE,
   AdminPermission.EAJO_PAYMENTS_REVIEW,
   AdminPermission.EAJO_PAYOUTS_MANAGE,
+  AdminPermission.WALLET_WITHDRAWALS_REVIEW,
   AdminPermission.MEMBERS_READ,
   AdminPermission.MEMBERS_APPROVE,
 ]
