@@ -641,26 +641,31 @@ Debits and credits belonging to a posted journal entry.
 - **Indexes:** `[accountType, accountRefId]`, `[memberId, accountType]`, `[journalEntryId]`
 
 #### 3.5.3 `WalletWithdrawal`
-Member-initiated wallet cash-out request acting as an active balance hold (§2.11, P3-08).
+Member-initiated wallet cash-out request acting as an active balance hold (§2.11, P3-08). `REQUESTED`
+and `APPROVED` rows are subtracted from the ledger wallet balance to give `availableWallet`
+(`getWalletHolds`). The service is `lib/services/withdrawal.service.ts`.
 - **Fields:**
   - `id`: `String @id @default(uuid())`
-  - `withdrawalNumber`: `String @unique` (e.g. `WTH-000001`)
+  - `withdrawalNumber`: `String @unique` (`WTH-000001`, serialised by `lockSequence(tx, 'WTH')`)
   - `memberId`: `String`
-  - `amount`: `Decimal @db.Decimal(15, 2)`
-  - `bankAccountId`: `String`
+  - `amount`: `Decimal @db.Decimal(15, 2)` — `CHECK (amount > 0)`
+  - `bankAccountId`: `String` → `BankAccount` (the verified account chosen at request time)
+  - `bankName`, `accountNumber`, `accountName`: `String`; `bankCode`: `String?` — **snapshot** of the payout account at request time (P3-08); the transfer goes here even if the member later changes bank details. Existing rows were back-filled from `bank_accounts`.
   - `status`: `WalletWithdrawalStatus` (`REQUESTED`, `APPROVED`, `PAID`, `REJECTED`, `CANCELLED`, `FAILED`)
   - `requestedAt`: `DateTime @default(now())`
-  - `approvedById`: `String?`
-  - `approvedAt`: `DateTime?`
-  - `disbursementId`: `String? @unique`
-  - `rejectionReason`: `String?`
-  - `idempotencyKey`: `String @unique`
+  - `approvedById`, `approvedAt`: approver (`WALLET_WITHDRAWALS_REVIEW`)
+  - `rejectionReason`, `rejectedById`, `rejectedAt`: staff rejection (from `REQUESTED` or `APPROVED`)
+  - `cancelledAt`: member cancellation (from `REQUESTED` only)
+  - `failureReason`, `failedById`, `failedAt`: transfer of an `APPROVED` withdrawal failed
+  - `paidById`, `paidAt`, `valueDate` (`@db.Date`), `bankReference`, `evidenceFileId` (`StoredFile.id`), `journalEntryId`: the recorded transfer — `CHECK` `chk_wallet_withdrawals_paid_evidence`: a `PAID` row has all four of `valueDate`, `bankReference`, `evidenceFileId`, `journalEntryId`
+  - `disbursementId`: `String? @unique` → `Disbursement` (purpose `WALLET_WITHDRAWAL`, created `APPROVED` on approval, `PAID`/`CANCELLED`/`FAILED` with the withdrawal)
+  - `idempotencyKey`: `String @unique` (member requests: `wallet-withdrawal-request:{memberId}:{browser key}`)
+  - `updatedAt`: `DateTime @default(now()) @updatedAt`
 - **Relations:**
-  - `member`: `User` (`onDelete: Restrict`)
-  - `bankAccount`: `BankAccount` (`onDelete: Restrict`)
-  - `approvedBy`: `User?` (`onDelete: Restrict`)
+  - `member`, `bankAccount`, `approvedBy`, `rejectedBy`, `failedBy`, `paidBy` (`User`/`BankAccount`, all `onDelete: Restrict`)
   - `disbursement`: `Disbursement?` (`onDelete: Restrict`)
-- **Indexes:** `[memberId, status]`
+- **Indexes:** `[memberId, status]`, `[status, requestedAt]` (admin queue)
+- **Journal:** only the paid step posts — `postWalletWithdrawal`, key `wallet-withdrawal-paid:{id}`: Dr `MEMBER_WALLET_LIABILITY` (member) / Cr `COOPERATIVE_CASH`.
 
 ---
 
@@ -1283,7 +1288,7 @@ ALTER TABLE e_ajo_slot_policies
 | **§2.9** | Flat monthly loan schedule | `Loan`, `LoanInstalment` | `monthlyInterestRatePercent`, `principalDue`, `interestDue` | `lib/domain/loan-schedule.ts` |
 | **§2.10** | Payment value date & review shield | `PaymentSubmission`, `PaymentAllocation` | `paidOn`, `valueDate`, `shieldedUntil` | `lib/services/payments.service.ts`, `lib/services/lateness.service.ts` |
 | **§2.10** | Reversal cascade & shortfall | `Payment`, `PaymentAllocation`, `JournalEntry` | `status = REVERSED`, `reversedAt`, `JournalLine` | `lib/services/payments.service.ts` |
-| **§2.11** | Wallet allocation priority & hold | `WalletWithdrawal`, `JournalLine` | `status = REQUESTED`, `LedgerAccountType` | `lib/services/wallet.service.ts` |
+| **§2.11** | Wallet allocation priority & hold | `WalletWithdrawal`, `JournalLine` | `status IN (REQUESTED, APPROVED)` holds, `LedgerAccountType` | `lib/services/wallet.service.ts`, `lib/services/withdrawal.service.ts` (P3-08) |
 | **§2.12** | Immutable 22-account ledger | `JournalEntry`, `JournalLine` | `accountType`, `debit`, `credit`, `idempotencyKey` | `lib/services/ledger.service.ts` |
 | **§2.13** | Member settlement (death/exit) | `MemberSettlementCase`, `SettlementPayee` | `status`, `effectiveDate`, `percentageShare` | `lib/services/settlement.service.ts` |
 

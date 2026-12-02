@@ -339,6 +339,9 @@ model User {
   journalLines               JournalLine[]             @relation("JournalLineMember")
   walletWithdrawals          WalletWithdrawal[]        @relation("MemberWalletWithdrawals")
   walletWithdrawalsApproved  WalletWithdrawal[]        @relation("WalletWithdrawalApprover")
+  walletWithdrawalsRejected  WalletWithdrawal[]        @relation("WalletWithdrawalRejecter")
+  walletWithdrawalsFailed    WalletWithdrawal[]        @relation("WalletWithdrawalFailer")
+  walletWithdrawalsPaid      WalletWithdrawal[]        @relation("WalletWithdrawalPayer")
   auditEvents                AuditEvent[]              @relation("UserAuditEvents")
   affectedAuditEvents        AuditEvent[]              @relation("UserAffectedAuditEvents")
   paymentSubmissions         PaymentSubmission[]       @relation("MemberPaymentSubmissions")
@@ -1466,18 +1469,43 @@ model WalletWithdrawal {
   memberId         String
   amount           Decimal                @db.Decimal(15, 2)
   bankAccountId    String
+  // P3-08: snapshot of the verified payout account at request time; the payout goes here even if
+  // the member later changes bank details.
+  bankName         String
+  bankCode         String?
+  accountNumber    String
+  accountName      String
   status           WalletWithdrawalStatus @default(REQUESTED)
   requestedAt      DateTime               @default(now())
   approvedById     String?
   approvedAt       DateTime?
   rejectionReason  String?
+  rejectedById     String?
+  rejectedAt       DateTime?
+  cancelledAt      DateTime?
+  failedById       String?
+  failedAt         DateTime?
+  failureReason    String?
+  paidById         String?
+  paidAt           DateTime?
+  valueDate        DateTime?              @db.Date
+  bankReference    String?
+  evidenceFileId   String?
+  journalEntryId   String?
+  disbursementId   String?                @unique
   idempotencyKey   String                 @unique
+  updatedAt        DateTime               @default(now()) @updatedAt
 
-  member      User        @relation("MemberWalletWithdrawals", fields: [memberId], references: [id], onDelete: Restrict)
-  bankAccount BankAccount @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
-  approvedBy  User?       @relation("WalletWithdrawalApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  member       User          @relation("MemberWalletWithdrawals", fields: [memberId], references: [id], onDelete: Restrict)
+  bankAccount  BankAccount   @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  approvedBy   User?         @relation("WalletWithdrawalApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  rejectedBy   User?         @relation("WalletWithdrawalRejecter", fields: [rejectedById], references: [id], onDelete: Restrict)
+  failedBy     User?         @relation("WalletWithdrawalFailer", fields: [failedById], references: [id], onDelete: Restrict)
+  paidBy       User?         @relation("WalletWithdrawalPayer", fields: [paidById], references: [id], onDelete: Restrict)
+  disbursement Disbursement? @relation(fields: [disbursementId], references: [id], onDelete: Restrict)
 
   @@index([memberId, status])
+  @@index([status, requestedAt])
   @@map("wallet_withdrawals")
 }
 
@@ -1718,15 +1746,16 @@ model Disbursement {
   idempotencyKey     String              @unique
   createdAt          DateTime            @default(now())
 
-  recipient         User          @relation("DisbursementRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
-  bankAccount       BankAccount   @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
-  requestedBy       User          @relation("DisbursementRequester", fields: [requestedById], references: [id], onDelete: Restrict)
-  approvedBy        User?         @relation("DisbursementApprover", fields: [approvedById], references: [id], onDelete: Restrict)
-  disbursedBy       User?         @relation("DisbursementDisburser", fields: [disbursedById], references: [id], onDelete: Restrict)
-  journalEntry      JournalEntry? @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
-  savingsWithdrawal Savings?      @relation("SavingsWithdrawalDisbursement")
+  recipient         User              @relation("DisbursementRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
+  bankAccount       BankAccount       @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  requestedBy       User              @relation("DisbursementRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy        User?             @relation("DisbursementApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  disbursedBy       User?             @relation("DisbursementDisburser", fields: [disbursedById], references: [id], onDelete: Restrict)
+  journalEntry      JournalEntry?     @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  savingsWithdrawal Savings?          @relation("SavingsWithdrawalDisbursement")
   loan              Loan?
   eajoPayout        EAjoPayout?
+  walletWithdrawal  WalletWithdrawal?
 
   @@index([recipientUserId, status])
   @@index([valueDate])

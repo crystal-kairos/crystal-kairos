@@ -146,6 +146,15 @@ export const createTransaction = async (input: CreateTransactionInput) => {
       )
     }
 
+    // P3-08: wallet withdrawals hold funds and are requested from the member's wallet page only.
+    if (input.category === TransactionCategory.WALLET_WITHDRAWAL) {
+      throw new AppError(
+        'LEGACY_WALLET_WITHDRAWAL_DISABLED',
+        'Wallet withdrawals are requested from the Wallet page.',
+        { statusCode: 409 },
+      )
+    }
+
     if (input.loanId) {
       const loan = await prisma.loan.findFirst({
         where: { id: input.loanId, userId: targetUserId },
@@ -339,6 +348,17 @@ export const transitionTransaction = async (
         throw new AppError(
           'LEGACY_SAVINGS_FLOW_DISABLED',
           'Legacy savings transactions can only be rejected. Savings receipts are reviewed on the savings plan page.',
+          { statusCode: 409 },
+        )
+      }
+
+      if (
+        existingTx?.category === TransactionCategory.WALLET_WITHDRAWAL &&
+        newStatus !== TransactionStatus.REJECTED
+      ) {
+        throw new AppError(
+          'LEGACY_WALLET_WITHDRAWAL_DISABLED',
+          'Legacy wallet withdrawal transactions can only be rejected. Use the wallet withdrawals queue.',
           { statusCode: 409 },
         )
       }

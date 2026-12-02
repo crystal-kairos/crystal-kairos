@@ -35,6 +35,17 @@ export interface DisbursePaymentInput {
   actorStaff?: any
 }
 
+/** P3-08: wallet withdrawals hold funds and run only through lib/services/withdrawal.service.ts. */
+function assertNotWalletWithdrawal(purpose: DisbursementPurpose) {
+  if (purpose === DisbursementPurpose.WALLET_WITHDRAWAL) {
+    throw new AppError(
+      'USE_WALLET_WITHDRAWAL_FLOW',
+      'Wallet withdrawals are requested by the member and handled on the wallet withdrawals page.',
+      { statusCode: 409 },
+    )
+  }
+}
+
 /**
  * Requests money paid out of cooperative cash (§1.4, §1.5, §2.11, §3.4.5)
  */
@@ -43,6 +54,7 @@ export async function requestDisbursement(
   db: typeof prisma = prisma,
 ) {
   const { recipientUserId, purpose, amount, bankAccountId, requestedById } = input
+  assertNotWalletWithdrawal(purpose)
   const numAmount = Number(amount)
 
   if (numAmount <= 0) {
@@ -105,6 +117,8 @@ export async function approveDisbursement(
   if (!disbursement) {
     throw new AppError('NOT_FOUND', 'Disbursement not found.', { statusCode: 404 })
   }
+
+  assertNotWalletWithdrawal(disbursement.purpose)
 
   if (disbursement.status !== DisbursementStatus.REQUESTED) {
     throw new AppError(
@@ -176,6 +190,7 @@ export async function disbursePayment(
         { statusCode: 409 },
       )
     }
+    assertNotWalletWithdrawal(disbursement.purpose)
 
     if (disbursement.status !== DisbursementStatus.APPROVED) {
       throw new AppError(

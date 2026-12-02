@@ -1,5 +1,6 @@
 import { FacebookIcon, InstagramIcon, TwitterIcon } from './Icons'
 import {
+  ArrowDownToLine,
   Banknote,
   Handshake,
   History,
@@ -136,6 +137,12 @@ export const adminNavItems = [
     icon: Handshake,
   },
   {
+    id: 'wallet-withdrawals',
+    label: 'layout.sidebar.menu-items.wallet_withdrawals',
+    href: '/wallet-withdrawals',
+    icon: ArrowDownToLine,
+  },
+  {
     id: 'activity',
     label: 'layout.sidebar.menu-items.activity',
     href: '/activity',
@@ -167,6 +174,12 @@ export const userNavItems = [
     label: 'layout.sidebar.menu-items.eajo',
     href: '/eajo',
     icon: Handshake,
+  },
+  {
+    id: 'wallet',
+    label: 'layout.sidebar.menu-items.wallet',
+    href: '/wallet',
+    icon: ArrowDownToLine,
   },
   {
     id: 'guarantees',

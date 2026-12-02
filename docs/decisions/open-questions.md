@@ -125,3 +125,15 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** §2.7 lets a guarantor withdraw "while the application is still awaiting admin activation" and says approval needs a consenting guarantor, but does not say what happens to an already approved or accepted offer.
 - **Current Assumption (conservative):** The offer is `CANCELLED` (reservations released, unpaid fee waived). The member may apply again with another guarantor. A pending application simply stays pending and cannot be approved.
 - **Action Required:** Owner to confirm, or prefer letting the member nominate a replacement guarantor on the same offer.
+
+## 7. Wallet withdrawals (P3-08)
+
+### OQ-19: What "overdue obligation" blocks a wallet withdrawal (P3-08)
+- **Context:** §P3-08 / A-15: "the request is refused if the member has any overdue obligation (automatic wallet application runs first)". The guide does not say which obligations count, whether a receipt still in review clears them, or whether approval re-checks.
+- **Current Assumption (conservative):** after `applyWallet(AUTO)`, any **loan instalment or e-ajo contribution** whose due date is before today with anything outstanding (principal, interest, contribution or assessed penalty) blocks the request — including one shielded by a receipt still in review (`findOverdueObligations` in `lib/services/withdrawal.service.ts`). Missed **regular-savings** periods do not block: they are not debts (they forfeit interest), and blocking them would trap wallet money (D-12). Approval re-checks; if the member fell overdue after asking, staff reject the request so the released money can pay the overdue item. Unpaid fees (`FeeAssessment`) do not block.
+- **Action Required:** Owner to confirm, in particular the in-review receipt case and savings.
+
+### OQ-20: Wallet withdrawal minimum and processing time (A-15)
+- **Context:** A-15 leaves the minimum amount and the processing time to the owner (wave 3 owner gate).
+- **Current Assumption:** `minWalletWithdrawal` society setting, default ₦1,000 (existing default). No processing-time limit is enforced; the admin queue shows the age of each request. Step-up is required for the member request, the approval and the recorded payment; a member may cancel only before approval.
+- **Action Required:** Owner to confirm the minimum and say whether a processing SLA (and an ageing flag like the P3-07 receipt SLA) is wanted.

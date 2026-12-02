@@ -326,6 +326,23 @@ performance work (P5-03) waits for it.
     (`lib/jobs/interest-recognition.job.ts`); run interest recognition and due-date wallet auto-apply before daily
     penalty/forfeiture evaluation.
 
+- **From P3-08 (wallet withdrawals):**
+  - `WalletWithdrawal` `REQUESTED → APPROVED → PAID` (or `REJECTED` / `CANCELLED` / `FAILED`) in
+    `lib/services/withdrawal.service.ts`; `REQUESTED`/`APPROVED` rows are the wallet holds (`getWalletHolds`). The
+    old unchecked `requestWalletWithdrawal` in `wallet.service.ts` was removed; the generic disbursement flow refuses
+    `WALLET_WITHDRAWAL` (`USE_WALLET_WITHDRAWAL_FLOW`) and legacy `Transaction` wallet withdrawals can only be rejected.
+    Approval creates a `Disbursement` (`WALLET_WITHDRAWAL`, `APPROVED`) linked by `WalletWithdrawal.disbursementId`.
+  - **P3-11:** implement `hasOpenSettlementCase(tx, memberId)` in `withdrawal.service.ts` (returns `false` today) so
+    an open settlement case blocks requests and approvals; on opening a case, reject open withdrawals (releases holds).
+  - **P3-06B:** recovery must not take held money (it uses `availableWallet`); decide whether opening a case should
+    reject a member's open withdrawals.
+  - **P3-09:** a failed transfer **after** `PAID` goes through the failed-payout path: reverse the journal entry
+    `wallet-withdrawal-paid:{id}`, disbursement → `FAILED`, withdrawal back to `APPROVED` (holds again).
+  - **P3-07:** the queue is separate (`/admin/wallet-withdrawals`); fold it into the unified payouts view if wanted.
+    Reject/fail release the hold but do not auto-apply the released money — the daily job does (P4-04).
+  - **P4-02:** no notifications yet: request received, approved, paid (with reference), rejected/failed (reason).
+  - New sequence prefix `WTH` (`lockSequence(tx, 'WTH')`).
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -339,7 +356,7 @@ performance work (P5-03) waits for it.
 | P4-01 | Done | Resend provider migration, signed delivery webhook, stable idempotency, domain runbook |
 | P3-06B | Not started | |
 | P3-07 | Not started | |
-| P3-08 | Not started | |
+| P3-08 | Done | Wallet withdrawals in `lib/services/withdrawal.service.ts`, member `/dashboard/<id>/wallet`, admin `/admin/wallet-withdrawals`; OQ-19, OQ-20 open; see hand-over notes |
 | P3-09 | Not started | |
 | P3-10 | Not started | |
 | P4-02 | Not started | |

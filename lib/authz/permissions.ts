@@ -289,6 +289,7 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
     AdminPermission.POLICY_NOTICES_MANAGE,
   ],
   activity: [AdminPermission.AUDIT_READ],
+  'wallet-withdrawals': [AdminPermission.WALLET_WITHDRAWALS_REVIEW],
 }
 
 export function hasPermissionInSet(
@@ -390,6 +391,9 @@ export function resolveRequiredPermissionsForAdminPath(
       AdminPermission.EAJO_PAYMENTS_REVIEW,
       AdminPermission.EAJO_PAYOUTS_MANAGE,
     ]
+  }
+  if (pathname.startsWith('/admin/wallet-withdrawals')) {
+    return [AdminPermission.WALLET_WITHDRAWALS_REVIEW]
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]
