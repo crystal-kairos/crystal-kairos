@@ -560,42 +560,31 @@ Application and administrative fee obligations (§1.9).
   - `allocation`: `PaymentAllocation?` (`onDelete: Restrict`)
 - **Indexes:** `[memberId, status]`, `[feeType, targetId]`
 
-#### 3.4.7 `UnidentifiedDeposit`
-Suspense account intake for bank credits missing a matching member reference (§1.2, P3-10).
+#### 3.4.7 `UnidentifiedDeposit` (as implemented in P3-10)
+A bank credit with no matching receipt (§1.2, D-20, A-20). Recording it posts Dr `COOPERATIVE_CASH` / Cr `SUSPENSE_UNIDENTIFIED` once; it leaves suspense exactly once.
 - **Fields:**
   - `id`: `String @id @default(uuid())`
-  - `reference`: `String @unique`
-  - `societyBankAccountId`: `String`
-  - `amount`: `Decimal @db.Decimal(15, 2)`
-  - `receivedDate`: `DateTime @db.Date`
-  - `narration`: `String?`
-  - `status`: `UnidentifiedDepositStatus` (`UNMATCHED`, `ASSIGNED`, `REFUNDED`)
-  - `assignedMemberId`: `String?`
-  - `paymentId`: `String?`
-  - `assignedById`: `String?`
-  - `assignedAt`: `DateTime?`
-  - `createdAt`: `DateTime @default(now())`
-- **Relations:**
-  - `societyBankAccount`: `SocietyBankAccount` (`onDelete: Restrict`)
-  - `assignedMember`: `User?` (`onDelete: Restrict`)
-  - `payment`: `Payment?` (`onDelete: Restrict`)
-  - `assignedBy`: `User?` (`onDelete: Restrict`)
-- **Indexes:** `[status]`, `[receivedDate]`
+  - `depositNumber`: `String @unique` (`UDP-000001`, `lockSequence(tx, 'UDP')`)
+  - `amount`: `Decimal @db.Decimal(15, 2)` (CHECK `amount > 0`)
+  - `valueDate`: `DateTime @db.Date` (date on the statement; the member's payment is valued on it)
+  - `bankReference`: `String`, `narration`: `String?`, `senderName`: `String?`
+  - `evidenceFileId`: `String` (statement extract, `StoredFile` bound as `UNIDENTIFIED_DEPOSIT`)
+  - `status`: `UnidentifiedDepositStatus` (`UNMATCHED`, `ASSIGNED`, `MATCHED`, `REFUNDED`)
+  - `recordedById`, `recordedAt`, `recordReason`
+  - `depositJournalEntryId`: `String? @unique` (key `suspense-deposit:{id}`)
+  - `resolvedById`, `resolvedAt`, `resolutionReason` (every exit needs a reason)
+  - `memberId`: `String?`, `paymentId`: `String? @unique` (the `SUSPENSE_MATCH` payment), `matchedSubmissionId`: `String? @unique`
+  - Refund (OQ-28): `refundRecipientName`, `refundBankName`, `refundAccountNumber`, `refundBankReference`, `refundValueDate` (`@db.Date`), `refundEvidenceFileId`, `refundJournalEntryId` (`@unique`, key `suspense-refund:{id}`)
+  - `idempotencyKey`: `String @unique`, `updatedAt`
+- **Relations:** `recordedBy`, `resolvedBy?`, `member?` → `User`; `payment?` → `Payment`; `matchedSubmission?` → `PaymentSubmission` (all `onDelete: Restrict`)
+- **Indexes:** `[status, valueDate]`, `[memberId]`, `[bankReference]`
+- No `societyBankAccountId`: the ledger has one `COOPERATIVE_CASH` account (OQ-29).
 
-#### 3.4.8 `BankReconciliation`
-Monthly physical statement balance audit log.
-- **Fields:**
-  - `id`: `String @id @default(uuid())`
-  - `societyBankAccountId`: `String`
-  - `statementDate`: `DateTime @db.Date`
-  - `closingBalance`: `Decimal @db.Decimal(15, 2)`
-  - `reconciledById`: `String`
-  - `reconciledAt`: `DateTime @default(now())`
-  - `notes`: `String?`
-- **Unique Constraint:** `@@unique([societyBankAccountId, statementDate])`
-- **Relations:**
-  - `societyBankAccount`: `SocietyBankAccount` (`onDelete: Restrict`)
-  - `reconciledBy`: `User` (`onDelete: Restrict`)
+#### 3.4.8 `BankReconciliation` and `BankReconciliationItem` (as implemented in P3-10)
+One statement reconciliation per date against the ledger `COOPERATIVE_CASH` balance.
+- **`BankReconciliation` fields:** `id`; `periodStart` / `asOfDate` (`@db.Date`, `asOfDate @unique`); `statementBalance`, `ledgerBalance` (ledger cash at `asOfDate` when last saved/closed), `difference` (= ledger − statement), all `Decimal(15, 2)`; `status`: `BankReconciliationStatus` (`OPEN`, `RECONCILED`, `DISCREPANCY`); `notes?`; `differenceExplanation?`; `createdById`, `createdAt`; `closedById?`, `closedAt?`; `updatedAt`.
+- **`BankReconciliationItem`** ("matched on statement" tick): `reconciliationId`, `journalEntryId` (a cash journal entry of the period), `matchedById`, `matchedAt`; `@@unique([reconciliationId, journalEntryId])`, index `[journalEntryId]`.
+- **Relations:** `createdBy`, `closedBy?`, `matchedBy` → `User`; items → `BankReconciliation`, `JournalEntry` (all `onDelete: Restrict`).
 
 ---
 

@@ -44,6 +44,7 @@ import {
 import { EAjoMemberStatus } from '@/generated/prisma/enums'
 import { recalculateLatenessInTx } from '@/lib/services/lateness.service'
 import { addDays, formatDateOnly, lagosToday } from '@/lib/domain/dates'
+import { findDepositsLikeReceipt } from '@/lib/services/unidentified-deposit-match'
 
 export interface CreatePaymentSubmissionInput {
   memberId: string
@@ -95,10 +96,15 @@ export { normaliseBankReference } from '@/lib/domain/bank-reference'
 export async function findConfirmedDuplicate(
   db: Prisma.TransactionClient | typeof prisma,
   submission: { id: string; fileHash: string | null; bankReference: string | null; claimedAmount: Prisma.Decimal | number; paidOn: Date },
+  /** P3-10: a deposit re-assigned after its payment was reversed must not collide with that reversed receipt. */
+  options: { ignoreReversedPayments?: boolean } = {},
 ): Promise<{ kind: 'FILE' | 'REFERENCE'; submissionId: string; submissionNumber: string } | null> {
+  const notReversed: Prisma.PaymentSubmissionWhereInput = options.ignoreReversedPayments
+    ? { NOT: { payment: { is: { status: PaymentStatus.REVERSED } } } }
+    : {}
   if (submission.fileHash) {
     const byFile = await db.paymentSubmission.findFirst({
-      where: { fileHash: submission.fileHash, status: PaymentSubmissionStatus.CONFIRMED, id: { not: submission.id } },
+      where: { fileHash: submission.fileHash, status: PaymentSubmissionStatus.CONFIRMED, id: { not: submission.id }, ...notReversed },
       select: { id: true, submissionNumber: true },
     })
     if (byFile) return { kind: 'FILE', submissionId: byFile.id, submissionNumber: byFile.submissionNumber }
@@ -112,6 +118,7 @@ export async function findConfirmedDuplicate(
         claimedAmount: submission.claimedAmount,
         paidOn: submission.paidOn,
         bankReference: { not: null },
+        ...notReversed,
       },
       select: { id: true, submissionNumber: true, bankReference: true },
     })
@@ -317,9 +324,28 @@ export async function confirmPaymentSubmission(
   input: ConfirmPaymentSubmissionInput,
   db: typeof prisma = prisma,
 ) {
-  const { submissionId, confirmedById } = input
+  return db.$transaction((tx) => confirmPaymentSubmissionInTx(tx, input))
+}
 
-  return db.$transaction(async (tx) => {
+/**
+ * P3-10: where the confirmed money comes from. A receipt normally brings new cash
+ * (Dr COOPERATIVE_CASH). When the money already arrived as an unidentified deposit, the cash was
+ * posted then, so the payment is funded from SUSPENSE_UNIDENTIFIED instead (never cash twice) and
+ * the payment's source is SUSPENSE_MATCH. Only `reconciliation.service.ts` passes this.
+ */
+export interface PaymentFundingOptions {
+  source: typeof PaymentSource.SUSPENSE_MATCH
+  unidentifiedDepositId: string
+}
+
+/** `confirmPaymentSubmission` inside the caller's transaction (P3-10 matches suspense deposits). */
+export async function confirmPaymentSubmissionInTx(
+  tx: Prisma.TransactionClient,
+  input: ConfirmPaymentSubmissionInput,
+  funding?: PaymentFundingOptions,
+) {
+  const { submissionId, confirmedById } = input
+  {
     const submission = await tx.paymentSubmission.findUnique({
       where: { id: submissionId },
       include: { targets: true, payment: true },
@@ -358,13 +384,33 @@ export async function confirmPaymentSubmission(
     // receipt file, or same bank reference + amount + paid-on date. Only the owner may override.
     const duplicateOverride = input.allowDuplicateOverride === true && input.isOwner === true
     if (!duplicateOverride) {
-      const duplicate = await findConfirmedDuplicate(tx, submission)
+      const duplicate = await findConfirmedDuplicate(tx, submission, { ignoreReversedPayments: Boolean(funding) })
       if (duplicate) {
         throw new AppError(
           'DUPLICATE_PAYMENT',
           duplicate.kind === 'FILE'
             ? `This receipt file was already confirmed in ${duplicate.submissionNumber}. Only the owner can override.`
             : `A payment with the same bank reference, amount and date was already confirmed (${duplicate.submissionNumber}). Only the owner can override.`,
+          { statusCode: 409 },
+        )
+      }
+    }
+
+    // P3-10: a bank credit already recorded as an unidentified deposit brought its cash into the
+    // ledger then. Its receipt is matched on the reconciliation page (funded from suspense), never
+    // confirmed here as new cash a second time.
+    if (!funding && !duplicateOverride) {
+      const [deposit] = await findDepositsLikeReceipt(tx, {
+        bankReference: submission.bankReference,
+        amount: submission.claimedAmount,
+        date: submission.paidOn,
+      })
+      if (deposit) {
+        throw new AppError(
+          'MATCHES_UNIDENTIFIED_DEPOSIT',
+          deposit.status === 'UNMATCHED'
+            ? `This money was already recorded as unidentified deposit ${deposit.depositNumber}. Match the receipt to it on the reconciliation page.`
+            : `This money was already recorded as unidentified deposit ${deposit.depositNumber} (${deposit.status.toLowerCase()}). Only the owner can override.`,
           { statusCode: 409 },
         )
       }
@@ -585,7 +631,7 @@ export async function confirmPaymentSubmission(
     const payment = await tx.payment.create({
       data: {
         paymentNumber,
-        source: PaymentSource.RECEIPT,
+        source: funding?.source ?? PaymentSource.RECEIPT,
         submissionId: submission.id,
         memberId: submission.memberId,
         totalConfirmedAmount: confirmedAmount,
@@ -666,11 +712,20 @@ export async function confirmPaymentSubmission(
       accountRefType?: string
       accountRefId?: string
     }[] = [
-      {
-        accountType: LedgerAccountType.COOPERATIVE_CASH,
-        debit: confirmedAmount,
-        credit: 0,
-      },
+      funding
+        ? {
+            // P3-10: the cash was posted when the unidentified deposit was recorded
+            accountType: LedgerAccountType.SUSPENSE_UNIDENTIFIED,
+            debit: confirmedAmount,
+            credit: 0,
+            accountRefType: 'UNIDENTIFIED_DEPOSIT',
+            accountRefId: funding.unidentifiedDepositId,
+          }
+        : {
+            accountType: LedgerAccountType.COOPERATIVE_CASH,
+            debit: confirmedAmount,
+            credit: 0,
+          },
     ]
 
     for (const alloc of allocationResult.allocations) {
@@ -845,7 +900,7 @@ export async function confirmPaymentSubmission(
       submission: updatedSubmission,
       journalEntry,
     }
-  })
+  }
 }
 
 /**

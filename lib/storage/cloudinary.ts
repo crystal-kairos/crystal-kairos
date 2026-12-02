@@ -295,6 +295,7 @@ const FILE_ACCESS_STAFF_PERMISSIONS: readonly AdminPermission[] = [
   AdminPermission.EAJO_PAYMENTS_REVIEW,
   AdminPermission.EAJO_PAYOUTS_MANAGE,
   AdminPermission.WALLET_WITHDRAWALS_REVIEW,
+  AdminPermission.RECONCILIATION_MANAGE, // P3-10: deposit and refund evidence
   AdminPermission.MEMBERS_READ,
   AdminPermission.MEMBERS_APPROVE,
 ]

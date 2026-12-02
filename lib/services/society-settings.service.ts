@@ -19,6 +19,8 @@ export interface SocietySettingsMap {
   paymentReviewSlaHours: number
   /** P3-08 (OQ-26): open wallet withdrawals waiting longer than this are flagged in the queue. */
   walletWithdrawalAgeingAlertHours: number
+  /** P3-10: unmatched unidentified deposits older than this many days are flagged on the admin dashboard. */
+  unidentifiedDepositAlertDays: number
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -39,6 +41,7 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   lockoutDurationMinutes: 15,
   paymentReviewSlaHours: 48,
   walletWithdrawalAgeingAlertHours: 48,
+  unidentifiedDepositAlertDays: 7,
 }
 
 /**

@@ -210,7 +210,7 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
       {
         permission: AdminPermission.RECONCILIATION_MANAGE,
         label: 'Manage Bank Reconciliation',
-        description: 'Record and match unidentified suspense deposits.',
+        description: 'Record unidentified deposits and assign, match or refund them; reconcile the bank statement.',
       },
       {
         permission: AdminPermission.SETTLEMENTS_MANAGE,
@@ -312,6 +312,7 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
   'wallet-withdrawals': [AdminPermission.WALLET_WITHDRAWALS_REVIEW],
   // P3-09
   reversals: [AdminPermission.PAYMENTS_REVERSE],
+  reconciliation: [AdminPermission.RECONCILIATION_MANAGE],
 }
 
 export function hasPermissionInSet(
@@ -416,6 +417,9 @@ export function resolveRequiredPermissionsForAdminPath(
   }
   if (pathname.startsWith('/admin/reversals')) {
     return [AdminPermission.PAYMENTS_REVERSE]
+  }
+  if (pathname.startsWith('/admin/reconciliation')) {
+    return [AdminPermission.RECONCILIATION_MANAGE]
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]
