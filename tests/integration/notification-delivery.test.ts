@@ -31,6 +31,7 @@ import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
 } from '@/models/notifications/actions'
+import { deliverReversalNotices } from '@/lib/services/reversal-notifications'
 
 const prefix = `p402-${Date.now()}`
 let ownerId: string
@@ -273,4 +274,19 @@ describe('P4-02 recipient-specific notifications', () => {
     expect(bad === null || bad.inAppIds.length === 0).toBe(true)
   })
 
+  it('reversal notices (P3-09) become in-app and email outbox rows, once per dedupe key', async () => {
+    const notice = {
+      recipientId: memberA,
+      subject: 'Payment PAY-TEST reversed',
+      message: 'Your payment was reversed.',
+      memberPath: 'wallet',
+      dedupeKey: `${prefix}-reversal`,
+    }
+    await deliverReversalNotices([notice], ownerId)
+    await deliverReversalNotices([notice], ownerId)
+    const rows = await prisma.notification.findMany({ where: { dedupeKey: `${prefix}-reversal` } })
+    expect(rows.map((r) => r.channel).sort()).toEqual(['EMAIL', 'IN_APP'])
+    expect(rows.every((r) => r.type === NotificationEventType.REVERSAL_PERFORMED && r.recipientId === memberA)).toBe(true)
+    expect(rows.find((r) => r.channel === 'IN_APP')?.linkPath).toBe(`/dashboard/${memberA}/wallet`)
+  })
 })
