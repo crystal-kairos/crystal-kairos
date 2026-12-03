@@ -443,9 +443,8 @@ performance work (P5-03) waits for it.
     that offline transfer (no `Disbursement`). OQ-29 — one society bank account. OQ-30 — bank charges may be posted with owner
     approval: **follow-up PR** (not a guide step yet; suggested branch `feat/p3-10b-bank-charges`, after P3-10 is merged): staff draft,
     OWNER approves, Dr a new bank-charges expense account / Cr `COOPERATIVE_CASH`, shown in the reconciliation cash list.
-  - **P4-04:** nothing to register; the ageing check is a query (`getAgeingUnmatchedDeposits`, setting
-    `unidentifiedDepositAlertDays` = 7) shown on `/admin` and the reconciliation pages. **P4-02:** add the staff notification
-    "unidentified deposit unmatched too long" on top of that query; a deposit assigned/matched to a member sends no member notice yet.
+  - **P4-04:** the ageing check is a query (`getAgeingUnmatchedDeposits`, setting `unidentifiedDepositAlertDays` = 7) shown on
+    `/admin` and the reconciliation pages; P4-02 added the staff notice job `runUnidentifiedDepositAgeingJob` (register it daily).
   - **P5-01:** invariant: `SUSPENSE_UNIDENTIFIED` balance = sum of `UNMATCHED` deposits; each deposit has exactly one
     `suspense-deposit:{id}` entry and at most one exit (payment or refund).
   - **P5-04 / P5-05:** the export (`buildReconciliationExportCsv`) covers §4.3's daily reconciliation export; runbook for
@@ -466,7 +465,11 @@ performance work (P5-03) waits for it.
     minutes: it sends PENDING emails left by jobs/scripts (`after()` only works inside a request) and retries FAILED
     ones (back-off 5/10/20/40 min, 5 attempts). Due reminders (`DUE_DATE_UPCOMING`) and penalty notices
     (`PENALTY_CHARGED`, ideally a daily digest) are catalogue events with no sender yet — P4-04's jobs send them.
-  - **P3-10:** send `UNIDENTIFIED_DEPOSIT_AGEING` to `RECONCILIATION_MANAGE` staff. **P3-11:** `SETTLEMENT_CASE_ACTION`
+    Also register `runUnidentifiedDepositAgeingJob({ today })` (`lib/jobs/unidentified-deposit-ageing.job.ts`) daily:
+    it flags each `UNMATCHED` deposit older than `unidentifiedDepositAlertDays` once (`RECONCILIATION.DEPOSIT_AGEING_FLAGGED`)
+    and sends `RECONCILIATION_MANAGE` staff one `UNIDENTIFIED_DEPOSIT_AGEING` notice per run that flags new ones.
+  - **P3-10 (done here):** assigned/matched deposits notify the member through payment confirmation (`PAYMENT_CONFIRMED`);
+    the ageing alert is the job above. **P3-11:** `SETTLEMENT_CASE_ACTION`
     to `SETTLEMENT_MANAGE` staff. **P4-05:** `ADMIN_BROADCAST` (one row per recipient). **P4-07:** `POLICY_UPDATE`.
   - **P4-03:** email bodies are rendered by `templates/notification-email.ts` at enqueue time and stored in `body`
     (what was sent); template editing replaces that renderer, keep values escaped.
