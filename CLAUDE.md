@@ -441,8 +441,7 @@ performance work (P5-03) waits for it.
     (`suspense-refund:{id}`) has no reversal flow.
   - **Owner decisions (2026-12-03):** OQ-28 — strangers' mistaken transfers are settled offline; the Refund action only records
     that offline transfer (no `Disbursement`). OQ-29 — one society bank account. OQ-30 — bank charges may be posted with owner
-    approval: **follow-up PR** (not a guide step yet; suggested branch `feat/p3-10b-bank-charges`, after P3-10 is merged): staff draft,
-    OWNER approves, Dr a new bank-charges expense account / Cr `COOPERATIVE_CASH`, shown in the reconciliation cash list.
+    approval: built in the follow-up **P3-10B** (`feat/p3-10b-bank-charges`, not a guide step), see "From P3-10B" below.
   - **P4-04:** the ageing check is a query (`getAgeingUnmatchedDeposits`, setting `unidentifiedDepositAlertDays` = 7) shown on
     `/admin` and the reconciliation pages; P4-02 added the staff notice job `runUnidentifiedDepositAgeingJob` (register it daily).
   - **P5-01:** invariant: `SUSPENSE_UNIDENTIFIED` balance = sum of `UNMATCHED` deposits; each deposit has exactly one
@@ -451,6 +450,25 @@ performance work (P5-03) waits for it.
     unidentified deposits should describe record → match/assign/refund and the reconciliation close rules.
   - New audit codes `RECONCILIATION.*`; new sequence prefix `UDP` (`lockSequence(tx, 'UDP')`; assignment also takes `SUB`
     then `PAY` inside confirmation).
+- **From P3-10B (bank charges and interest, OQ-30):**
+  - `BankStatementPosting` `PENDING_APPROVAL → POSTED → REVERSED` (or `REJECTED` / `CANCELLED`) in
+    `lib/services/bank-statement-posting.service.ts`, actions in `models/reconciliation/bank-postings.ts`, page
+    `/admin/reconciliation/bank-postings`. Staff with `RECONCILIATION_MANAGE` draft (statement extract required); only the OWNER
+    approves (step-up), rejects or reverses (step-up). Charges: Dr `BANK_CHARGES_EXPENSE` / Cr `COOPERATIVE_CASH`; interest: Dr cash /
+    Cr `BANK_INTEREST_INCOME` (two new `LedgerAccountType` values), dated on the statement date; keys `bank-statement-posting:{id}`
+    and `bank-statement-posting-reversal:{id}`. Nothing may be dated on or before the latest `RECONCILED` statement (A-21).
+  - The validation/evidence helpers of `reconciliation.service.ts` (`requireReason`, `parseAmount`, `parseDate`, `claimEvidence`,
+    `bindEvidence`, …) are now exported; reuse them for other reconciliation-side forms.
+  - **Notifications:** none yet; the owner sees drafts waiting only as a dashboard alert (`getPendingBankPostingAlert`). A later PR can
+    add an owner notice on a new draft and a notice to the drafter on approval/rejection through the P4-02 catalogue
+    (`features/notification/catalogue.ts`).
+  - **Owner decisions (2026-12-03):** no accountant sign-off needed for the two new accounts; the reconciled-period rule (A-21) and
+    the owner approving their own draft (audit `ownDraft`) are confirmed.
+  - **P5-01:** invariants: each `POSTED`/`REVERSED` item has exactly one `bank-statement-posting:{id}` entry; a `REVERSED` item has
+    exactly one reversal of it; `BANK_CHARGES_EXPENSE` / `BANK_INTEREST_INCOME` lines only come from these entries.
+  - **Tests:** never mark a bank reconciliation `RECONCILED` at a recent date in a test — it closes that period for every later run
+    (A-21); use a far-past random date as `tests/integration/bank-postings.test.ts` does.
+  - New audit codes `RECONCILIATION.BANK_POSTING_*`; new sequence prefix `BSP`.
 
 - **From P4-02 (notifications):**
   - **How to notify:** inside a business transaction call `enqueueNotificationsSafely(tx, input)`

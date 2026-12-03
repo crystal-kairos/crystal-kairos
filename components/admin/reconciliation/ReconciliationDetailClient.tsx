@@ -19,6 +19,7 @@ import {
   updateBankReconciliationAction,
 } from '@/models/reconciliation/actions'
 import { RECONCILIATION_STATUS_LABEL, RECONCILIATION_STATUS_STYLE } from './ReconciliationOverviewClient'
+import { BANK_POSTING_STATUS_LABEL, BANK_POSTING_STATUS_STYLE } from './BankPostingsClient'
 
 export interface ReconciliationEntry {
   journalEntryId: string
@@ -53,6 +54,15 @@ export interface ReconciliationDetail {
   totals: { moneyIn: string; moneyOut: string; entryCount: number; unmatchedCount: number; unmatchedIn: string; unmatchedOut: string }
   depositsInPeriod: { id: string; depositNumber: string; amount: string; valueDate: string; bankReference: string; status: string }[]
   suspense: { unmatchedCount: number; unmatchedAmount: string }
+  bankPostingsInPeriod: {
+    id: string
+    postingNumber: string
+    kind: 'BANK_CHARGE' | 'BANK_INTEREST'
+    amount: string
+    valueDate: string
+    statementNarration: string
+    status: string
+  }[]
 }
 
 /** One statement reconciliation (P3-10): tick entries, adjust the balance, close. */
@@ -247,6 +257,49 @@ export function ReconciliationDetailClient({ rec }: { rec: ReconciliationDetail 
             Still in suspense up to {rec.asOfDate}: {rec.suspense.unmatchedCount} deposit(s),{' '}
             {formatCurrency(Number(rec.suspense.unmatchedAmount))}.
           </p>
+        </CardContent>
+      </Card>
+
+      <Card className='shadow-none'>
+        <CardContent className='p-4 flex flex-col gap-2'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <h2 className='font-semibold'>Bank charges and interest dated in this period</h2>
+            {editable && (
+              <Button asChild size='sm' variant='outline'>
+                <Link href='/admin/reconciliation/bank-postings'>
+                  <Plus className='w-3.5 h-3.5 mr-1' /> Record a charge or interest from the statement
+                </Link>
+              </Button>
+            )}
+          </div>
+          {rec.bankPostingsInPeriod.length === 0 ? (
+            <p className='text-sm text-muted-foreground'>None.</p>
+          ) : (
+            <ul className='text-sm divide-y'>
+              {rec.bankPostingsInPeriod.map((b) => (
+                <li key={b.id} className='py-1.5 flex flex-wrap items-center justify-between gap-2'>
+                  <span>
+                    <span className='font-mono text-xs'>{b.postingNumber}</span> · {b.valueDate} ·{' '}
+                    {b.kind === 'BANK_CHARGE' ? 'Charge' : 'Interest'}: {b.statementNarration}
+                  </span>
+                  <span className='flex items-center gap-2'>
+                    <span className='font-mono'>
+                      {b.kind === 'BANK_CHARGE' ? '−' : '+'}
+                      {formatCurrency(Number(b.amount))}
+                    </span>
+                    <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', BANK_POSTING_STATUS_STYLE[b.status])}>
+                      {BANK_POSTING_STATUS_LABEL[b.status]}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {rec.bankPostingsInPeriod.some((b) => b.status === 'PENDING_APPROVAL') && (
+            <p className='text-xs text-amber-700 dark:text-amber-300'>
+              Items waiting for the owner are not in the ledger yet, so they are still part of the difference.
+            </p>
+          )}
         </CardContent>
       </Card>
 

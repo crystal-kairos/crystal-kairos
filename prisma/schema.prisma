@@ -446,6 +446,10 @@ model User {
   bankReconciliationsCreated   BankReconciliation[]     @relation("BankReconciliationCreator")
   bankReconciliationsClosed    BankReconciliation[]     @relation("BankReconciliationCloser")
   bankReconciliationItems      BankReconciliationItem[] @relation("BankReconciliationItemMatcher")
+  // P3-10B bank charges and interest
+  bankPostingsRequested        BankStatementPosting[]   @relation("BankPostingRequester")
+  bankPostingsDecided          BankStatementPosting[]   @relation("BankPostingDecider")
+  bankPostingsReversed         BankStatementPosting[]   @relation("BankPostingReverser")
 
   @@map("users")
 }
@@ -1495,6 +1499,8 @@ enum LedgerAccountType {
   REVERSAL_SHORTFALL_RECEIVABLE
   OPENING_BALANCE_EQUITY
   ADJUSTMENT
+  BANK_CHARGES_EXPENSE // P3-10B (OQ-30): charges, stamp duty, SMS/VAT fees the bank debits
+  BANK_INTEREST_INCOME // P3-10B (OQ-30): interest the bank credits
 }
 
 enum WalletWithdrawalStatus {
@@ -2187,4 +2193,59 @@ model BankReconciliationItem {
   @@unique([reconciliationId, journalEntryId])
   @@index([journalEntryId])
   @@map("bank_reconciliation_items")
+}
+
+// ============================================
+// BANK CHARGES AND INTEREST (P3-10B follow-up, OQ-30)
+// ============================================
+
+enum BankStatementPostingKind {
+  BANK_CHARGE // Dr BANK_CHARGES_EXPENSE / Cr COOPERATIVE_CASH
+  BANK_INTEREST // Dr COOPERATIVE_CASH / Cr BANK_INTEREST_INCOME
+}
+
+enum BankStatementPostingStatus {
+  PENDING_APPROVAL
+  POSTED
+  REJECTED
+  CANCELLED
+  REVERSED
+}
+
+/// A statement-only item (bank charge or interest) drafted by staff and posted to the ledger
+/// only after the OWNER approves it (owner decision OQ-30).
+model BankStatementPosting {
+  id                     String                     @id @default(uuid())
+  postingNumber          String                     @unique
+  kind                   BankStatementPostingKind
+  amount                 Decimal                    @db.Decimal(15, 2)
+  /// Date the item appears on the statement; the journal entry's effective date.
+  valueDate              DateTime                   @db.Date
+  statementNarration     String
+  bankReference          String?
+  evidenceFileId         String
+  reason                 String
+  status                 BankStatementPostingStatus @default(PENDING_APPROVAL)
+  requestedById          String
+  requestedAt            DateTime                   @default(now())
+  // POSTED / REJECTED / CANCELLED
+  decidedById            String?
+  decidedAt              DateTime?
+  decisionNote           String?
+  journalEntryId         String?                    @unique
+  // REVERSED (OWNER)
+  reversedById           String?
+  reversedAt             DateTime?
+  reversalReason         String?
+  reversalJournalEntryId String?                    @unique
+  idempotencyKey         String                     @unique
+  updatedAt              DateTime                   @default(now()) @updatedAt
+
+  requestedBy User  @relation("BankPostingRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy   User? @relation("BankPostingDecider", fields: [decidedById], references: [id], onDelete: Restrict)
+  reversedBy  User? @relation("BankPostingReverser", fields: [reversedById], references: [id], onDelete: Restrict)
+
+  @@index([status, requestedAt])
+  @@index([valueDate])
+  @@map("bank_statement_postings")
 }

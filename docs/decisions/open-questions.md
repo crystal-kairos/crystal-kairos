@@ -191,6 +191,8 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** charges, stamp duty or interest the bank posts appear on the statement but have no journal entry, so they show as a reconciliation difference.
 - **Implemented in P3-10:** the difference must be explained in writing before marking the reconciliation `RECONCILED`; nothing is posted.
 - **Resolved (owner, 2026-12-03):** staff may post bank charges (and similar statement-only items) as journal entries **with owner approval**. To be built in a **follow-up PR** (not part of P3-10): staff draft the posting (amount, date, statement line, evidence), the OWNER approves, then Dr an expense account (new ledger account, e.g. `BANK_CHARGES_EXPENSE`) / Cr `COOPERATIVE_CASH` (bank interest the other way); the posting shows in the reconciliation cash list so it can be ticked.
+- **Implemented in P3-10B (`feat/p3-10b-bank-charges`):** `BankStatementPosting` drafted by `RECONCILIATION_MANAGE`, approved/rejected/reversed by the OWNER (approve and reverse need step-up), new accounts `BANK_CHARGES_EXPENSE` and `BANK_INTEREST_INCOME`, `/admin/reconciliation/bank-postings`, owner dashboard alert for drafts waiting. Assumptions in A-21.
+- **Resolved (owner, 2026-12-03):** (1) no accountant confirmation is needed for the two new ledger accounts; (2) items dated on or before an already `RECONCILED` statement are refused and are dated in the open period instead (A-21); (3) the owner may approve a draft they made themselves (audit `ownDraft`).
 
 ## 12. Notifications (P4-02)
 

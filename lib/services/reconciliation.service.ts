@@ -61,7 +61,7 @@ export type AssignTargetType = 'WALLET' | 'LOAN' | 'EAJO' | 'SAVINGS'
 // helpers
 // ---------------------------------------------------------------------------------------------
 
-function requireReason(reason: string | null | undefined, field = 'reason'): string {
+export function requireReason(reason: string | null | undefined, field = 'reason'): string {
   const r = reason?.trim() ?? ''
   if (r.length < MIN_RECONCILIATION_REASON_LENGTH) {
     throw new AppError('REASON_REQUIRED', 'Give a reason for this change.', {
@@ -72,7 +72,7 @@ function requireReason(reason: string | null | undefined, field = 'reason'): str
   return r
 }
 
-function requireText(value: string | null | undefined, field: string, label: string): string {
+export function requireText(value: string | null | undefined, field: string, label: string): string {
   const v = value?.trim() ?? ''
   if (!v) {
     throw new AppError('VALIDATION_ERROR', `${label} is required.`, {
@@ -83,7 +83,7 @@ function requireText(value: string | null | undefined, field: string, label: str
   return v
 }
 
-function parseAmount(amount: Prisma.Decimal | number | string, field = 'amount', allowZeroOrNegative = false): Prisma.Decimal {
+export function parseAmount(amount: Prisma.Decimal | number | string, field = 'amount', allowZeroOrNegative = false): Prisma.Decimal {
   let d: Prisma.Decimal
   try {
     d = new Prisma.Decimal(amount)
@@ -105,7 +105,7 @@ function parseAmount(amount: Prisma.Decimal | number | string, field = 'amount',
   return roundMoney(d)
 }
 
-function parseDate(value: Date | string, field: string, today: string): Date {
+export function parseDate(value: Date | string, field: string, today: string): Date {
   let d: Date
   try {
     d = parseDateOnly(value)
@@ -152,7 +152,7 @@ async function loadUnmatchedDeposit(tx: Tx, depositId: string) {
 }
 
 /** An evidence file the actor uploaded and that is not attached to anything yet. */
-async function claimEvidence(tx: Tx, fileId: string, actorId: string, field: string) {
+export async function claimEvidence(tx: Tx, fileId: string, actorId: string, field: string) {
   const file = await tx.storedFile.findUnique({ where: { id: fileId } })
   if (!file || file.uploadedById !== actorId || file.associatedId) {
     throw new AppError('EVIDENCE_INVALID', 'The evidence file was not found. Upload it again.', {
@@ -163,7 +163,7 @@ async function claimEvidence(tx: Tx, fileId: string, actorId: string, field: str
   return file
 }
 
-async function bindEvidence(tx: Tx, fileId: string, associatedType: string, associatedId: string) {
+export async function bindEvidence(tx: Tx, fileId: string, associatedType: string, associatedId: string) {
   await tx.storedFile.update({ where: { id: fileId }, data: { associatedType, associatedId } })
 }
 
@@ -819,6 +819,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   SAVINGS_EARLY_WITHDRAWAL: 'Savings withdrawal',
   EAJO_PAYOUT: 'E-ajo payout',
   DISBURSEMENT: 'Disbursement',
+  BANK_CHARGE: 'Bank charge',
+  BANK_INTEREST: 'Bank interest',
 }
 
 /**
@@ -861,7 +863,7 @@ export async function listCashEntries(db: Db, from: Date | string, to: Date | st
   const entryIds = entries.map((e) => e.entry.id)
   const sourceIds = entries.map((e) => e.entry.sourceId)
 
-  const [payments, disbursements, deposits] = await Promise.all([
+  const [payments, disbursements, deposits, bankPostings] = await Promise.all([
     db.payment.findMany({
       where: { id: { in: sourceIds } },
       select: { id: true, paymentNumber: true, memberId: true, submission: { select: { bankReference: true } } },
@@ -873,6 +875,10 @@ export async function listCashEntries(db: Db, from: Date | string, to: Date | st
     db.unidentifiedDeposit.findMany({
       where: { OR: [{ depositJournalEntryId: { in: entryIds } }, { refundJournalEntryId: { in: entryIds } }] },
       select: { depositNumber: true, bankReference: true, refundBankReference: true, depositJournalEntryId: true, refundJournalEntryId: true },
+    }),
+    db.bankStatementPosting.findMany({
+      where: { OR: [{ journalEntryId: { in: entryIds } }, { reversalJournalEntryId: { in: entryIds } }] },
+      select: { postingNumber: true, bankReference: true, journalEntryId: true, reversalJournalEntryId: true },
     }),
   ])
   const paymentById = new Map(payments.map((p) => [p.id, p]))
@@ -886,7 +892,10 @@ export async function listCashEntries(db: Db, from: Date | string, to: Date | st
     const payment = paymentById.get(entry.sourceId)
     const disb = disbByEntry.get(entry.id) ?? disbById.get(entry.sourceId)
     const dep = deposits.find((d) => d.depositJournalEntryId === entry.id || d.refundJournalEntryId === entry.id)
-    if (dep) {
+    const bank = bankPostings.find((b) => b.journalEntryId === entry.id || b.reversalJournalEntryId === entry.id)
+    if (bank) {
+      reference = [bank.postingNumber, bank.bankReference].filter(Boolean).join(' · ')
+    } else if (dep) {
       reference =
         dep.refundJournalEntryId === entry.id
           ? `${dep.depositNumber} refund · ${dep.refundBankReference ?? ''}`.trim()
@@ -1196,7 +1205,7 @@ export async function getBankReconciliationView(db: Db, reconciliationId: string
   })
   if (!rec) throw new AppError('NOT_FOUND', 'Reconciliation not found.', { statusCode: 404 })
 
-  const [liveLedger, entries, depositsInPeriod, openDeposits] = await Promise.all([
+  const [liveLedger, entries, depositsInPeriod, openDeposits, bankPostingsInPeriod] = await Promise.all([
     getLedgerCashBalance(db, rec.asOfDate),
     listCashEntries(db, rec.periodStart, rec.asOfDate),
     db.unidentifiedDeposit.findMany({
@@ -1208,6 +1217,12 @@ export async function getBankReconciliationView(db: Db, reconciliationId: string
       where: { status: UnidentifiedDepositStatus.UNMATCHED, valueDate: { lte: rec.asOfDate } },
       _count: { _all: true },
       _sum: { amount: true },
+    }),
+    // P3-10B: bank charges / interest dated in the period (drafts are not in the ledger yet)
+    db.bankStatementPosting.findMany({
+      where: { valueDate: { gte: rec.periodStart, lte: rec.asOfDate } },
+      orderBy: [{ valueDate: 'asc' }, { postingNumber: 'asc' }],
+      select: { id: true, postingNumber: true, kind: true, amount: true, valueDate: true, statementNarration: true, status: true },
     }),
   ])
   const tickedBy = new Map(rec.items.map((i) => [i.journalEntryId, i]))
@@ -1258,6 +1273,15 @@ export async function getBankReconciliationView(db: Db, reconciliationId: string
       valueDate: formatDateOnly(d.valueDate),
       bankReference: d.bankReference,
       status: d.status,
+    })),
+    bankPostingsInPeriod: bankPostingsInPeriod.map((b) => ({
+      id: b.id,
+      postingNumber: b.postingNumber,
+      kind: b.kind,
+      amount: b.amount.toFixed(2),
+      valueDate: formatDateOnly(b.valueDate),
+      statementNarration: b.statementNarration,
+      status: b.status,
     })),
     suspense: {
       unmatchedCount: openDeposits._count._all,
