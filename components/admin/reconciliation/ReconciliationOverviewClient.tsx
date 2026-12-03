@@ -82,6 +82,11 @@ export function ReconciliationOverviewClient({
           Compare the cooperative&apos;s cash in the ledger with the bank statement. Enter the statement&apos;s closing
           balance for a date, tick each payment and payout you find on the statement, and explain any difference before
           closing it. Credits on the statement that nobody sent a receipt for are recorded as unidentified deposits.
+          Charges or interest the bank posted are recorded under{' '}
+          <Link href='/admin/reconciliation/bank-postings' className='underline'>
+            bank charges and interest
+          </Link>{' '}
+          and reach the ledger once the owner approves them.
         </p>
       </div>
 

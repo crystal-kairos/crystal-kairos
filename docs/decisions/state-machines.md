@@ -31,6 +31,7 @@ This document defines every stateful lifecycle enum, its allowed state transitio
 | `RecoveryCase` | `status` | `CLOSED_PAID`, `CLOSED_WAIVED`, `CLOSED_WRITTEN_OFF` | Conditional update on `caseId` |
 | `UnidentifiedDeposit` | `status` | `REFUNDED` (`ASSIGNED`/`MATCHED` return to `UNMATCHED` only when their payment is reversed) | Advisory lock on the deposit id + conditional `transition()` (P3-10) |
 | `BankReconciliation` | `status` | `RECONCILED` (`DISCREPANCY` can still be reconciled) | Advisory lock on the reconciliation id + conditional `transition()` (P3-10) |
+| `BankStatementPosting` | `status` | `REJECTED`, `CANCELLED`, `REVERSED` (`POSTED` can only become `REVERSED`) | Advisory lock on the posting id + conditional `transition()` (P3-10B) |
 | `MemberSettlementCase` | `status` | `CLOSED`, `CANCELLED` | Advisory lock on `memberId` |
 | `PolicyUpdateDraft` | `status` | `SENT`, `DISCARDED` | Conditional update (`count === 1`) |
 | `JobRun` | `status` | `SUCCEEDED`, `FAILED` | Advisory lease lock |
@@ -358,6 +359,27 @@ stateDiagram-v2
 - A reversed `SUSPENSE_MATCH` payment returns its money to suspense (the reversal credits `SUSPENSE_UNIDENTIFIED`) and the deposit goes back to `UNMATCHED`.
 
 **Bank reconciliation:** `OPEN → RECONCILED` (difference zero and every cash entry of the period ticked, or an explanation ≥ 10 characters) or `OPEN → DISCREPANCY` (needs a difference or unticked entries and an explanation); `DISCREPANCY` can be edited and then closed as `RECONCILED`. `RECONCILED` is final. One record per statement date. The page shows the live ledger balance and flags entries back-dated after the record was saved.
+
+### 2.9C Bank charges and interest (`BankStatementPostingStatus`) — P3-10B, owner decision OQ-30
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_APPROVAL: RECONCILIATION_MANAGE drafts a statement-only item (evidence, reason)
+    PENDING_APPROVAL --> POSTED: OWNER approves (step-up); journal posted on the statement date
+    PENDING_APPROVAL --> REJECTED: OWNER rejects (reason)
+    PENDING_APPROVAL --> CANCELLED: The drafter or the OWNER withdraws it
+    POSTED --> REVERSED: OWNER reverses (step-up, reason); reversing entry dated the reversal day
+```
+
+| From | To | Guard | Side effects |
+|---|---|---|---|
+| — | `PENDING_APPROVAL` | `RECONCILIATION_MANAGE`; amount > 0 (2 decimals); statement date not in the future and **after the latest `RECONCILED` statement date** (A-21); narration; evidence uploaded by the actor and unused; not the same kind + amount + date + normalised bank reference as a pending/posted item (only checked when a reference is given) | Nothing posted; evidence bound; audit `RECONCILIATION.BANK_POSTING_DRAFTED` |
+| `PENDING_APPROVAL` | `POSTED` | `OWNER` + step-up; date still after the latest `RECONCILED` statement date | `BANK_CHARGE`: Dr `BANK_CHARGES_EXPENSE` / Cr `COOPERATIVE_CASH`; `BANK_INTEREST`: Dr `COOPERATIVE_CASH` / Cr `BANK_INTEREST_INCOME`; key `bank-statement-posting:{id}`, dated `valueDate`; audit `RECONCILIATION.BANK_POSTING_APPROVED` (`ownDraft` when the owner drafted it) |
+| `PENDING_APPROVAL` | `REJECTED` | `OWNER`; reason ≥ 5 characters | Audit `RECONCILIATION.BANK_POSTING_REJECTED` |
+| `PENDING_APPROVAL` | `CANCELLED` | The drafter or the `OWNER` | Audit `RECONCILIATION.BANK_POSTING_CANCELLED` |
+| `POSTED` | `REVERSED` | `OWNER` + step-up; reason ≥ 5 characters; today after the latest `RECONCILED` statement date | `reverseJournalEntry` dated today, key `bank-statement-posting-reversal:{id}`; audit `RECONCILIATION.BANK_POSTING_REVERSED` |
+
+- Posted items appear in the reconciliation cash list (category "Bank charge" / "Bank interest", reference `BSP-…`) and can be ticked; drafts are listed on the reconciliation but are not in the ledger.
 
 ---
 

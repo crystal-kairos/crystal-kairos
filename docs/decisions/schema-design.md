@@ -586,6 +586,13 @@ One statement reconciliation per date against the ledger `COOPERATIVE_CASH` bala
 - **`BankReconciliationItem`** ("matched on statement" tick): `reconciliationId`, `journalEntryId` (a cash journal entry of the period), `matchedById`, `matchedAt`; `@@unique([reconciliationId, journalEntryId])`, index `[journalEntryId]`.
 - **Relations:** `createdBy`, `closedBy?`, `matchedBy` → `User`; items → `BankReconciliation`, `JournalEntry` (all `onDelete: Restrict`).
 
+#### 3.4.9 `BankStatementPosting` (as implemented in P3-10B, OQ-30)
+A bank charge or bank interest seen on the statement but not in the ledger. Staff draft it; it is posted only after the OWNER approves.
+- **Fields:** `id`; `postingNumber` (`@unique`, `BSP-000001`, `lockSequence(tx, 'BSP')`); `kind`: `BankStatementPostingKind` (`BANK_CHARGE`, `BANK_INTEREST`); `amount` (`Decimal(15, 2)`, CHECK `> 0`); `valueDate` (`@db.Date`, the statement date and the entry's effective date); `statementNarration`; `bankReference?`; `evidenceFileId` (statement extract, bound as `BANK_STATEMENT_POSTING`); `reason`; `status`: `BankStatementPostingStatus` (`PENDING_APPROVAL`, `POSTED`, `REJECTED`, `CANCELLED`, `REVERSED`); `requestedById`, `requestedAt`; `decidedById?`, `decidedAt?`, `decisionNote?`; `journalEntryId?` (`@unique`, key `bank-statement-posting:{id}`); `reversedById?`, `reversedAt?`, `reversalReason?`, `reversalJournalEntryId?` (`@unique`, key `bank-statement-posting-reversal:{id}`); `idempotencyKey` (`@unique`); `updatedAt`.
+- **Indexes:** `[status, requestedAt]`, `[valueDate]`.
+- **Relations:** `requestedBy`, `decidedBy?`, `reversedBy?` → `User` (`onDelete: Restrict`). The journal entry ids are plain columns (like `UnidentifiedDeposit.depositJournalEntryId`).
+- **Ledger accounts added to `LedgerAccountType`:** `BANK_CHARGES_EXPENSE` (expense; Dr on a charge, Cr `COOPERATIVE_CASH`) and `BANK_INTEREST_INCOME` (income; Dr `COOPERATIVE_CASH` on interest). Journal `sourceType` is the kind (`BANK_CHARGE` / `BANK_INTEREST`), `sourceId` the posting id; the non-cash line carries `accountRefType = 'BANK_STATEMENT_POSTING'`.
+
 ---
 
 ### 3.5 Domain: Double-Entry Financial Ledger
@@ -616,7 +623,7 @@ Debits and credits belonging to a posted journal entry.
 - **Fields:**
   - `id`: `String @id @default(uuid())`
   - `journalEntryId`: `String`
-  - `accountType`: `LedgerAccountType` (22 accounts in §2.12)
+  - `accountType`: `LedgerAccountType` (22 accounts in §2.12, plus `BANK_CHARGES_EXPENSE` and `BANK_INTEREST_INCOME` from P3-10B)
   - `memberId`: `String?` (For sub-ledger member balances)
   - `accountRefType`: `String?` (`SAVINGS`, `LOAN`, `EAJO_MEMBER`, `WALLET`, etc.)
   - `accountRefId`: `String?`
