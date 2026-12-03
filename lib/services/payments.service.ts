@@ -27,13 +27,12 @@ import {
   refreshFeeAssessment,
   refreshLoanAfterPayment,
 } from '@/lib/services/loans.service'
-import { postJournalEntry, reverseJournalEntry } from '@/lib/services/ledger.service'
+import { postJournalEntry } from '@/lib/services/ledger.service'
 import { LedgerAccountType } from '@/generated/prisma/enums'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
 import {
   applySavingsPlanCapacity,
   onSavingsAllocationsConfirmed,
-  onSavingsAllocationsReversed,
   onSavingsSubmissionRejected,
   prepareSavingsTargetsForConfirmation,
   refreshSavingsSubmissionTargets,
@@ -72,13 +71,6 @@ export interface ConfirmPaymentSubmissionInput {
   valueDate?: Date | string
   valueDateChangeReason?: string
   allowDuplicateOverride?: boolean
-  isOwner?: boolean
-}
-
-export interface ReversePaymentInput {
-  paymentId: string
-  reversedById: string
-  reversalReason: string
   isOwner?: boolean
 }
 
@@ -1032,207 +1024,4 @@ export async function resubmitPaymentSubmission(
   }
 }
 
-/**
- * Reverses a confirmed payment per §2.10 reversal cascade.
- * Posts reversing journal entries, recomputes periods, marks allocations reversed,
- * and handles audit trails.
- */
-export async function reversePayment(
-  input: ReversePaymentInput,
-  db: typeof prisma = prisma,
-) {
-  const { paymentId, reversedById, reversalReason, isOwner } = input
-
-  if (!reversalReason || reversalReason.trim().length === 0) {
-    throw new AppError('REASON_REQUIRED', 'A reversal reason is required.', {
-      statusCode: 400,
-    })
-  }
-
-  return db.$transaction(async (tx) => {
-    const payment = await tx.payment.findUnique({
-      where: { id: paymentId },
-      include: { allocations: true },
-    })
-
-    if (!payment) {
-      throw new AppError('NOT_FOUND', 'Payment not found.', { statusCode: 404 })
-    }
-
-    if (payment.status === PaymentStatus.REVERSED) {
-      return { payment, isReplay: true }
-    }
-
-    // A-13: Reversals older than 30 days or above threshold (500,000 NGN) require OWNER
-    const paymentAgeDays =
-      (Date.now() - new Date(payment.confirmedAt).getTime()) /
-      (1000 * 60 * 60 * 24)
-    const isAboveThreshold = Number(payment.totalConfirmedAmount) >= 500000
-    if ((paymentAgeDays > 30 || isAboveThreshold) && !isOwner) {
-      throw new AppError(
-        'OWNER_APPROVAL_REQUIRED',
-        'Reversals older than 30 days or for amounts of ₦500,000 and above require owner authority.',
-        { statusCode: 403 },
-      )
-    }
-
-    // Lock member
-    await lockMembers(tx, [payment.memberId])
-
-    // 1. Revert period increments from allocations (newest first)
-    const reversedAllocations = [...payment.allocations].reverse()
-    for (const alloc of reversedAllocations) {
-      if (alloc.periodId) {
-        if (alloc.targetType === AllocationTargetType.LOAN) {
-          const updateData: Prisma.LoanInstalmentUpdateInput = {}
-          if (alloc.componentType === PaymentComponentType.PENALTY) {
-            updateData.penaltyPaid = { decrement: alloc.amount }
-          } else if (alloc.componentType === PaymentComponentType.INTEREST) {
-            updateData.interestPaid = { decrement: alloc.amount }
-          } else if (alloc.componentType === PaymentComponentType.PRINCIPAL) {
-            updateData.principalPaid = { decrement: alloc.amount }
-          }
-          await tx.loanInstalment.update({
-            where: { id: alloc.periodId },
-            data: updateData,
-          })
-          // Mark ONGOING / PARTIALLY_PAID if previously marked PAID
-          await tx.loanInstalment.update({
-            where: { id: alloc.periodId },
-            data: { status: PaymentPeriodStatus.ONGOING },
-          })
-        } else if (alloc.targetType === AllocationTargetType.SAVINGS) {
-          // Savings: onSavingsAllocationsReversed below (P3-03)
-        } else if (alloc.targetType === AllocationTargetType.EAJO) {
-          const updateData: Prisma.EAjoContributionPeriodUpdateInput = {}
-          if (alloc.componentType === PaymentComponentType.PENALTY) {
-            updateData.penaltyPaid = { decrement: alloc.amount }
-          } else if (alloc.componentType === PaymentComponentType.CONTRIBUTION) {
-            updateData.contributionPaid = { decrement: alloc.amount }
-          }
-          await tx.eAjoContributionPeriod.update({
-            where: { id: alloc.periodId },
-            data: updateData,
-          })
-          await tx.eAjoContributionPeriod.update({
-            where: { id: alloc.periodId },
-            data: { status: PaymentPeriodStatus.ONGOING },
-          })
-        }
-      }
-    }
-
-    // 2. Mark allocations as REVERSED
-    await tx.paymentAllocation.updateMany({
-      where: { paymentId: payment.id },
-      data: {
-        status: AllocationStatus.REVERSED,
-        reversedAt: new Date(),
-      },
-    })
-
-    // Savings (P3-03): void lots, reverse their accrued interest, recompute balances/periods.
-    await onSavingsAllocationsReversed(tx, {
-      paymentId: payment.id,
-      memberId: payment.memberId,
-      actorId: reversedById,
-      reason: reversalReason.trim(),
-    })
-
-    // 3. Reverse Journal Entry
-    const origJournal = await tx.journalEntry.findFirst({
-      where: {
-        sourceType: { in: ['PAYMENT', 'WALLET_APPLICATION'] },
-        sourceId: payment.id,
-      },
-    })
-    if (origJournal) {
-      await reverseJournalEntry(tx, {
-        originalJournalEntryId: origJournal.id,
-        idempotencyKey: `reversal:${payment.id}`,
-        reason: reversalReason.trim(),
-        postedById: reversedById,
-      })
-    }
-
-    // P3-05: e-ajo eligibility/reservation follow the remaining allocations
-    await afterEAjoAllocationsChanged(
-      tx,
-      payment.allocations
-        .filter((a) => a.targetType === AllocationTargetType.EAJO)
-        .map((a) => a.targetId),
-      { actorId: reversedById },
-    )
-
-    // 4. Update Payment status
-    const updatedPayment = await tx.payment.update({
-      where: { id: payment.id },
-      data: {
-        status: PaymentStatus.REVERSED,
-        reversedAt: new Date(),
-        reversedById,
-        reversalReason: reversalReason.trim(),
-      },
-    })
-
-    // 5. P3-06: Re-evaluate lateness, penalty accruals, forfeitures, and statuses on all affected obligations
-    const touchedLoanIds = new Set(
-      payment.allocations
-        .filter((a) => a.targetType === AllocationTargetType.LOAN)
-        .map((a) => a.targetId),
-    )
-    const touchedEAjoIds = new Set(
-      payment.allocations
-        .filter((a) => a.targetType === AllocationTargetType.EAJO)
-        .map((a) => a.targetId),
-    )
-    const touchedSavingsIds = new Set(
-      payment.allocations
-        .filter((a) => a.targetType === AllocationTargetType.SAVINGS)
-        .map((a) => a.targetId),
-    )
-
-    for (const loanId of touchedLoanIds) {
-      await recalculateLatenessInTx(tx, {
-        obligationType: 'LOAN',
-        obligationId: loanId,
-        actorId: reversedById,
-        skipStatusRefresh: true,
-      })
-    }
-    for (const eajoId of touchedEAjoIds) {
-      await recalculateLatenessInTx(tx, {
-        obligationType: 'EAJO',
-        obligationId: eajoId,
-        actorId: reversedById,
-        skipStatusRefresh: true,
-      })
-    }
-    for (const savingsId of touchedSavingsIds) {
-      await recalculateLatenessInTx(tx, {
-        obligationType: 'SAVINGS',
-        obligationId: savingsId,
-        actorId: reversedById,
-      })
-    }
-
-    await recordAuditEvent(
-      {
-        actorId: reversedById,
-        affectedUserId: payment.memberId,
-        action: AuditAction.PAYMENT_REVERSED,
-        entityType: 'Payment',
-        entityId: payment.id,
-        outcome: AuditOutcome.SUCCESS,
-        metadata: {
-          paymentId: payment.id,
-          reversalReason: reversalReason.trim(),
-          amount: Number(payment.totalConfirmedAmount),
-        },
-      },
-      tx,
-    )
-
-    return { payment: updatedPayment }
-  })
-}
+// Reversals (§2.10) live in lib/services/reversal.service.ts (P3-09).

@@ -310,6 +310,8 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
     AdminPermission.PENALTY_WAIVE,
   ],
   'wallet-withdrawals': [AdminPermission.WALLET_WITHDRAWALS_REVIEW],
+  // P3-09
+  reversals: [AdminPermission.PAYMENTS_REVERSE],
 }
 
 export function hasPermissionInSet(
@@ -411,6 +413,9 @@ export function resolveRequiredPermissionsForAdminPath(
   }
   if (pathname.startsWith('/admin/wallet-withdrawals')) {
     return [AdminPermission.WALLET_WITHDRAWALS_REVIEW]
+  }
+  if (pathname.startsWith('/admin/reversals')) {
+    return [AdminPermission.PAYMENTS_REVERSE]
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]

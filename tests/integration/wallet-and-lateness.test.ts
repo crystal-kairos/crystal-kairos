@@ -37,8 +37,8 @@ import { recalculateLateness } from '@/lib/services/lateness.service'
 import {
   confirmPaymentSubmission,
   rejectPaymentSubmission,
-  reversePayment,
 } from '@/lib/services/payments.service'
+import { reversePayment } from '@/lib/services/reversal.service'
 import { runPenaltiesJob } from '@/lib/jobs/penalties.job'
 import { runWalletAutoApplyJob } from '@/lib/jobs/wallet-auto-apply.job'
 import { runInterestRecognitionJob } from '@/lib/jobs/interest-recognition.job'
@@ -529,8 +529,8 @@ describe('P3-06 — Wallet Application, Value-Date Lateness Engine & Background 
     // Step 5: Reverse the confirmed payment -> recalculateLateness re-accrues the penalties!
     await reversePayment({
       paymentId: confirmRes.payment.id,
-      reversedById: reviewerUser.id,
-      reversalReason: 'Returned bank transfer',
+      reason: 'Returned bank transfer',
+      actor: { id: reviewerUser.id, role: 'ADMIN' },
     })
 
     const latenessAfterReversal = await recalculateLateness({

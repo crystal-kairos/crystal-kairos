@@ -31,8 +31,8 @@ import {
   confirmPaymentSubmission,
   rejectPaymentSubmission,
   resubmitPaymentSubmission,
-  reversePayment,
 } from '@/lib/services/payments.service'
+import { reversePayment } from '@/lib/services/reversal.service'
 import {
   requestDisbursement,
   approveDisbursement,
@@ -230,6 +230,7 @@ describe('Payment Submissions, Allocations, and Disbursements Integration (PR P2
         ],
       },
     })
+    await prisma.capacityBreachAlert.deleteMany({ where: { memberId: { in: userIds } } })
     await prisma.user.deleteMany({
       where: { id: { in: userIds } },
     })
@@ -473,17 +474,18 @@ describe('Payment Submissions, Allocations, and Disbursements Integration (PR P2
       where: {
         memberId: memberUser.id,
         status: PaymentStatus.CONFIRMED,
+        allocations: { some: { periodId: instalment1.id } },
       },
     })
 
     const reverseRes = await reversePayment({
       paymentId: payment.id,
-      reversedById: reviewerUser.id,
-      reversalReason: 'Duplicate wire credit reversed by bank.',
-      isOwner: true,
+      reason: 'Duplicate wire credit reversed by bank.',
+      actor: { id: reviewerUser.id, role: 'OWNER' },
     })
 
-    expect(reverseRes.payment.status).toBe(PaymentStatus.REVERSED)
+    expect(reverseRes.isReplay).toBe(false)
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).status).toBe(PaymentStatus.REVERSED)
 
     // Verify allocations marked REVERSED
     const allocations = await prisma.paymentAllocation.findMany({
@@ -491,11 +493,12 @@ describe('Payment Submissions, Allocations, and Disbursements Integration (PR P2
     })
     expect(allocations.every((a) => a.status === AllocationStatus.REVERSED)).toBe(true)
 
-    // Verify period status reverted back to ONGOING
+    // Verify period status is re-derived from the remaining allocations
     const revertedInstalment = await prisma.loanInstalment.findUniqueOrThrow({
       where: { id: instalment1.id },
     })
-    expect(revertedInstalment.status).toBe(PaymentPeriodStatus.ONGOING)
+    // P3-09: statuses are re-derived on reversal; the instalment was due in February and is unpaid again.
+    expect(revertedInstalment.status).toBe(PaymentPeriodStatus.OVERDUE)
     expect(Number(revertedInstalment.principalPaid)).toBe(0)
     expect(Number(revertedInstalment.interestPaid)).toBe(0)
     expect(Number(revertedInstalment.penaltyPaid)).toBe(0)

@@ -113,6 +113,23 @@ stateDiagram-v2
   |---|---|---|---|---|
   | `CONFIRMED` | `REVERSED` | Reason required; reversal > 30 days or high threshold requires `OWNER` (A-13) | Staff with `PAYMENTS_REVERSE` or `OWNER` | Reverse allocations (newest first); post reversing journal entries; deduct wallet or create `REVERSAL_SHORTFALL_RECEIVABLE`; reopen obligations; void savings lots; recalculate lateness; recompute capacity. |
 
+- **As implemented in P3-09** (`lib/services/reversal.service.ts`): one transaction under `lockMembers` (member, recovery payers, the member's guarantors), idempotent per `reversal:{paymentId}` (a reversed payment returns `isReplay`). Reason ≥ 5 characters and step-up (action); the OWNER for payments confirmed > 30 days ago or above `reversalOwnerThreshold` (₦500,000, OQ-27). Order: refuse a savings first deposit with later lots (OWNER `ManualCorrectionTask`, nothing changes); take a wallet credit back from `availableWallet`, first reversing the wallet payments that spent it (newest first); reversing journal entries (`reversal:{paymentId}`, dated today); shortfall entry `reversal-shortfall:{paymentId}` (Dr `REVERSAL_SHORTFALL_RECEIVABLE` / Cr wallet); period balances; allocations `REVERSED`; fees back to `PENDING`; savings lots voided; recovery fundings reversed; statuses and lateness re-derived (no `skipStatusRefresh`); completed loans / e-ajo participants reopened and guarantees held again; `CapacityBreachAlert` when cover got worse; audit `PAYMENT.REVERSED`. Notices are emailed after commit.
+
+### 2.3A Side transitions caused by reversals (P3-09)
+
+| Entity | From | To | When |
+|---|---|---|---|
+| `Savings` | `ACTIVE` / `MATURED` | `PENDING` | The plan's only deposit was reversed (start/maturity cleared; periods reset and re-dated by the next first deposit) |
+| `Savings` | `WITHDRAWN` (`withdrawalKind = RECOVERY`) | `ACTIVE` / `MATURED` | The recovery step that emptied it was reversed |
+| `Loan` | `COMPLETED` | `ACTIVE` (then derived) | A repayment of a completed loan was reversed |
+| `Loan` | `DISBURSED` / `ACTIVE` / `OVERDUE` | `ACCEPTED` | Its disbursement was reversed (failed payout; schedule removed; only with no repayments, penalties or recovery) |
+| `GuaranteeReservation` | `RELEASED` | `CONSENTED` | The loan / e-ajo participation it secured was reopened |
+| `EAjoMember` | `COMPLETED` | `ACTIVE` | A contribution was reversed or the payout reversed (group `COMPLETED → ACTIVE` too) |
+| `EAjoPayout` | `PAID` | `APPROVED` | Payout reversed (failed transfer) |
+| `WalletWithdrawal` | `PAID` | `APPROVED` | Payout reversed (failed transfer): holds the wallet again; can be paid again or marked `FAILED` |
+| `Disbursement` | `PAID` | `APPROVED` (withdrawal, e-ajo payout) / `FAILED` (loan) | Disbursement reversal |
+| `CapacityBreachAlert`, `ManualCorrectionTask` | `OPEN` | `RESOLVED` | Staff (alerts, `PAYMENTS_REVERSE`) / OWNER (tasks) record what was done |
+
 ---
 
 ### 2.4 Savings Plan Lifecycle (`SavingsStatus`)
@@ -312,7 +329,7 @@ stateDiagram-v2
 
 - Every transition locks the member (`lockMembers`, the same lock as wallet application) and uses `transition()`.
 - The generic disbursement flow (`requestDisbursement`, `approveDisbursement`, `disbursePayment`) refuses `WALLET_WITHDRAWAL` with `USE_WALLET_WITHDRAWAL_FLOW`; legacy `Transaction` wallet withdrawals can only be rejected.
-- A transfer that fails **after** `PAID` is a disbursement reversal (P3-09: the failed-payout path returns the withdrawal to `APPROVED`).
+- A transfer that fails **after** `PAID` is a disbursement reversal (P3-09, `reverseDisbursement`): the payout journal is reversed, the withdrawal and its disbursement return to `APPROVED` (the hold is back), and a new payment posts under `wallet-withdrawal-paid:{id}:2`.
 
 ---
 

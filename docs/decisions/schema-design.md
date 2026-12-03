@@ -1136,6 +1136,21 @@ Designated beneficiary distribution row (Percentage shares must sum to 100%).
 
 ---
 
+#### 3.9.x `CapacityBreachAlert` (P3-09)
+Raised when a reversal leaves a borrower's loans or a guarantor's reservations under-funded (§2.10 step 6). Nothing is seized.
+- **Fields:** `id`, `kind`: `CapacityBreachKind` (`LOAN_SUPPORT_UNCOVERED`, `GUARANTOR_UNDERFUNDED`), `memberId`, `sourceType` (`PAYMENT_REVERSAL` | `DISBURSEMENT_REVERSAL`), `sourceId`, `requiredAmount`, `availableAmount`, `shortfall` (`Decimal(15,2)`, CHECK amounts ≥ 0 and shortfall > 0), `idempotencyKey @unique` (`capacity-breach:{sourceId}:{memberId}:{kind}`), `status`: `StaffTaskStatus` (`OPEN`, `RESOLVED`), `createdAt`, `resolvedAt?`, `resolvedById?`, `resolutionNote?`
+- **Relations:** `member`, `resolvedBy` → `User` (`onDelete: Restrict`)
+- **Indexes:** `[status, createdAt]`, `[memberId, status]`
+
+#### 3.9.y `ManualCorrectionTask` (P3-09)
+OWNER work raised when an automatic correction is refused (§2.10 step 4: a savings first deposit reversed while later lots exist).
+- **Fields:** `id`, `kind`: `ManualCorrectionKind` (`SAVINGS_FIRST_DEPOSIT_REVERSAL`), `paymentId`, `memberId`, `savingsId?`, `requestedById`, `reason`, `idempotencyKey @unique` (`{kind}:{paymentId}`; a refused repeat reopens the same task), `status`: `StaffTaskStatus`, `createdAt`, `resolvedAt?`, `resolvedById?`, `resolutionNote?`
+- **Relations:** `payment` → `Payment`; `member`, `requestedBy`, `resolvedBy` → `User` (all `onDelete: Restrict`)
+- **Indexes:** `[status, createdAt]`
+- Migration: `20261202150000_p3_09_reversals` (re-runnable).
+
+---
+
 ### 3.10 Domain: Operations, Jobs & Auditing
 
 #### 3.10.1 `AuditEvent`
@@ -1299,7 +1314,7 @@ ALTER TABLE e_ajo_slot_policies
 | **§2.8** | E-ajo early-slot penalty & advance | `EAjoGroup`, `EAjoSlotPolicy`, `EAjoMember`, `EAjoPayout` | `advanceAmount`, `earlySlotPenalty`, `netPayout` | `lib/domain/eajo-payout.ts` |
 | **§2.9** | Flat monthly loan schedule | `Loan`, `LoanInstalment` | `monthlyInterestRatePercent`, `principalDue`, `interestDue` | `lib/domain/loan-schedule.ts` |
 | **§2.10** | Payment value date & review shield | `PaymentSubmission`, `PaymentAllocation` | `paidOn`, `valueDate`, `shieldedUntil` | `lib/services/payments.service.ts`, `lib/services/lateness.service.ts` |
-| **§2.10** | Reversal cascade & shortfall | `Payment`, `PaymentAllocation`, `JournalEntry` | `status = REVERSED`, `reversedAt`, `JournalLine` | `lib/services/payments.service.ts` |
+| **§2.10** | Reversal cascade & shortfall | `Payment`, `PaymentAllocation`, `JournalEntry`, `CapacityBreachAlert`, `ManualCorrectionTask` | `status = REVERSED`, `reversedAt`, `JournalLine` | `lib/services/reversal.service.ts`, `lib/services/disbursement-reversal.service.ts` |
 | **§2.11** | Wallet allocation priority & hold | `WalletWithdrawal`, `JournalLine` | `status IN (REQUESTED, APPROVED)` holds, `LedgerAccountType` | `lib/services/wallet.service.ts`, `lib/services/withdrawal.service.ts` (P3-08) |
 | **§2.12** | Immutable 22-account ledger | `JournalEntry`, `JournalLine` | `accountType`, `debit`, `credit`, `idempotencyKey` | `lib/services/ledger.service.ts` |
 | **§2.13** | Member settlement (death/exit) | `MemberSettlementCase`, `SettlementPayee` | `status`, `effectiveDate`, `percentageShare` | `lib/services/settlement.service.ts` |

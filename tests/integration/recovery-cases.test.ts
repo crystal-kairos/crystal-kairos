@@ -60,6 +60,7 @@ import { getGuaranteeUsageRecordsQuery } from '@/models/recovery/query'
 import { getApplicantLoanExposure } from '@/lib/services/loan-capacity.service'
 import { deliverRecoveryNotices } from '@/lib/services/recovery-notifications'
 import { recalculateLateness } from '@/lib/services/lateness.service'
+import { reversePayment } from '@/lib/services/reversal.service'
 
 const D = (s: string) => new Prisma.Decimal(s)
 
@@ -595,6 +596,53 @@ describe('P3-06B — Recovery cases, final notice and admin-approved execution (
     expect(otherView.success).toBe(false)
   })
 
+  it('P3-09: reversing recovery payments gives the savings, the plan and the guarantee back and reopens the debt', async () => {
+    const borrower = await createUser('rev_borrower')
+    const guarantor = await createUser('rev_guarantor')
+    await creditWallet(borrower.id, 10000)
+    const ownSavings = await createSavings(borrower.id, 30000)
+    const gSavings = await createSavings(guarantor.id, 80000)
+    const { inst1, reservation } = await createLoan(borrower.id, guarantor.id, 50000)
+    const c = await readyCase(inst1.id)
+    await executeRecovery({
+      caseId: c.id,
+      staff: executor,
+      attemptNumber: 1,
+      confirmGuarantorStage: false,
+      expected: { wallet: '10000.00', ownSavings: '30000.00', guarantor: '0.00' },
+      today: '2026-03-06',
+    })
+    const second = await executeRecovery({
+      caseId: c.id,
+      staff: executor,
+      attemptNumber: 2,
+      confirmGuarantorStage: true,
+      expected: { wallet: '0.00', ownSavings: '0.00', guarantor: '49000.00' },
+      today: '2026-03-06',
+    })
+    expect(second.status).toBe(RecoveryCaseStatus.CLOSED_PAID)
+
+    const fundings = await prisma.recoveryFunding.findMany({ where: { caseId: c.id } })
+    const gPaymentId = fundings.find((f) => f.source === 'GUARANTOR_SAVINGS')!.paymentId!
+    const ownPaymentId = fundings.find((f) => f.source === 'OWN_SAVINGS')!.paymentId!
+    const reverser = { id: manager.id, role: UserRole.ADMIN }
+
+    await reversePayment({ paymentId: gPaymentId, reason: 'Guarantor stage approved in error', actor: reverser })
+    expect((await prisma.savings.findUniqueOrThrow({ where: { id: gSavings.id } })).currentBalance.toFixed(2)).toBe('80000.00')
+    expect((await prisma.guaranteeReservation.findUniqueOrThrow({ where: { id: reservation!.id } })).reservedAmount.toFixed(2)).toBe('50000.00')
+    const gFunding = await prisma.recoveryFunding.findFirstOrThrow({ where: { paymentId: gPaymentId } })
+    expect(gFunding.reversedAt).not.toBeNull()
+    const inst = await prisma.loanInstalment.findUniqueOrThrow({ where: { id: inst1.id } })
+    expect(inst.principalPaid.toFixed(2)).toBe('1000.00')
+    expect((await prisma.recoveryCase.findUniqueOrThrow({ where: { id: c.id } })).totalRecovered.toFixed(2)).toBe('40000.00')
+
+    await reversePayment({ paymentId: ownPaymentId, reason: 'Own savings taken in error', actor: reverser })
+    const plan = await prisma.savings.findUniqueOrThrow({ where: { id: ownSavings.id } })
+    expect(plan.currentBalance.toFixed(2)).toBe('30000.00')
+    expect(plan.status).toBe(SavingsStatus.ACTIVE)
+    expect(plan.withdrawalKind).toBeNull()
+  })
+
   it('never takes more than the guarantor can give without touching their other reservations', async () => {
     const borrower = await createUser('cap_borrower')
     const guarantor = await createUser('cap_guarantor')
@@ -879,9 +927,9 @@ describe('P3-06B — Recovery cases, final notice and admin-approved execution (
       const cr = e.lines.reduce((s, l) => s.plus(l.credit), D('0'))
       expect(d.toFixed(2)).toBe(cr.toFixed(2))
     }
-    // Recovery allocations are ordinary, active allocations of RECOVERY payments.
+    // Recovery allocations are ordinary, active allocations of RECOVERY payments (unless the payment was reversed, P3-09).
     const allocs = await prisma.paymentAllocation.findMany({
-      where: { payment: { source: PaymentSource.RECOVERY } },
+      where: { payment: { source: PaymentSource.RECOVERY, status: PaymentStatus.CONFIRMED } },
       select: { status: true },
     })
     expect(allocs.every((a) => a.status === AllocationStatus.ACTIVE)).toBe(true)

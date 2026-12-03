@@ -54,7 +54,7 @@ import {
 } from '@/lib/services/loan-capacity.service'
 import { createAndStoreConsentEvidence } from '@/lib/services/guarantor-evidence.service'
 import { generateAndPersistLoanSchedule } from '@/lib/services/schedules.service'
-import { postJournalEntry, postLoanDisbursement, type JournalLineInput } from '@/lib/services/ledger.service'
+import { postJournalEntry, postLoanDisbursement, resolveRepostKey, type JournalLineInput } from '@/lib/services/ledger.service'
 import { getWalletSummary } from '@/lib/services/wallet.service'
 import {
   calculatePaymentAllocation,
@@ -989,6 +989,8 @@ export async function disburseLoan(input: DisburseLoanInput) {
       throw err('BANK_ACCOUNT_REQUIRED', 'The member has no bank account on file to receive the loan.')
     }
 
+    // P3-09: a disbursement reversed through the failed-payout path is recorded again under new keys
+    const disbursementKey = await resolveRepostKey(tx, `loan-disbursement:${loan.id}`)
     await lockSequence(tx, 'DSB')
     const lastDisbursement = await tx.disbursement.findFirst({
       orderBy: { disbursementNumber: 'desc' },
@@ -1008,7 +1010,7 @@ export async function disburseLoan(input: DisburseLoanInput) {
         approvedById: loan.approvedBy ?? input.actor.id,
         disbursedById: input.actor.id,
         disbursedAt: new Date(),
-        idempotencyKey: `loan-disbursement:${loan.id}`,
+        idempotencyKey: disbursementKey,
       },
     })
 
@@ -1017,7 +1019,7 @@ export async function disburseLoan(input: DisburseLoanInput) {
       memberId: loan.userId,
       loanId: loan.id,
       effectiveDate: valueDate,
-      idempotencyKey: `loan-disbursement:${loan.id}`,
+      idempotencyKey: disbursementKey,
       postedById: input.actor.id,
       description: `Loan disbursement ${disbursement.disbursementNumber}`,
     })

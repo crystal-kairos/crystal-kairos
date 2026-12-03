@@ -26,8 +26,8 @@ import {
   confirmPaymentSubmission,
   createPaymentSubmission,
   rejectPaymentSubmission,
-  reversePayment,
 } from '@/lib/services/payments.service'
+import { reversePayment } from '@/lib/services/reversal.service'
 import {
   assertCanReviewSubmission,
   getPaymentReviewItem,
@@ -308,7 +308,7 @@ describe('P3-07 value-date correction after confirmation', { timeout: 60_000 }, 
     await expect(
       correctPaymentValueDate({ paymentId: secondRes.payment.id, newValueDate: ymd(addDays(graceDate, -40)), reason: 'Far back date', actor: savingsReviewer }),
     ).rejects.toMatchObject({ code: 'OWNER_REQUIRED' })
-    await reversePayment({ paymentId: secondRes.payment.id, reversedById: ownerId, reversalReason: 'Test reversal', isOwner: true })
+    await reversePayment({ paymentId: secondRes.payment.id, reason: 'Test reversal', actor: { id: ownerId, role: 'OWNER' } })
     await expect(
       correctPaymentValueDate({ paymentId: secondRes.payment.id, newValueDate: lateDate, reason: 'After reversal', actor: owner }),
     ).rejects.toMatchObject({ code: 'INVALID_STATUS' })

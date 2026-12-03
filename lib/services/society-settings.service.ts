@@ -31,7 +31,8 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   ownSavingsLienMode: 'FULL',
   minWalletWithdrawal: 1000,
   dualControlThreshold: 500000,
-  reversalOwnerThreshold: 100000,
+  // A-13 (owner, wave 4 gate 2026-12-02): reversals above ₦500,000 or older than 30 days need the OWNER
+  reversalOwnerThreshold: 500000,
   sessionMaxAgeHours: 24,
   sessionIdleMinutes: 30,
   maxConsecutiveFailedLogins: 5,

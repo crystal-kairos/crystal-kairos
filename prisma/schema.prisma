@@ -387,6 +387,11 @@ model User {
   recoveryCasesAsGuarantor   RecoveryCase[]            @relation("RecoveryCaseGuarantor")
   recoveryActions            RecoveryAction[]          @relation("RecoveryActionActor")
   recoveryFundings           RecoveryFunding[]         @relation("RecoveryFundingPayer")
+  capacityBreachAlerts       CapacityBreachAlert[]     @relation("CapacityBreachMember")
+  capacityBreachesResolved   CapacityBreachAlert[]     @relation("CapacityBreachResolver")
+  manualCorrections          ManualCorrectionTask[]    @relation("ManualCorrectionMember")
+  manualCorrectionsRequested ManualCorrectionTask[]    @relation("ManualCorrectionRequester")
+  manualCorrectionsResolved  ManualCorrectionTask[]    @relation("ManualCorrectionResolver")
 
   @@map("users")
 }
@@ -1702,11 +1707,12 @@ model Payment {
   reversalReason       String?
   idempotencyKey       String        @unique
 
-  submission  PaymentSubmission?  @relation(fields: [submissionId], references: [id], onDelete: Restrict)
-  member      User                @relation("MemberPayments", fields: [memberId], references: [id], onDelete: Restrict)
-  confirmedBy User                @relation("PaymentConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
-  reversedBy  User?               @relation("PaymentReverser", fields: [reversedById], references: [id], onDelete: Restrict)
-  allocations PaymentAllocation[]
+  submission            PaymentSubmission?     @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  member                User                   @relation("MemberPayments", fields: [memberId], references: [id], onDelete: Restrict)
+  confirmedBy           User                   @relation("PaymentConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
+  reversedBy            User?                  @relation("PaymentReverser", fields: [reversedById], references: [id], onDelete: Restrict)
+  allocations           PaymentAllocation[]
+  manualCorrectionTasks ManualCorrectionTask[]
 
   @@index([memberId, valueDate])
   @@index([valueDate])
@@ -1926,4 +1932,72 @@ model RecoveryFunding {
   @@index([guaranteeReservationId])
   @@index([payerId, source])
   @@map("recovery_fundings")
+}
+
+// ---------------------------------------------------------
+// PR P3-09: Payment and disbursement reversals (§2.10, D-13, A-13)
+// ---------------------------------------------------------
+
+enum CapacityBreachKind {
+  LOAN_SUPPORT_UNCOVERED // the borrower's own savings no longer cover their loans and the guarantees do not fill the gap
+  GUARANTOR_UNDERFUNDED // a guarantor's savings no longer cover the reservations they hold
+}
+
+enum StaffTaskStatus {
+  OPEN
+  RESOLVED
+}
+
+/// Raised when a reversal leaves a savings lock or guarantee reservation under-funded. Nothing is seized (§2.10 step 6).
+model CapacityBreachAlert {
+  id              String             @id @default(uuid())
+  kind            CapacityBreachKind
+  memberId        String
+  sourceType      String // PAYMENT_REVERSAL | DISBURSEMENT_REVERSAL
+  sourceId        String // Payment.id or Disbursement.id
+  requiredAmount  Decimal            @db.Decimal(15, 2)
+  availableAmount Decimal            @db.Decimal(15, 2)
+  shortfall       Decimal            @db.Decimal(15, 2)
+  idempotencyKey  String             @unique // capacity-breach:{sourceId}:{memberId}:{kind}
+  status          StaffTaskStatus    @default(OPEN)
+  createdAt       DateTime           @default(now())
+  resolvedAt      DateTime?
+  resolvedById    String?
+  resolutionNote  String?
+
+  member     User  @relation("CapacityBreachMember", fields: [memberId], references: [id], onDelete: Restrict)
+  resolvedBy User? @relation("CapacityBreachResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([memberId, status])
+  @@map("capacity_breach_alerts")
+}
+
+enum ManualCorrectionKind {
+  SAVINGS_FIRST_DEPOSIT_REVERSAL // §2.10 step 4: first deposit reversed while later lots exist
+}
+
+/// Work the OWNER must do by hand because an automatic correction was refused.
+model ManualCorrectionTask {
+  id             String               @id @default(uuid())
+  kind           ManualCorrectionKind
+  paymentId      String
+  memberId       String
+  savingsId      String?
+  requestedById  String
+  reason         String
+  idempotencyKey String               @unique // {kind}:{paymentId}
+  status         StaffTaskStatus      @default(OPEN)
+  createdAt      DateTime             @default(now())
+  resolvedAt     DateTime?
+  resolvedById   String?
+  resolutionNote String?
+
+  payment     Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  member      User    @relation("ManualCorrectionMember", fields: [memberId], references: [id], onDelete: Restrict)
+  requestedBy User    @relation("ManualCorrectionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  resolvedBy  User?   @relation("ManualCorrectionResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@map("manual_correction_tasks")
 }
