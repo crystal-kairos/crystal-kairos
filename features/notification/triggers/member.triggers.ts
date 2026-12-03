@@ -1,15 +1,14 @@
 // Server-only (no 'use server': these must not be callable from the browser).
 import { prisma } from '@/lib/prisma'
 import { getRequiredEnv } from '@/lib/env'
-import { render } from 'react-email'
-import { MemberRegisteredEmail } from '../templates/system/member-registered'
 import { format } from 'date-fns'
-import { sendEmail } from '../channels/email.channel'
 import { AdminPermission, NotificationEventType } from '@/generated/prisma/enums'
 import { notify } from '../notification.service'
 import { getStaffRecipientIds } from '../recipients'
-import MembershipRejectedEmail from '../templates/system/membership-rejected'
-import MembershipApprovedEmail from '../templates/system/membership-approved'
+import { sendAccountEmail } from '../templates/template.service'
+
+// P4-03: these account emails are rendered from editable system templates
+// (`templates/system/defaults.ts`; edited copies are stored as template revisions).
 
 export const onMemberRegistered = async (userId: string) => {
   const appUrl = getRequiredEnv('NEXT_PUBLIC_APP_URL')
@@ -22,20 +21,12 @@ export const onMemberRegistered = async (userId: string) => {
   if (!user) return
 
   // 1. Email to the new member
-  const memberHtml = await render(
-    MemberRegisteredEmail({
-      memberName: user.name,
-      applicationDate: format(new Date(), 'MMMM d, yyyy'),
-      appUrl,
-    }),
-  )
-
-  await sendEmail({
+  await sendAccountEmail({
+    key: 'member-application-received',
     to: user.email,
-    subject: 'Your Application Has Been Received – Crystal Kairos',
-    html: memberHtml,
     type: NotificationEventType.MEMBER_REGISTERED,
     recipientId: user.id,
+    variables: { memberName: user.name, applicationDate: format(new Date(), 'MMMM d, yyyy'), appUrl },
   })
 
   // 2. Staff who approve members: one in-app + one email notification each (P4-02). Replaces the
@@ -62,20 +53,18 @@ export const onMembershipRejected = async (userId: string, reason: string) => {
   })
   if (!user) return
 
-  const html = await render(
-    MembershipRejectedEmail({
+  await sendAccountEmail({
+    key: 'membership-rejected',
+    to: user.email,
+    type: NotificationEventType.MEMBERSHIP_REJECTED,
+    recipientId: user.id,
+    variables: {
+      memberName: user.name,
       reason,
       supportUrl: `${appUrl}/support`,
       reviewUrl: `${appUrl}/membership/review`,
-    }),
-  )
-
-  await sendEmail({
-    to: user.email,
-    subject: 'Your Application Has Been Rejected – Crystal Kairos',
-    html,
-    type: NotificationEventType.MEMBERSHIP_REJECTED,
-    recipientId: user.id,
+      appUrl,
+    },
   })
 }
 
@@ -96,21 +85,18 @@ export const onMembershipApproved = async (
   })
   if (!user) return
 
-  const html = await render(
-    MembershipApprovedEmail({
-      setPasswordUrl: passwordUrl,
-      name: user.name,
+  await sendAccountEmail({
+    key: 'membership-approved',
+    to: user.email,
+    type: NotificationEventType.MEMBERSHIP_APPROVED,
+    recipientId: user.id,
+    variables: {
+      memberName: user.name,
       email: user.email,
       membershipNumber,
       tier,
-    }),
-  )
-
-  await sendEmail({
-    to: user.email,
-    subject: 'Your Application Has Been Approved – Crystal Kairos',
-    html,
-    type: NotificationEventType.MEMBERSHIP_APPROVED,
-    recipientId: user.id,
+      setPasswordUrl: passwordUrl,
+      appUrl,
+    },
   })
 }

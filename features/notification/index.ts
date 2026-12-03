@@ -15,6 +15,7 @@ export {
   scheduleEmailDispatch,
 } from './notification.service'
 export { getStaffRecipientIds } from './recipients'
+export { sendAccountEmail } from './templates/template.service'
 export { NOTIFICATION_CATALOGUE, getCatalogueEntry } from './catalogue'
 export type { NotificationAudience, NotificationCatalogueEntry } from './catalogue'
 export { EmailDeliveryError } from './errors'

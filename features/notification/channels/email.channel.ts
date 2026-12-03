@@ -164,8 +164,19 @@ export async function deliverEmailNotification(notificationId: string): Promise<
 async function sendSingleRecipientEmail(
   options: Omit<SendEmailOptions, 'to'> & { to: string },
 ): Promise<SendEmailResult> {
-  const { to, subject, html, recipientId, type, templateId, variables, triggeredBy, notificationId, throwOnError } =
-    options
+  const {
+    to,
+    subject,
+    html,
+    recipientId,
+    type,
+    templateId,
+    templateVersionId,
+    variables,
+    triggeredBy,
+    notificationId,
+    throwOnError,
+  } = options
 
   let notification: ClaimableEmail | null
   if (notificationId) {
@@ -189,6 +200,7 @@ async function sendSingleRecipientEmail(
         title: subject,
         body: html,
         templateId,
+        templateVersionId,
         variables: variables ? (variables as Prisma.InputJsonValue) : undefined,
         triggeredBy,
       },

@@ -378,78 +378,78 @@ model User {
   triggeredNotifications Notification[]          @relation("TriggeredNotifications")
 
   // Relations
-  deactivatedBy              User?                     @relation("UserDeactivations", fields: [deactivatedById], references: [id], onDelete: Restrict)
-  deactivatedUsers           User[]                    @relation("UserDeactivations")
-  privacyConsents            PrivacyConsent[]
-  societyBankAccountsCreated SocietyBankAccount[]      @relation("SocietyBankAccountCreator")
-  journalEntriesPosted       JournalEntry[]            @relation("JournalEntryPoster")
-  journalLines               JournalLine[]             @relation("JournalLineMember")
-  walletWithdrawals          WalletWithdrawal[]        @relation("MemberWalletWithdrawals")
-  walletWithdrawalsApproved  WalletWithdrawal[]        @relation("WalletWithdrawalApprover")
-  walletWithdrawalsRejected  WalletWithdrawal[]        @relation("WalletWithdrawalRejecter")
-  walletWithdrawalsFailed    WalletWithdrawal[]        @relation("WalletWithdrawalFailer")
-  walletWithdrawalsPaid      WalletWithdrawal[]        @relation("WalletWithdrawalPayer")
-  auditEvents                AuditEvent[]              @relation("UserAuditEvents")
-  affectedAuditEvents        AuditEvent[]              @relation("UserAffectedAuditEvents")
-  paymentSubmissions         PaymentSubmission[]       @relation("MemberPaymentSubmissions")
-  confirmedSubmissions       PaymentSubmission[]       @relation("PaymentSubmissionConfirmer")
-  payments                   Payment[]                 @relation("MemberPayments")
-  confirmedPayments          Payment[]                 @relation("PaymentConfirmer")
-  reversedPayments           Payment[]                 @relation("PaymentReverser")
-  disbursementsReceived      Disbursement[]            @relation("DisbursementRecipient")
-  disbursementsRequested     Disbursement[]            @relation("DisbursementRequester")
-  disbursementsApproved      Disbursement[]            @relation("DisbursementApprover")
-  disbursementsPaid          Disbursement[]            @relation("DisbursementDisburser")
-  feeAssessments             FeeAssessment[]           @relation("MemberFeeAssessments")
-  accounts                   Account[]
-  sessions                   Session[]
-  userSessions               UserSession[]
-  loginAttempts              LoginAttempt[]
-  passwordSetupTokens        PasswordSetupToken[]
-  adminPermissionGrants      AdminPermissionGrant[]    @relation("AdminPermissionGrants")
-  createdPermissionGrants    AdminPermissionGrant[]    @relation("PermissionGrantCreator")
-  uploadedFiles              StoredFile[]              @relation("UploadedFiles")
-  ownedFiles                 StoredFile[]              @relation("OwnedFiles")
-  userInfo                   UserInfo?
-  bankAccounts               BankAccount[]
-  nextOfKin                  NextOfKin?
-  membership                 Membership?
-  eAjo                       EAjo[]
-  eAjoGroups                 EAjoGroup[]               @relation("EAjoGroupCreator")
-  eAjoMembers                EAjoMember[]
-  savings                    Savings[]
-  loans                      Loan[]
-  transactions               Transaction[]             @relation("TransactionOwner")
-  transactionsRecorded       Transaction[]             @relation("TransactionRecorder")
-  transactionsProcessed      Transaction[]             @relation("TransactionProcessor")
-  createdSavingsProducts     SavingsProduct[]          @relation("SavingsProductCreator")
-  createdLoanTermRates       LoanTermRate[]            @relation("LoanTermRateCreator")
-  createdEAjoSlotPolicies    EAjoSlotPolicy[]          @relation("EAjoSlotPolicyCreator")
-  guaranteesProvided         GuaranteeReservation[]    @relation("GuarantorReservations")
-  guaranteesReceived         GuaranteeReservation[]    @relation("ApplicantReservations")
-  borrowerOfferAcceptances   BorrowerOfferAcceptance[]
-  profileChangeRequests      ProfileChangeRequest[]    @relation("MemberProfileChangeRequests")
-  reviewedProfileChanges     ProfileChangeRequest[]    @relation("ReviewedProfileChangeRequests")
-  recoveryCasesAsBorrower    RecoveryCase[]            @relation("RecoveryCaseBorrower")
-  recoveryCasesAsGuarantor   RecoveryCase[]            @relation("RecoveryCaseGuarantor")
-  recoveryActions            RecoveryAction[]          @relation("RecoveryActionActor")
-  recoveryFundings           RecoveryFunding[]         @relation("RecoveryFundingPayer")
-  capacityBreachAlerts       CapacityBreachAlert[]     @relation("CapacityBreachMember")
-  capacityBreachesResolved   CapacityBreachAlert[]     @relation("CapacityBreachResolver")
-  manualCorrections          ManualCorrectionTask[]    @relation("ManualCorrectionMember")
-  manualCorrectionsRequested ManualCorrectionTask[]    @relation("ManualCorrectionRequester")
-  manualCorrectionsResolved  ManualCorrectionTask[]    @relation("ManualCorrectionResolver")
+  deactivatedBy                User?                     @relation("UserDeactivations", fields: [deactivatedById], references: [id], onDelete: Restrict)
+  deactivatedUsers             User[]                    @relation("UserDeactivations")
+  privacyConsents              PrivacyConsent[]
+  societyBankAccountsCreated   SocietyBankAccount[]      @relation("SocietyBankAccountCreator")
+  journalEntriesPosted         JournalEntry[]            @relation("JournalEntryPoster")
+  journalLines                 JournalLine[]             @relation("JournalLineMember")
+  walletWithdrawals            WalletWithdrawal[]        @relation("MemberWalletWithdrawals")
+  walletWithdrawalsApproved    WalletWithdrawal[]        @relation("WalletWithdrawalApprover")
+  walletWithdrawalsRejected    WalletWithdrawal[]        @relation("WalletWithdrawalRejecter")
+  walletWithdrawalsFailed      WalletWithdrawal[]        @relation("WalletWithdrawalFailer")
+  walletWithdrawalsPaid        WalletWithdrawal[]        @relation("WalletWithdrawalPayer")
+  auditEvents                  AuditEvent[]              @relation("UserAuditEvents")
+  affectedAuditEvents          AuditEvent[]              @relation("UserAffectedAuditEvents")
+  paymentSubmissions           PaymentSubmission[]       @relation("MemberPaymentSubmissions")
+  confirmedSubmissions         PaymentSubmission[]       @relation("PaymentSubmissionConfirmer")
+  payments                     Payment[]                 @relation("MemberPayments")
+  confirmedPayments            Payment[]                 @relation("PaymentConfirmer")
+  reversedPayments             Payment[]                 @relation("PaymentReverser")
+  disbursementsReceived        Disbursement[]            @relation("DisbursementRecipient")
+  disbursementsRequested       Disbursement[]            @relation("DisbursementRequester")
+  disbursementsApproved        Disbursement[]            @relation("DisbursementApprover")
+  disbursementsPaid            Disbursement[]            @relation("DisbursementDisburser")
+  feeAssessments               FeeAssessment[]           @relation("MemberFeeAssessments")
+  accounts                     Account[]
+  sessions                     Session[]
+  userSessions                 UserSession[]
+  loginAttempts                LoginAttempt[]
+  passwordSetupTokens          PasswordSetupToken[]
+  adminPermissionGrants        AdminPermissionGrant[]    @relation("AdminPermissionGrants")
+  createdPermissionGrants      AdminPermissionGrant[]    @relation("PermissionGrantCreator")
+  uploadedFiles                StoredFile[]              @relation("UploadedFiles")
+  ownedFiles                   StoredFile[]              @relation("OwnedFiles")
+  userInfo                     UserInfo?
+  bankAccounts                 BankAccount[]
+  nextOfKin                    NextOfKin?
+  membership                   Membership?
+  eAjo                         EAjo[]
+  eAjoGroups                   EAjoGroup[]               @relation("EAjoGroupCreator")
+  eAjoMembers                  EAjoMember[]
+  savings                      Savings[]
+  loans                        Loan[]
+  transactions                 Transaction[]             @relation("TransactionOwner")
+  transactionsRecorded         Transaction[]             @relation("TransactionRecorder")
+  transactionsProcessed        Transaction[]             @relation("TransactionProcessor")
+  createdSavingsProducts       SavingsProduct[]          @relation("SavingsProductCreator")
+  createdLoanTermRates         LoanTermRate[]            @relation("LoanTermRateCreator")
+  createdEAjoSlotPolicies      EAjoSlotPolicy[]          @relation("EAjoSlotPolicyCreator")
+  guaranteesProvided           GuaranteeReservation[]    @relation("GuarantorReservations")
+  guaranteesReceived           GuaranteeReservation[]    @relation("ApplicantReservations")
+  borrowerOfferAcceptances     BorrowerOfferAcceptance[]
+  profileChangeRequests        ProfileChangeRequest[]    @relation("MemberProfileChangeRequests")
+  reviewedProfileChanges       ProfileChangeRequest[]    @relation("ReviewedProfileChangeRequests")
+  recoveryCasesAsBorrower      RecoveryCase[]            @relation("RecoveryCaseBorrower")
+  recoveryCasesAsGuarantor     RecoveryCase[]            @relation("RecoveryCaseGuarantor")
+  recoveryActions              RecoveryAction[]          @relation("RecoveryActionActor")
+  recoveryFundings             RecoveryFunding[]         @relation("RecoveryFundingPayer")
+  capacityBreachAlerts         CapacityBreachAlert[]     @relation("CapacityBreachMember")
+  capacityBreachesResolved     CapacityBreachAlert[]     @relation("CapacityBreachResolver")
+  manualCorrections            ManualCorrectionTask[]    @relation("ManualCorrectionMember")
+  manualCorrectionsRequested   ManualCorrectionTask[]    @relation("ManualCorrectionRequester")
+  manualCorrectionsResolved    ManualCorrectionTask[]    @relation("ManualCorrectionResolver")
   // P3-10 reconciliation
-  unidentifiedDepositsRecorded UnidentifiedDeposit[]    @relation("UnidentifiedDepositRecorder")
-  unidentifiedDepositsResolved UnidentifiedDeposit[]    @relation("UnidentifiedDepositResolver")
-  unidentifiedDepositsAssigned UnidentifiedDeposit[]    @relation("UnidentifiedDepositMember")
-  bankReconciliationsCreated   BankReconciliation[]     @relation("BankReconciliationCreator")
-  bankReconciliationsClosed    BankReconciliation[]     @relation("BankReconciliationCloser")
-  bankReconciliationItems      BankReconciliationItem[] @relation("BankReconciliationItemMatcher")
+  unidentifiedDepositsRecorded UnidentifiedDeposit[]     @relation("UnidentifiedDepositRecorder")
+  unidentifiedDepositsResolved UnidentifiedDeposit[]     @relation("UnidentifiedDepositResolver")
+  unidentifiedDepositsAssigned UnidentifiedDeposit[]     @relation("UnidentifiedDepositMember")
+  bankReconciliationsCreated   BankReconciliation[]      @relation("BankReconciliationCreator")
+  bankReconciliationsClosed    BankReconciliation[]      @relation("BankReconciliationCloser")
+  bankReconciliationItems      BankReconciliationItem[]  @relation("BankReconciliationItemMatcher")
   // P3-10B bank charges and interest
-  bankPostingsRequested        BankStatementPosting[]   @relation("BankPostingRequester")
-  bankPostingsDecided          BankStatementPosting[]   @relation("BankPostingDecider")
-  bankPostingsReversed         BankStatementPosting[]   @relation("BankPostingReverser")
+  bankPostingsRequested        BankStatementPosting[]    @relation("BankPostingRequester")
+  bankPostingsDecided          BankStatementPosting[]    @relation("BankPostingDecider")
+  bankPostingsReversed         BankStatementPosting[]    @relation("BankPostingReverser")
 
   @@map("users")
 }
@@ -685,18 +685,67 @@ model Membership {
 
 model NotificationTemplate {
   id          String   @id @default(uuid())
-  name        String   @unique // e.g. "welcome_email"
-  subject     String
-  htmlBody    String // HTML with {{variable}} placeholders
-  variables   String[] // list of variable names e.g. ["memberName", "date"]
+  name        String   @unique // e.g. "Payment confirmed (friendly)"
+  subject     String // P4-03: subject of the current version
+  htmlBody    String // P4-03: current version compiled to email HTML, {{variable}} placeholders kept (reference only)
+  variables   String[] // P4-03: variables the current version uses
   description String?
   isSystem    Boolean  @default(false) // system templates can't be deleted
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+
+  // P4-03 email-template editor. A template is a list of controlled blocks (no raw HTML).
+  // `systemKey` names the code default a system template came from ("standard", "membership-approved", …).
+  // `eventType` is the catalogue event whose variables the template may use (null = general: base variables only).
+  systemKey      String?                @unique
+  eventType      NotificationEventType?
+  previewText    String?
+  blocks         Json                   @default("[]")
+  currentVersion Int                    @default(0)
+  archivedAt     DateTime? // deleted (soft): kept because sent notifications reference its versions
+  createdById    String? // user id (no FK: reference only)
+  updatedById    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   notifications Notification[]
+  versions      NotificationTemplateVersion[]
+  assignments   NotificationTemplateAssignment[]
 
   @@map("notification_templates")
+}
+
+/// P4-03: immutable snapshot of each saved template revision. Sent notifications point at the
+/// revision they were rendered from (and keep their own rendered body), so a later edit never
+/// changes what was sent.
+model NotificationTemplateVersion {
+  id          String   @id @default(uuid())
+  templateId  String
+  version     Int
+  subject     String
+  previewText String?
+  blocks      Json
+  variables   String[]
+  createdById String? // user id (no FK: reference only)
+  createdAt   DateTime @default(now())
+
+  template      NotificationTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@unique([templateId, version])
+  @@map("notification_template_versions")
+}
+
+/// P4-03: which template an event's emails use. No row = the system default for the event.
+model NotificationTemplateAssignment {
+  eventType    NotificationEventType @id
+  templateId   String
+  assignedById String? // user id (no FK: reference only)
+  assignedAt   DateTime              @default(now())
+
+  template NotificationTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+
+  @@index([templateId])
+  @@map("notification_template_assignments")
 }
 
 model Notification {
@@ -719,8 +768,8 @@ model Notification {
 
   // P4-02: short headline shown in the in-app list, and the authenticated in-app destination
   // (a relative path such as /dashboard/<memberId>/loans/<id> or /admin/recovery/<id>).
-  title    String?
-  linkPath String?
+  title     String?
+  linkPath  String?
   // P4-02: idempotency per business event; one row per (dedupeKey, recipient, channel).
   dedupeKey String?
 
@@ -745,9 +794,12 @@ model Notification {
 
   // P4-02: a notification belongs to its recipient (removed with the user; users are normally
   // soft-deactivated, never deleted); the trigger-er is only a reference.
-  recipient User                  @relation("ReceivedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
-  triggerer User?                 @relation("TriggeredNotifications", fields: [triggeredBy], references: [id], onDelete: SetNull)
-  template  NotificationTemplate? @relation(fields: [templateId], references: [id])
+  recipient         User                         @relation("ReceivedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+  triggerer         User?                        @relation("TriggeredNotifications", fields: [triggeredBy], references: [id], onDelete: SetNull)
+  template          NotificationTemplate?        @relation(fields: [templateId], references: [id])
+  // P4-03: the template revision the email body was rendered from (null = built-in layout)
+  templateVersionId String?
+  templateVersion   NotificationTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
 
   @@unique([dedupeKey, recipientId, channel])
   @@index([recipientId, channel, readAt])
@@ -1525,13 +1577,13 @@ model JournalEntry {
   reason         String?
   createdAt      DateTime @default(now())
 
-  postedBy           User?                    @relation("JournalEntryPoster", fields: [postedById], references: [id], onDelete: Restrict)
-  reversalOf         JournalEntry?            @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy         JournalEntry?            @relation("JournalReversal")
-  lines              JournalLine[]
-  paymentAllocations PaymentAllocation[]
-  disbursements      Disbursement[]
-  savingsAccruals    SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
+  postedBy            User?                    @relation("JournalEntryPoster", fields: [postedById], references: [id], onDelete: Restrict)
+  reversalOf          JournalEntry?            @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy          JournalEntry?            @relation("JournalReversal")
+  lines               JournalLine[]
+  paymentAllocations  PaymentAllocation[]
+  disbursements       Disbursement[]
+  savingsAccruals     SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
   reconciliationItems BankReconciliationItem[] // P3-10
 
   @@index([sourceType, sourceId])
@@ -1742,12 +1794,12 @@ model PaymentSubmission {
   confirmedById          String?
   valueDate              DateTime?               @db.Date
 
-  member               User                @relation("MemberPaymentSubmissions", fields: [memberId], references: [id], onDelete: Restrict)
-  receivingBankAccount SocietyBankAccount? @relation(fields: [receivingBankAccountId], references: [id], onDelete: Restrict)
-  receiptFile          StoredFile?         @relation("ReceiptStoredFile", fields: [receiptFileId], references: [id], onDelete: Restrict)
-  confirmedBy          User?               @relation("PaymentSubmissionConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
-  resubmissionOf       PaymentSubmission?  @relation("SubmissionResubmissions", fields: [resubmissionOfId], references: [id], onDelete: Restrict)
-  resubmissions        PaymentSubmission[] @relation("SubmissionResubmissions")
+  member               User                 @relation("MemberPaymentSubmissions", fields: [memberId], references: [id], onDelete: Restrict)
+  receivingBankAccount SocietyBankAccount?  @relation(fields: [receivingBankAccountId], references: [id], onDelete: Restrict)
+  receiptFile          StoredFile?          @relation("ReceiptStoredFile", fields: [receiptFileId], references: [id], onDelete: Restrict)
+  confirmedBy          User?                @relation("PaymentSubmissionConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
+  resubmissionOf       PaymentSubmission?   @relation("SubmissionResubmissions", fields: [resubmissionOfId], references: [id], onDelete: Restrict)
+  resubmissions        PaymentSubmission[]  @relation("SubmissionResubmissions")
   targets              SubmissionTarget[]
   payment              Payment?
   matchedDeposit       UnidentifiedDeposit? // P3-10

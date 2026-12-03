@@ -1190,6 +1190,29 @@ fails the transaction); emails are sent after the response (`after()`) or by `ru
 - **Enum `NotificationEventType`:** extended with the P4-02 catalogue; audience (MEMBER / STAFF / ANY) and
   default channels per event live in `features/notification/catalogue.ts`.
 
+#### 3.10.1B Email templates (P4-03, migration `20261203150000_p4_03_email_templates`)
+Owner decision (wave 5 gate): a **controlled block editor**, no Tiptap and no raw HTML. Blocks are
+`heading | paragraph | note | button | divider`; text may hold `{{variable}}`, `**bold**` and `[label](url)`.
+Only the renderer (`features/notification/templates/renderer.ts`) emits tags; every text and value is escaped
+and URLs must be http(s), mailto or an app path.
+- **`NotificationTemplate` (existing table, extended):** `systemKey String? @unique` (code default it came
+  from: `standard`, `member-application-received`, `membership-approved`, `membership-rejected`,
+  `member-account-created`, `staff-account-created`), `eventType NotificationEventType?` (whose variables it may
+  use; null = general), `previewText String?`, `blocks Json` (current revision), `currentVersion Int` (optimistic
+  lock for saves), `archivedAt DateTime?` (soft delete; name gets a `[deleted …]` suffix), `createdById` /
+  `updatedById` (plain user ids, no FK). `subject`, `htmlBody` (current revision rendered with sample data, for
+  reference) and `variables` mirror the current revision. `isSystem` rows cannot be deleted.
+- **`NotificationTemplateVersion` (new):** immutable revision — `templateId`, `version` (`@@unique([templateId,
+  version])`), `subject`, `previewText`, `blocks`, `variables`, `createdById`, `createdAt`. FK `Restrict`.
+- **`NotificationTemplateAssignment` (new):** `eventType` (PK) → `templateId` (FK `Restrict`), `assignedById`,
+  `assignedAt`. No row = the stored `standard` system template, else the code default.
+- **`Notification.templateVersionId String?`** (FK `Restrict`): the revision an email was rendered from (null =
+  code default or built-in fallback layout). `body` keeps the rendered HTML, so later edits never change a sent
+  message. `variables` stores the sender's extra variables / account-email variables with sensitive values
+  (`setPasswordUrl`) replaced by `[REDACTED]`.
+- **Variable allowlist:** `features/notification/templates/variables.ts` (base variables for every event,
+  `EVENT_EXTRA_VARIABLES` per event, `ACCOUNT_EMAIL_VARIABLES` per account email).
+
 #### 3.10.2 `JobRun`
 Execution log and error tracking for background jobs (§0, P4-04).
 - **Fields:**

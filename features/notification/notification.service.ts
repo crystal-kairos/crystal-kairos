@@ -12,16 +12,79 @@
  * `readAt` is the user-visible state.
  */
 import { after } from 'next/server'
+import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
-import { NotificationChannel, NotificationStatus } from '@/generated/prisma/enums'
+import { NotificationChannel, NotificationEventType, NotificationStatus } from '@/generated/prisma/enums'
 import { getCatalogueEntry } from './catalogue'
 import { recipientMatchesAudience, resolveRecipientLink, isEmailRetryDue, MAX_EMAIL_ATTEMPTS } from './rules'
 import { renderNotificationEmail } from './templates/notification-email'
+import { type ResolvedTemplate, getAppBaseUrl, renderResolvedTemplate, resolveEventTemplate } from './templates/template.service'
 import { deliverEmailNotification } from './channels/email.channel'
 import type { EnqueueResult, NotificationDb, NotificationInput } from './types'
 
 const MAX_TITLE = 200
 const MAX_MESSAGE = 4000
+const IN_APP_NOTICE = 'You can also see this message under Notifications when you sign in.'
+
+interface RenderedEmailRow {
+  subject: string
+  body: string
+  templateId: string | null
+  templateVersionId: string | null
+  variables: Prisma.InputJsonValue | undefined
+}
+
+/**
+ * Email for one recipient (P4-03): the event's template with the base variables and the sender's
+ * allowlisted extras. Any template problem (an unknown variable from a sender, a broken stored
+ * revision) falls back to the built-in layout so the member still gets the message.
+ */
+function renderEmailRow(
+  template: ResolvedTemplate,
+  input: NotificationInput,
+  params: { recipientName: string; title: string; message: string; linkPath: string | null; label: string; alsoInApp: boolean },
+): RenderedEmailRow {
+  const appUrl = getAppBaseUrl()
+  try {
+    const rendered = renderResolvedTemplate(template, {
+      ...(input.variables ?? {}),
+      recipientName: params.recipientName,
+      title: params.title,
+      message: params.message,
+      actionUrl: params.linkPath ? `${appUrl}${params.linkPath}` : '',
+      eventLabel: params.label,
+      inAppNotice: params.alsoInApp ? IN_APP_NOTICE : '',
+      appUrl,
+    })
+    return {
+      subject: rendered.subject,
+      body: rendered.html,
+      templateId: rendered.templateId,
+      templateVersionId: rendered.templateVersionId,
+      variables: input.variables ? (rendered.variables as Prisma.InputJsonValue) : undefined,
+    }
+  } catch (error) {
+    console.error('Email template could not be rendered; using the built-in layout', {
+      event: input.event,
+      templateId: template.templateId,
+      error: (error as Error)?.message,
+    })
+    return {
+      subject: `${params.title} – Crystal Kairos`,
+      body: renderNotificationEmail({
+        recipientName: params.recipientName,
+        title: params.title,
+        message: params.message,
+        actionPath: params.linkPath,
+        label: params.label,
+        alsoInApp: params.alsoInApp,
+      }),
+      templateId: null,
+      templateVersionId: null,
+      variables: undefined,
+    }
+  }
+}
 
 function clip(text: string, max: number): string {
   const t = text.trim()
@@ -58,7 +121,19 @@ export async function enqueueNotifications(
     body: string
     linkPath: string | null
     dedupeKey: string | null
+    templateId: string | null
+    templateVersionId: string | null
+    variables: Prisma.InputJsonValue | undefined
   }> = []
+
+  // One template lookup per event in this call (P4-03); only events delivered by email need one.
+  const templates = new Map<NotificationEventType, ResolvedTemplate>()
+  for (const input of list) {
+    const channels = input.channels ?? getCatalogueEntry(input.event).channels
+    if (channels.includes(NotificationChannel.EMAIL) && !templates.has(input.event)) {
+      templates.set(input.event, await resolveEventTemplate(db, input.event))
+    }
+  }
 
   for (const input of list) {
     const entry = getCatalogueEntry(input.event)
@@ -79,26 +154,30 @@ export async function enqueueNotifications(
       for (const channel of channels) {
         if (channel !== NotificationChannel.IN_APP && channel !== NotificationChannel.EMAIL) continue
         const isEmail = channel === NotificationChannel.EMAIL
+        const email = isEmail
+          ? renderEmailRow(templates.get(input.event)!, input, {
+              recipientName: user.name,
+              title,
+              message,
+              linkPath,
+              label: entry.label,
+              alsoInApp: channels.includes(NotificationChannel.IN_APP),
+            })
+          : null
         rows.push({
           type: input.event,
           channel,
           status: isEmail ? NotificationStatus.PENDING : NotificationStatus.DELIVERED,
           recipientId,
           triggeredBy: input.triggeredBy ?? null,
-          subject: `${title} – Crystal Kairos`,
+          subject: email?.subject ?? `${title} – Crystal Kairos`,
           title,
-          body: isEmail
-            ? renderNotificationEmail({
-                recipientName: user.name,
-                title,
-                message,
-                actionPath: linkPath,
-                label: entry.label,
-                alsoInApp: channels.includes(NotificationChannel.IN_APP),
-              })
-            : message,
+          body: email?.body ?? message,
           linkPath,
           dedupeKey: input.dedupeKey ?? null,
+          templateId: email?.templateId ?? null,
+          templateVersionId: email?.templateVersionId ?? null,
+          variables: email?.variables,
         })
       }
     }

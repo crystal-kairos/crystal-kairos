@@ -16,6 +16,8 @@ export interface SendEmailOptions {
   recipientId: string
   type: NotificationEventType
   templateId?: string
+  /** P4-03: template revision the html was rendered from. */
+  templateVersionId?: string
   variables?: Record<string, string>
   triggeredBy?: string
   notificationId?: string
@@ -64,6 +66,11 @@ export interface NotificationInput {
   triggeredBy?: string | null
   /** Override the catalogue's default channels. */
   channels?: readonly NotificationChannel[]
+  /**
+   * P4-03: extra email-template variables for this event. Only keys listed for the event in
+   * `templates/variables.ts` (`EVENT_EXTRA_VARIABLES`) are accepted; values are escaped.
+   */
+  variables?: Record<string, string>
 }
 
 export interface EnqueueResult {
