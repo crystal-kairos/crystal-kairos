@@ -45,7 +45,7 @@ export const NOTIFICATION_CATALOGUE: Record<NotificationEventType, NotificationC
   GUARANTOR_DECISION: { audience: 'MEMBER', channels: BOTH, label: 'Guarantee' },
 
   // Receipts and payments (P2-07, P3-07)
-  // OQ-28 (owner-confirmed): staff get new receipts in-app only (one email per receipt would flood inboxes);
+  // OQ-31 (owner-confirmed): staff get new receipts in-app only (one email per receipt would flood inboxes);
   // members get every decision on their receipt in-app and by email.
   RECEIPT_SUBMITTED: { audience: 'STAFF', channels: IN_APP_ONLY, label: 'Receipt' },
   PAYMENT_CONFIRMED: { audience: 'MEMBER', channels: BOTH, label: 'Payment' },

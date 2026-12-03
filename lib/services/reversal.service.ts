@@ -52,6 +52,7 @@ import { lagosToday, parseDateOnly } from '@/lib/domain/dates'
 import { calculateRequiredGuaranteeSupport, getBorrowerStandaloneLimit } from '@/lib/domain/capacity'
 import { instalmentOutstanding, LOAN_REPAYABLE_STATUSES, principalOutstanding } from '@/lib/domain/loan-workflow'
 import { postJournalEntry, reverseJournalEntry } from '@/lib/services/ledger.service'
+import { onSuspenseMatchedPaymentReversed } from '@/lib/services/reconciliation.service'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
 import { getWalletSummary } from '@/lib/services/wallet.service'
@@ -458,6 +459,10 @@ async function reversePaymentInTx(
   // Recovery payments: give back the savings and guarantee capacity they used.
   if (payment.source === PaymentSource.RECOVERY) {
     await reverseRecoveryFundings(tx, payment, ctx)
+  }
+  // Deposit-funded payments (P3-10): the journal reversal put the money back in suspense; reopen the deposit.
+  if (payment.source === PaymentSource.SUSPENSE_MATCH) {
+    await onSuspenseMatchedPaymentReversed(tx, { paymentId: payment.id, actorId: ctx.actorId, reason: ctx.reason })
   }
 
   await transition(tx.payment, payment.id, PaymentStatus.CONFIRMED, {

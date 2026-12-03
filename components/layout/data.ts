@@ -10,6 +10,7 @@ import {
   SendHorizontal,
   ShieldAlert,
   ShieldCheck,
+  Scale,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -172,6 +173,13 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.reversals',
     href: '/reversals',
     icon: Undo2,
+  },
+  {
+    // P3-10: unidentified deposits and bank statement reconciliation
+    id: 'reconciliation',
+    label: 'layout.sidebar.menu-items.reconciliation',
+    href: '/reconciliation',
+    icon: Scale,
   },
   {
     id: 'activity',

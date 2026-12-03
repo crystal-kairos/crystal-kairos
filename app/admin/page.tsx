@@ -2,11 +2,14 @@ import { AdminDashboardClient } from '@/components/admin/AdminDashboardClient'
 import { getAdminDashboardStats } from '@/models/admin/query'
 import { getLastMonthMembersCount } from '@/models/members/query'
 import { AlertCircle } from 'lucide-react'
+import { getUnmatchedDepositAlert } from '@/models/reconciliation/query'
+import { UnmatchedDepositsAlert } from '@/components/admin/reconciliation/UnmatchedDepositsAlert'
 
 const AdminDashboardPage = async () => {
-  const [statsRes, lastMonthMembersRes] = await Promise.all([
+  const [statsRes, lastMonthMembersRes, depositAlertRes] = await Promise.all([
     getAdminDashboardStats(),
     getLastMonthMembersCount(),
+    getUnmatchedDepositAlert(), // P3-10: only for staff with RECONCILIATION_MANAGE
   ])
 
   if (!statsRes.success || !statsRes.data) {
@@ -23,10 +26,13 @@ const AdminDashboardPage = async () => {
   const membersChange = stats.activeMembersCount - lastMonthCount
 
   return (
-    <AdminDashboardClient
-      stats={stats}
-      membersChange={membersChange >= 0 ? membersChange : 0}
-    />
+    <>
+      <UnmatchedDepositsAlert alert={depositAlertRes.success ? depositAlertRes.data : null} />
+      <AdminDashboardClient
+        stats={stats}
+        membersChange={membersChange >= 0 ? membersChange : 0}
+      />
+    </>
   )
 }
 

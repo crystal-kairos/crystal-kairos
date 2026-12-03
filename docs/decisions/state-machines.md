@@ -29,7 +29,8 @@ This document defines every stateful lifecycle enum, its allowed state transitio
 | `Disbursement` | `status` | `PAID`, `CANCELLED`, `FAILED` | Advisory lock on `disbursementId` |
 | `WalletWithdrawal` | `status` | `PAID`, `REJECTED`, `CANCELLED`, `FAILED` | Advisory lock on `memberId` + conditional update; dual control on PAID (§2.9A) |
 | `RecoveryCase` | `status` | `CLOSED_PAID`, `CLOSED_WAIVED`, `CLOSED_WRITTEN_OFF` | Conditional update on `caseId` |
-| `UnidentifiedDeposit` | `status` | `ASSIGNED`, `REFUNDED` | Advisory lock on deposit reference |
+| `UnidentifiedDeposit` | `status` | `REFUNDED` (`ASSIGNED`/`MATCHED` return to `UNMATCHED` only when their payment is reversed) | Advisory lock on the deposit id + conditional `transition()` (P3-10) |
+| `BankReconciliation` | `status` | `RECONCILED` (`DISCREPANCY` can still be reconciled) | Advisory lock on the reconciliation id + conditional `transition()` (P3-10) |
 | `MemberSettlementCase` | `status` | `CLOSED`, `CANCELLED` | Advisory lock on `memberId` |
 | `PolicyUpdateDraft` | `status` | `SENT`, `DISCARDED` | Conditional update (`count === 1`) |
 | `JobRun` | `status` | `SUCCEEDED`, `FAILED` | Advisory lease lock |
@@ -333,7 +334,32 @@ stateDiagram-v2
 
 ---
 
-### 2.9B Notification delivery (`NotificationStatus`, P4-02)
+### 2.9B Unidentified Deposit and Bank Reconciliation (P3-10)
+
+```mermaid
+stateDiagram-v2
+    [*] --> UNMATCHED: RECONCILIATION_MANAGE records a statement credit (evidence, reason); Dr COOPERATIVE_CASH / Cr SUSPENSE_UNIDENTIFIED
+    UNMATCHED --> ASSIGNED: Assigned to an active member's wallet or loan / e-ajo / savings plan (reason)
+    UNMATCHED --> MATCHED: Matched to the member's SUBMITTED receipt (reason)
+    UNMATCHED --> REFUNDED: Refund to the sender recorded (step-up, evidence, reason); Dr SUSPENSE / Cr COOPERATIVE_CASH
+    ASSIGNED --> UNMATCHED: Its SUSPENSE_MATCH payment is reversed (P3-09 cascade)
+    MATCHED --> UNMATCHED: Its SUSPENSE_MATCH payment is reversed (P3-09 cascade)
+```
+
+| From | To | Guard | Side effects |
+|---|---|---|---|
+| — | `UNMATCHED` | Amount > 0; value date not in the future; bank reference; evidence uploaded by the actor and unused; the same credit (normalised reference + amount + date) not already recorded as a deposit nor confirmed as a receipt | Journal key `suspense-deposit:{id}`; audit `RECONCILIATION.DEPOSIT_RECORDED` |
+| `UNMATCHED` | `ASSIGNED` | Active member (role `USER`); target is the member's open loan, active e-ajo participation or `PENDING`/`ACTIVE` savings plan (or the wallet) | Synthetic `PaymentSubmission` (deposit's reference, `paidOn` = value date) confirmed by `confirmPaymentSubmissionInTx` with `Payment.source = SUSPENSE_MATCH`, Dr `SUSPENSE_UNIDENTIFIED` instead of cash; normal allocation order, lateness, lots and e-ajo hooks; audit `RECONCILIATION.DEPOSIT_ASSIGNED` |
+| `UNMATCHED` | `MATCHED` | The receipt is `SUBMITTED` and its member active | That receipt is confirmed for the deposit amount on the deposit's value date, funded from suspense (no second cash posting); audit `RECONCILIATION.DEPOSIT_MATCHED` |
+| `UNMATCHED` | `REFUNDED` | Step-up; 10-digit account number; transfer date between the deposit date and today; evidence | Journal key `suspense-refund:{id}`; refund details kept on the deposit (OQ-28); audit `RECONCILIATION.DEPOSIT_REFUNDED` (account number masked) |
+| `ASSIGNED` / `MATCHED` | `UNMATCHED` | The deposit's payment is reversed (`reversePayment`, P3-09 rules: `PAYMENTS_REVERSE`, step-up, owner above the threshold) | The reversing journal credits `SUSPENSE_UNIDENTIFIED` back; `onSuspenseMatchedPaymentReversed` clears member, payment, matched receipt and resolution fields; audit `RECONCILIATION.DEPOSIT_RETURNED_TO_SUSPENSE`. Re-assigning ignores the reversed receipt in the duplicate check |
+
+- Confirming a receipt in the normal queue is refused (`MATCHES_UNIDENTIFIED_DEPOSIT`) when an unidentified deposit with the same normalised reference, amount and date exists (only the owner's duplicate override passes).
+- A reversed `SUSPENSE_MATCH` payment returns its money to suspense (the reversal credits `SUSPENSE_UNIDENTIFIED`) and the deposit goes back to `UNMATCHED`.
+
+**Bank reconciliation:** `OPEN → RECONCILED` (difference zero and every cash entry of the period ticked, or an explanation ≥ 10 characters) or `OPEN → DISCREPANCY` (needs a difference or unticked entries and an explanation); `DISCREPANCY` can be edited and then closed as `RECONCILED`. `RECONCILED` is final. One record per statement date. The page shows the live ledger balance and flags entries back-dated after the record was saved.
+
+### 2.9C Notification delivery (`NotificationStatus`, P4-02)
 
 ```mermaid
 stateDiagram-v2

@@ -418,8 +418,8 @@ performance work (P5-03) waits for it.
   - Not supported yet (refused): reversing savings payouts and member settlements (`DISBURSEMENT_REVERSAL_UNSUPPORTED`), deposits into
     plans being/already paid out (`SAVINGS_PLAN_PAID_OUT`), loan disbursements with any repayment/penalty/recovery (`LOAN_HAS_ACTIVITY`).
     There is no "un-write-off" (a reversed payment on a written-off instalment is owed again only for what was paid).
-  - **P3-10:** suspense-matched payments (`SUSPENSE_MATCH`) reverse through the same cascade; decide whether the money goes back to
-    `SUSPENSE_UNIDENTIFIED` instead of leaving cash (today the generic journal reversal credits cash).
+  - **P3-10 (done in P3-10):** suspense-matched payments (`SUSPENSE_MATCH`) reverse through the same cascade; reversing their journal
+    credits `SUSPENSE_UNIDENTIFIED` back and the deposit returns to `UNMATCHED`.
   - **P3-11:** settlement payouts need their own reversal path in `reverseDisbursement`.
   - Notices go through `deliverReversalNotices` (`lib/services/reversal-notifications.ts`) after commit: member (what was reversed,
     any shortfall), guarantors whose guarantee is held again, recovery payers refunded. Since P4-02 they are outbox
@@ -427,6 +427,31 @@ performance work (P5-03) waits for it.
     `CapacityBreachAlert` / `ManualCorrectionTask` rows are only on `/admin/reversals` for now.
   - **P5-01:** invariants: `REVERSAL_SHORTFALL_RECEIVABLE` per member ≥ 0; a reversed payment has no `ACTIVE` allocation; each original
     payment journal has at most one reversal.
+- **From P3-10 (reconciliation):**
+  - `confirmPaymentSubmission` is now a wrapper around `confirmPaymentSubmissionInTx(tx, input, funding?)`. With
+    `funding = { source: SUSPENSE_MATCH, unidentifiedDepositId }` the payment debits `SUSPENSE_UNIDENTIFIED` (ref
+    `UNIDENTIFIED_DEPOSIT`) instead of `COOPERATIVE_CASH`; everything else (allocation, lateness, lots, e-ajo hooks) is unchanged.
+    Only `reconciliation.service.ts` passes `funding`.
+  - A normal receipt confirmation is refused (`MATCHES_UNIDENTIFIED_DEPOSIT`) when an unidentified deposit with the same
+    normalised reference, amount and date exists (`findDepositsLikeReceipt`, `lib/services/unidentified-deposit-match.ts`).
+  - **Reversal (P3-09 cascade):** reversing a `SUSPENSE_MATCH` payment reverses its journal, so the money goes back to
+    `SUSPENSE_UNIDENTIFIED`, and `reversePayment` calls `onSuspenseMatchedPaymentReversed` (`reconciliation.service.ts`), which puts
+    the deposit back to `UNMATCHED` so it can be assigned, matched or refunded again. Deposit-funded confirmations ignore receipts whose
+    payment was reversed in the duplicate check (`findConfirmedDuplicate(..., { ignoreReversedPayments })`). A recorded refund
+    (`suspense-refund:{id}`) has no reversal flow.
+  - **Owner decisions (2026-12-03):** OQ-28 — strangers' mistaken transfers are settled offline; the Refund action only records
+    that offline transfer (no `Disbursement`). OQ-29 — one society bank account. OQ-30 — bank charges may be posted with owner
+    approval: **follow-up PR** (not a guide step yet; suggested branch `feat/p3-10b-bank-charges`, after P3-10 is merged): staff draft,
+    OWNER approves, Dr a new bank-charges expense account / Cr `COOPERATIVE_CASH`, shown in the reconciliation cash list.
+  - **P4-04:** nothing to register; the ageing check is a query (`getAgeingUnmatchedDeposits`, setting
+    `unidentifiedDepositAlertDays` = 7) shown on `/admin` and the reconciliation pages. **P4-02:** add the staff notification
+    "unidentified deposit unmatched too long" on top of that query; a deposit assigned/matched to a member sends no member notice yet.
+  - **P5-01:** invariant: `SUSPENSE_UNIDENTIFIED` balance = sum of `UNMATCHED` deposits; each deposit has exactly one
+    `suspense-deposit:{id}` entry and at most one exit (payment or refund).
+  - **P5-04 / P5-05:** the export (`buildReconciliationExportCsv`) covers §4.3's daily reconciliation export; runbook for
+    unidentified deposits should describe record → match/assign/refund and the reconciliation close rules.
+  - New audit codes `RECONCILIATION.*`; new sequence prefix `UDP` (`lockSequence(tx, 'UDP')`; assignment also takes `SUB`
+    then `PAY` inside confirmation).
 
 - **From P4-02 (notifications):**
   - **How to notify:** inside a business transaction call `enqueueNotificationsSafely(tx, input)`
@@ -447,7 +472,7 @@ performance work (P5-03) waits for it.
     (what was sent); template editing replaces that renderer, keep values escaped.
   - **P4-06:** the unread badge is read in the dashboard layouts (`countUnreadInApp`); live refresh can poll it.
   - Notifications cascade-delete with their recipient (FK `onDelete: Cascade`); `REVIEW_SHIELD_LIFTED` is folded into
-    the `PAYMENT_REJECTED` message. OQ-28 resolved (which staff events email, `ADMIN_EMAIL` retired).
+    the `PAYMENT_REJECTED` message. OQ-31 resolved (which staff events email, `ADMIN_EMAIL` retired).
 
 ### Status
 
@@ -464,8 +489,8 @@ performance work (P5-03) waits for it.
 | P3-07 | Done | Unified receipt queue `/admin/verification` (`lib/services/payment-review.service.ts`), payouts overview `/admin/disbursements` (`money-out-queue.service.ts`), value-date correction (`payment-value-date.service.ts`), review-SLA job, staff on-behalf enrolment allowed but direct loans and staff-recorded payments refused (OQ-23), value-date audit (OQ-24); see hand-over notes |
 | P3-08 | Done | Wallet withdrawals in `lib/services/withdrawal.service.ts`, member `/dashboard/<id>/wallet`, admin `/admin/wallet-withdrawals` (ageing alert); OQ-25, OQ-26 resolved; see hand-over notes |
 | P3-09 | Done | Reversal cascade `lib/services/reversal.service.ts`, payout reversals `disbursement-reversal.service.ts`, `/admin/reversals` (capacity alerts, OWNER correction tasks); A-13 owner threshold ₦500,000 / 30 days, owner acts alone (OQ-27); see hand-over notes |
-| P3-10 | Not started | |
-| P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-28 resolved; see hand-over notes |
+| P3-10 | Done | Unidentified deposits (`lib/services/reconciliation.service.ts`, `/admin/reconciliation/unidentified`) assigned/matched as `SUSPENSE_MATCH` payments funded from suspense via `confirmPaymentSubmissionInTx` (reversal returns the deposit to `UNMATCHED`), offline refunds recorded on the deposit (OQ-28); bank reconciliation per statement date with ticks (`/admin/reconciliation`), CSV export `/api/admin/reconciliation/export`; OQ-28, OQ-29 resolved; bank charges (OQ-30) in a follow-up PR; see hand-over notes |
+| P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-31 resolved; see hand-over notes |
 | P3-11 | Not started | |
 | P4-03 | Not started | |
 | P4-04 | Not started | |

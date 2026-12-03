@@ -176,10 +176,25 @@ This document records architectural, financial, and policy open questions arisin
   - A capacity alert is raised only when the reversal makes a member's cover **worse** than before it (gaps that already existed are not re-flagged).
   - A reversed wallet top-up reopens wallet payments (`WALLET` source and wallet-funded recovery steps) made **after** it, newest first, whole payments at a time, until the available wallet covers the credit.
   - Reversal journal entries are dated the reversal day (the original entries keep their dates).
+## 11. Reconciliation (P3-10)
 
-## 11. Notifications (P4-02)
+### OQ-28: A refund of an unidentified deposit is not a `Disbursement` row (P3-10)
+- **Context:** §P3-10 says a refund "creates a `Disbursement` (`REFUND`)" and A-20 says "refunds are disbursements". `Disbursement` requires a member (`recipientUserId`) and one of the member's `BankAccount`s; the sender of unidentified money is usually not a member and has no account in the app.
+- **Resolved (owner, 2026-12-03):** money sent by a stranger by mistake is **settled offline**; the app does not pay it out or track a payee. The **Refund** action stays as a **record only**: after the offline transfer, staff record it on the `UnidentifiedDeposit` (recipient name, bank, account number, transfer reference, date, evidence) so the books match the bank (journal Dr `SUSPENSE_UNIDENTIFIED` / Cr `COOPERATIVE_CASH`, key `suspense-refund:{id}`). Behind `RECONCILIATION_MANAGE` and step-up. No `Disbursement`, not on the payouts overview; it appears in the reconciliation cash list and export.
+- **Still open:** the owner did not decide on a second approver for recording a refund; it stays single staff + step-up (the money has already left the bank when it is recorded).
 
-### OQ-28: Which events email staff, and where staff notices go (P4-02)
+### OQ-29: One cash account for all society bank accounts (P3-10)
+- **Context:** the ledger has a single `COOPERATIVE_CASH` account; payments do not record which society bank account received them in the journal.
+- **Resolved (owner, 2026-12-03):** the cooperative has **one bank account** for now. One reconciliation per statement date against that account, as implemented. A per-account cash ledger is needed only if a second account is opened.
+
+### OQ-30: Bank charges and other statement-only debits (P3-10)
+- **Context:** charges, stamp duty or interest the bank posts appear on the statement but have no journal entry, so they show as a reconciliation difference.
+- **Implemented in P3-10:** the difference must be explained in writing before marking the reconciliation `RECONCILED`; nothing is posted.
+- **Resolved (owner, 2026-12-03):** staff may post bank charges (and similar statement-only items) as journal entries **with owner approval**. To be built in a **follow-up PR** (not part of P3-10): staff draft the posting (amount, date, statement line, evidence), the OWNER approves, then Dr an expense account (new ledger account, e.g. `BANK_CHARGES_EXPENSE`) / Cr `COOPERATIVE_CASH` (bank interest the other way); the posting shows in the reconciliation cash list so it can be ticked.
+
+## 12. Notifications (P4-02)
+
+### OQ-31: Which events email staff, and where staff notices go (P4-02)
 - **Context:** The guide asks for email and in-app notifications per recipient but does not say which staff events should also email. Before P4-02 the "new member registered" email went to the single `ADMIN_EMAIL` inbox and was stored against whichever user was OWNER.
 - **Resolved (owner, 2026-12-03): as assumed.**
   - Staff notices go to each **active** OWNER and each active ADMIN holding the permission that acts on the event (e.g. `PROFILE_CHANGES_REVIEW`, `WALLET_WITHDRAWALS_REVIEW`, the receipt-review permission of the product); one row each. `ADMIN_EMAIL` is no longer read.
@@ -187,4 +202,3 @@ This document records architectural, financial, and policy open questions arisin
   - Members get every decision about their money in-app **and** by email; the review-shield and withdrawal-received acknowledgements are in-app only. Account lock and deactivation notices are email only (the member cannot sign in to see them).
   - Rejection reasons written by staff are shown to the member (payment, profile change, loan, e-ajo, withdrawal); the internal reason for a penalty waiver is not.
 - **Where to change:** `features/notification/catalogue.ts` (audience and default channels per event).
-
