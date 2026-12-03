@@ -378,6 +378,22 @@ stateDiagram-v2
 - Each attempt claims the row with `updateMany` on (`status`, `attemptCount`), so two dispatchers never send it twice.
 - In-app rows never change `status`; marking read sets `readAt` and only for the recipient's own row.
 
+### 2.9E Scheduled job runs (`JobRunStatus`, P4-04)
+
+```mermaid
+stateDiagram-v2
+    [*] --> RUNNING: first call for (job, run key); per-run params fixed (prepare)
+    RUNNING --> RUNNING: batch done, cursor stored (budget spent → hasMore) / failed call (attempts < 3)
+    RUNNING --> SUCCEEDED: job reports no cursor (nothing left for this date)
+    RUNNING --> FAILED: 3rd failed call / superseded by a run for a later day
+    SUCCEEDED --> RUNNING: forced re-run (force: true; jobs are idempotent)
+    FAILED --> RUNNING: forced re-run
+```
+
+- A call for a run key that is `SUCCEEDED`/`FAILED` does nothing unless forced.
+- Only the lease holder advances a run; the cursor is written after every batch, so a crash loses at most one batch
+  of progress, and that batch is idempotent.
+
 ### 2.9D Bank charges and interest (`BankStatementPostingStatus`) — P3-10B, owner decision OQ-30
 
 ```mermaid

@@ -204,3 +204,23 @@ This document records architectural, financial, and policy open questions arisin
   - Members get every decision about their money in-app **and** by email; the review-shield and withdrawal-received acknowledgements are in-app only. Account lock and deactivation notices are email only (the member cannot sign in to see them).
   - Rejection reasons written by staff are shown to the member (payment, profile change, loan, e-ajo, withdrawal); the internal reason for a penalty waiver is not.
 - **Where to change:** `features/notification/catalogue.ts` (audience and default channels per event).
+
+## 13. Scheduled jobs (P4-04)
+
+### OQ-32: Reminder rules and the order of the daily run (P4-04)
+- **Context:** The guide asks for reminders "3 days before, on the due date, at maturity, consent pending, queue
+  ageing" without saying how they are grouped, and lists "penalties … first, then wallet auto-apply", while the P3-06
+  hand-over says wallet auto-apply should run before the penalty evaluation.
+- **Current assumptions (implemented, conservative):**
+  1. One reminder notice per member per day (in-app + email) listing everything due, not one per instalment.
+  2. **Daily** savings plans and daily e-ajo groups get no due reminders (a notice every day would be noise); weekly
+     and monthly ones do. Penalty notices still go out for daily e-ajo.
+  3. After an outage, only reminders still relevant are sent: the "due" reminder up to day +7; from day +8 the member
+     gets the penalty digest instead. A run never looks back more than 14 days.
+  4. Guarantor requests still waiting `dueReminderLeadDays` (3) days after they were sent get one reminder.
+  5. Queue ageing for staff is covered by the existing `review-sla` (receipts) and `unidentified-deposit-ageing` jobs;
+     wallet withdrawals keep their ageing flag on the queue page (no notice).
+  6. Wallet auto-apply runs **before** penalties (P3-06 hand-over). The value-date engine gives the same balances in
+     either order; this order avoids accruing a penalty that the wallet payment then reverses.
+- **Owner question:** confirm 1–6, in particular whether daily plans should get any reminder.
+

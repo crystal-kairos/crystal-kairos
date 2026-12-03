@@ -8,14 +8,21 @@ import {
 } from '@/generated/prisma/enums'
 import { lagosToday, parseDateOnly, toLagosDateString } from '@/lib/domain/dates'
 import { recalculateLateness } from '@/lib/services/lateness.service'
+import {
+  forEachInBatches,
+  idAfter,
+  parsePhasedCursor,
+  type JobBatchOptions,
+  type JobBatchResult,
+} from '@/lib/jobs/batch'
 
-export interface PenaltiesJobOptions {
+export interface PenaltiesJobOptions extends JobBatchOptions {
   asOf?: Date | string
   batchSize?: number
   actorId?: string | null
 }
 
-export interface PenaltiesJobSummary {
+export interface PenaltiesJobSummary extends JobBatchResult {
   asOf: string
   loansProcessed: number
   eajoMembersProcessed: number
@@ -27,10 +34,15 @@ export interface PenaltiesJobSummary {
   eligibleForRecoveryLoanIds: string[]
 }
 
+const PHASES = ['LOAN', 'EAJO', 'SAVINGS'] as const
+
 /**
  * Catch-up, idempotent daily penalty and forfeiture job (§2.2, §2.5, §2.8, §2.9, P3-06).
  * Evaluates all active/overdue loans, active E-Ajo participations, and active regular savings plans
  * in chunks up to `asOf` (defaults to `lagosToday()`).
+ *
+ * P4-04: `afterId`/`limit` bound one call (cursor `LOAN:<id>`, `EAJO:<id>`, `SAVINGS:<id>`);
+ * `nextCursor` is null once all three phases are done.
  */
 export async function runPenaltiesJob(
   options: PenaltiesJobOptions = {},
@@ -38,126 +50,95 @@ export async function runPenaltiesJob(
   const asOfStr = options.asOf
     ? toLagosDateString(parseDateOnly(options.asOf))
     : lagosToday()
-  const batchSize = options.batchSize ?? 50
+  const pageSize = options.batchSize ?? 50
   const actorId = options.actorId ?? null
+  const members = options.memberIds ? { in: options.memberIds } : undefined
 
-  let loansProcessed = 0
-  let eajoMembersProcessed = 0
-  let savingsPlansProcessed = 0
-  let accrualsCreated = 0
-  let accrualsReversed = 0
-  let forfeitedPeriodsCount = 0
-  let unforfeitedPeriodsCount = 0
-  const eligibleForRecoveryLoanIds: string[] = []
-
-  // 1. Process active/overdue loans in chunks
-  let loanCursor: string | undefined
-  while (true) {
-    const loans = await prisma.loan.findMany({
-      where: {
-        status: {
-          in: [LoanStatus.DISBURSED, LoanStatus.ACTIVE, LoanStatus.OVERDUE],
-        },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: batchSize,
-      ...(loanCursor ? { skip: 1, cursor: { id: loanCursor } } : {}),
-    })
-    if (loans.length === 0) break
-
-    for (const loan of loans) {
-      const res = await recalculateLateness({
-        obligationType: 'LOAN',
-        obligationId: loan.id,
-        asOf: asOfStr,
-        actorId,
-      })
-      loansProcessed++
-      accrualsCreated += res.accrualsCreated
-      accrualsReversed += res.accrualsReversed
-      if (res.eligibleForRecovery) {
-        eligibleForRecoveryLoanIds.push(loan.id)
-      }
-    }
-
-    loanCursor = loans[loans.length - 1].id
-    if (loans.length < batchSize) break
-  }
-
-  // 2. Process active E-Ajo participations in chunks
-  let eajoCursor: string | undefined
-  while (true) {
-    const members = await prisma.eAjoMember.findMany({
-      where: {
-        status: EAjoMemberStatus.ACTIVE,
-        group: {
-          status: EAjoStatus.ACTIVE,
-        },
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: batchSize,
-      ...(eajoCursor ? { skip: 1, cursor: { id: eajoCursor } } : {}),
-    })
-    if (members.length === 0) break
-
-    for (const m of members) {
-      const res = await recalculateLateness({
-        obligationType: 'EAJO',
-        obligationId: m.id,
-        asOf: asOfStr,
-        actorId,
-      })
-      eajoMembersProcessed++
-      accrualsCreated += res.accrualsCreated
-      accrualsReversed += res.accrualsReversed
-    }
-
-    eajoCursor = members[members.length - 1].id
-    if (members.length < batchSize) break
-  }
-
-  // 3. Process active regular savings plans in chunks
-  let savingsCursor: string | undefined
-  while (true) {
-    const plans = await prisma.savings.findMany({
-      where: {
-        savingsType: SavingsType.REGULAR,
-        status: SavingsStatus.ACTIVE,
-      },
-      select: { id: true },
-      orderBy: { id: 'asc' },
-      take: batchSize,
-      ...(savingsCursor ? { skip: 1, cursor: { id: savingsCursor } } : {}),
-    })
-    if (plans.length === 0) break
-
-    for (const plan of plans) {
-      const res = await recalculateLateness({
-        obligationType: 'SAVINGS',
-        obligationId: plan.id,
-        asOf: asOfStr,
-        actorId,
-      })
-      savingsPlansProcessed++
-      forfeitedPeriodsCount += res.forfeitedPeriodsCount
-      unforfeitedPeriodsCount += res.unforfeitedPeriodsCount
-    }
-
-    savingsCursor = plans[plans.length - 1].id
-    if (plans.length < batchSize) break
-  }
-
-  return {
+  const summary: PenaltiesJobSummary = {
     asOf: asOfStr,
-    loansProcessed,
-    eajoMembersProcessed,
-    savingsPlansProcessed,
-    accrualsCreated,
-    accrualsReversed,
-    forfeitedPeriodsCount,
-    unforfeitedPeriodsCount,
-    eligibleForRecoveryLoanIds,
+    loansProcessed: 0,
+    eajoMembersProcessed: 0,
+    savingsPlansProcessed: 0,
+    accrualsCreated: 0,
+    accrualsReversed: 0,
+    forfeitedPeriodsCount: 0,
+    unforfeitedPeriodsCount: 0,
+    eligibleForRecoveryLoanIds: [],
+    nextCursor: null,
   }
+
+  const fetchers: Record<(typeof PHASES)[number], (after: string | undefined, take: number) => Promise<{ id: string }[]>> = {
+    // 1. Active/overdue loans
+    LOAN: (after, take) =>
+      prisma.loan.findMany({
+        where: {
+          status: { in: [LoanStatus.DISBURSED, LoanStatus.ACTIVE, LoanStatus.OVERDUE] },
+          ...(members ? { userId: members } : {}),
+          ...idAfter(after),
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+        take,
+      }),
+    // 2. Active E-Ajo participations
+    EAJO: (after, take) =>
+      prisma.eAjoMember.findMany({
+        where: {
+          status: EAjoMemberStatus.ACTIVE,
+          group: { status: EAjoStatus.ACTIVE },
+          ...(members ? { userId: members } : {}),
+          ...idAfter(after),
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+        take,
+      }),
+    // 3. Active regular savings plans
+    SAVINGS: (after, take) =>
+      prisma.savings.findMany({
+        where: {
+          savingsType: SavingsType.REGULAR,
+          status: SavingsStatus.ACTIVE,
+          ...(members ? { userId: members } : {}),
+          ...idAfter(after),
+        },
+        select: { id: true },
+        orderBy: { id: 'asc' },
+        take,
+      }),
+  }
+
+  const start = parsePhasedCursor(options.afterId, PHASES)
+  let remaining = options.limit ?? Number.POSITIVE_INFINITY
+
+  for (let pi = start.phaseIndex; pi < PHASES.length; pi++) {
+    const phase = PHASES[pi]
+    const res = await forEachInBatches(
+      { afterId: pi === start.phaseIndex ? start.afterId : undefined, limit: remaining, pageSize },
+      fetchers[phase],
+      async ({ id }) => {
+        const r = await recalculateLateness({ obligationType: phase, obligationId: id, asOf: asOfStr, actorId })
+        if (phase === 'LOAN') {
+          summary.loansProcessed++
+          if (r.eligibleForRecovery) summary.eligibleForRecoveryLoanIds.push(id)
+        } else if (phase === 'EAJO') {
+          summary.eajoMembersProcessed++
+        } else {
+          summary.savingsPlansProcessed++
+          summary.forfeitedPeriodsCount += r.forfeitedPeriodsCount
+          summary.unforfeitedPeriodsCount += r.unforfeitedPeriodsCount
+        }
+        if (phase !== 'SAVINGS') {
+          summary.accrualsCreated += r.accrualsCreated
+          summary.accrualsReversed += r.accrualsReversed
+        }
+      },
+    )
+    remaining -= res.handled
+    if (res.nextCursor !== null) {
+      summary.nextCursor = `${phase}:${res.nextCursor}`
+      return summary
+    }
+  }
+  return summary
 }

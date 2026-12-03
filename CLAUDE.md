@@ -495,6 +495,25 @@ performance work (P5-03) waits for it.
   - Notifications cascade-delete with their recipient (FK `onDelete: Cascade`); `REVIEW_SHIELD_LIFTED` is folded into
     the `PAYMENT_REJECTED` message. OQ-31 resolved (which staff events email, `ADMIN_EMAIL` retired).
 
+- **From P4-04 (scheduled jobs):**
+  - Scheduler = **GitHub Actions** (`.github/workflows/scheduler.yml`, owner decision 2026-12-03): daily 00:17 and
+    06:47 Lagos (`set: daily`), hourly email dispatch (`set: frequent`). Repository secrets `SCHEDULER_APP_URL`,
+    `CRON_SECRET`; app env `CRON_SECRET` (≥ 32 chars). Runbook `docs/operations/scheduler.md`.
+  - **Adding a job:** write a pure, idempotent, catch-up-by-date function in `lib/jobs/<name>.job.ts`; if it loops over
+    many rows, accept `JobBatchOptions` (`afterId`/`limit`/`memberIds`, helper `forEachInBatches` in `lib/jobs/batch.ts`)
+    and return `nextCursor`; then add a `JobDefinition` to `JOBS` in `lib/jobs/registry.ts` at the right place in the
+    order. Jobs that only notify use a `(since, today]` window from `lib/domain/reminders.ts` (`prepare` stores `since`).
+    The owner's job page lists `JOBS` automatically.
+  - **P3-11:** register any settlement job there (e.g. case ageing → `SETTLEMENT_CASE_ACTION`).
+  - **P4-03:** reminder and penalty digests are plain-text `notify()` messages (`DUE_DATE_UPCOMING`, `PENALTY_CHARGED`)
+    rendered by `templates/notification-email.ts`; the template editor replaces that renderer.
+  - **P4-05:** a scheduled campaign is a natural job (`cadence: 'frequent'` or daily) that sends due campaigns; respect
+    the per-recipient `dedupeKey`.
+  - **P5-01:** jobs must stay idempotent: re-running the daily set for a date changes nothing (`force: true` re-runs).
+  - **P5-02:** e2e can call the endpoint with the test secret; never expose `asOf`/`memberIds` through it.
+  - `runEAjoPenaltyJob` is intentionally **not** registered (the `penalties` job covers e-ajo through the lateness engine).
+  - New settings `dueReminderLeadDays` (3), `jobStaleAlertHours` (36). Open owner question OQ-32 (reminder rules, run order).
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -514,7 +533,7 @@ performance work (P5-03) waits for it.
 | P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-31 resolved; see hand-over notes |
 | P3-11 | Not started | |
 | P4-03 | Not started | |
-| P4-04 | Not started | |
+| P4-04 | Done | Registry/runner `lib/jobs/registry.ts` (`JobRun`/`JobLease`, cursors, leases, 3 attempts), endpoint `POST /api/cron/run` (`CRON_SECRET`), GitHub Actions scheduler (owner decision), new jobs `due-reminders`/`penalty-notices`, owner view `/admin/settings/jobs` + dashboard alert; OQ-32 open; see hand-over notes |
 | P4-05 | Not started | |
 | P4-06 | Not started | |
 | P5-01 | Not started | |
@@ -566,8 +585,8 @@ su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres';\" -c 'CREATE 
 ```
 
 Create `.env` (git-ignored) from `.env.test.example` and add dummy values for
-`RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `NEXT_PUBLIC_APP_URL` and
-`MFA_ENCRYPTION_KEY` (`openssl rand -base64 32`) — modules read these at import time. Leave
+`RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `NEXT_PUBLIC_APP_URL`,
+`MFA_ENCRYPTION_KEY` (`openssl rand -base64 32`) and `CRON_SECRET` (≥ 32 characters, P4-04) — modules read these at import time. Leave
 `PAYSTACK_SECRET_KEY` unset to use the deterministic mock bank resolver.
 
 ```bash
@@ -604,5 +623,7 @@ Testing notes:
 - Guarantor/borrower consent evidence (`lib/services/guarantor-evidence.service.ts`): if the Cloudinary upload
   fails, the consent is still recorded with placeholder `mock-cloudinary-…` evidence instead of failing. Needs a
   decision before launch (fail the decision, or retry the upload later); not owned by any wave yet.
+- `tests/integration/reversal.test.ts` creates a second OWNER account and never removes it, so on a database where it
+  has run, the "at most one OWNER" check in `member-lifecycle.test.ts` › invariant fails (seen during P4-04).
 - `revokeAllSessionsAction` also revokes the current session (it bumps `sessionVersion`), although the
   security page says "all other sessions".

@@ -1190,26 +1190,39 @@ fails the transaction); emails are sent after the response (`after()`) or by `ru
 - **Enum `NotificationEventType`:** extended with the P4-02 catalogue; audience (MEMBER / STAFF / ANY) and
   default channels per event live in `features/notification/catalogue.ts`.
 
-#### 3.10.2 `JobRun`
-Execution log and error tracking for background jobs (§0, P4-04).
+#### 3.10.2 `JobRun` (as implemented in P4-04)
+One run of one scheduled job for one **run key** — the Lagos calendar day for daily jobs, the UTC minute
+(`YYYY-MM-DDTHH:MM`) for the hourly email dispatch. Several cron calls can advance the same run in
+bounded batches; `cursor` is where the next call resumes, with the same `asOf`. Runner:
+`lib/jobs/registry.ts`; runbook `docs/operations/scheduler.md`.
 - **Fields:**
   - `id`: `String @id @default(uuid())`
-  - `jobName`: `String`
-  - `startedAt`: `DateTime @default(now())`
-  - `finishedAt`: `DateTime?`
+  - `jobName`: `String`, `runKey`: `String`, `asOf`: `String` (Lagos date the run works as of)
   - `status`: `JobRunStatus` (`RUNNING`, `SUCCEEDED`, `FAILED`)
-  - `recordsProcessed`: `Int @default(0)`
-  - `errorMessage`: `String?`
-  - `metadata`: `Json?`
-- **Indexes:** `[jobName, startedAt]`, `[status]`
+  - `cursor`: `String?` — opaque resume point (`LOAN:<id>` etc. for the penalty job)
+  - `invocations`: `Int @default(0)` (calls that worked on it), `attempts`: `Int @default(0)` (failed calls; `FAILED` at 3)
+  - `recordsProcessed`, `recordsFailed`: `Int @default(0)`
+  - `errorMessage`: `String?` — one line, ≤ 500 chars, emails and long digit runs masked (`safeErrorSummary`)
+  - `metadata`: `Json?` — `{ params, counts }`: per-run values fixed at the start (e.g. the reminder window's
+    `since`) and summed counts; numbers only, no personal data
+  - `trigger`: `String @default("CRON")` (`CRON`, `MANUAL` = forced, `TEST`)
+  - `startedAt`, `lastProgressAt`: `DateTime @default(now())`, `finishedAt`: `DateTime?`
+- **Constraints/indexes:** `@@unique([jobName, runKey])`; `[jobName, status, finishedAt]` (last success per job);
+  `[startedAt]` (pruning). Hourly-dispatch runs older than 30 days are deleted by the frequent run.
 
-#### 3.10.3 `JobLease`
-Advisory lock coordinator ensuring single-instance execution of scheduled jobs.
+#### 3.10.3 `JobLease` (as implemented in P4-04)
+One row per job; an overlapping trigger cannot hold it at the same time (it reports the job as `busy`).
+Taken with one `INSERT … ON CONFLICT DO UPDATE … WHERE leaseExpiresAt < now OR lockedBy = me`, renewed after
+every batch, deleted at the end of the call; it expires by itself (budget + 60 s) if a call crashes.
 - **Fields:**
   - `jobName`: `String @id`
+  - `lockedBy`: `String` (random id per call)
   - `leaseAcquiredAt`: `DateTime @default(now())`
   - `leaseExpiresAt`: `DateTime`
-  - `lockedBy`: `String`
+
+#### 3.10.4 Settings added in P4-04 (`SocietySetting`)
+- `dueReminderLeadDays` (3): due/maturity reminders and the guarantor-request reminder are sent this many days ahead/after.
+- `jobStaleAlertHours` (36): the owner is alerted when a job has not succeeded for this long.
 
 ---
 

@@ -10,22 +10,36 @@ import { SavingsStatus } from '@/generated/prisma/enums'
 import { lockMembers } from '@/lib/db/concurrency'
 import { lagosToday } from '@/lib/domain/dates'
 import { accrueSavingsPlanInterest } from '@/lib/services/savings.service'
-import type { SavingsJobOptions } from '@/lib/jobs/savings-expiry.job'
+import { savingsMemberScope, type SavingsJobOptions } from '@/lib/jobs/savings-expiry.job'
+import { forEachInBatches, idAfter } from '@/lib/jobs/batch'
 
 export async function runSavingsAccrualJob(options: SavingsJobOptions = {}) {
   const db = options.db ?? prisma
   const asOf = options.asOf ?? lagosToday()
-  const plans = await db.savings.findMany({
-    where: { status: { in: [SavingsStatus.ACTIVE, SavingsStatus.MATURED] }, startDate: { not: null } },
-    select: { id: true, userId: true },
-  })
+  let plans = 0
   let postings = 0
-  for (const p of plans) {
-    const res = await db.$transaction(async (tx) => {
-      await lockMembers(tx, [p.userId])
-      return accrueSavingsPlanInterest(tx, p.id, asOf)
-    })
-    postings += res.postings
-  }
-  return { asOf, plans: plans.length, postings }
+  const { nextCursor } = await forEachInBatches(
+    options,
+    (after, take) =>
+      db.savings.findMany({
+        where: {
+          status: { in: [SavingsStatus.ACTIVE, SavingsStatus.MATURED] },
+          startDate: { not: null },
+          ...savingsMemberScope(options),
+          ...idAfter(after),
+        },
+        select: { id: true, userId: true },
+        orderBy: { id: 'asc' },
+        take,
+      }),
+    async (p) => {
+      plans++
+      const res = await db.$transaction(async (tx) => {
+        await lockMembers(tx, [p.userId])
+        return accrueSavingsPlanInterest(tx, p.id, asOf)
+      })
+      postings += res.postings
+    },
+  )
+  return { asOf, plans, postings, nextCursor }
 }

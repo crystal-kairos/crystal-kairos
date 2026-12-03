@@ -21,6 +21,10 @@ export interface SocietySettingsMap {
   walletWithdrawalAgeingAlertHours: number
   /** P3-10: unmatched unidentified deposits older than this many days are flagged on the admin dashboard. */
   unidentifiedDepositAlertDays: number
+  /** P4-04: due reminders (and guarantor-consent reminders) go out this many days ahead. */
+  dueReminderLeadDays: number
+  /** P4-04: the owner is alerted when a scheduled job has not succeeded for this many hours. */
+  jobStaleAlertHours: number
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -42,6 +46,8 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   paymentReviewSlaHours: 48,
   walletWithdrawalAgeingAlertHours: 48,
   unidentifiedDepositAlertDays: 7,
+  dueReminderLeadDays: 3,
+  jobStaleAlertHours: 36,
 }
 
 /**

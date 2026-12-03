@@ -378,78 +378,78 @@ model User {
   triggeredNotifications Notification[]          @relation("TriggeredNotifications")
 
   // Relations
-  deactivatedBy              User?                     @relation("UserDeactivations", fields: [deactivatedById], references: [id], onDelete: Restrict)
-  deactivatedUsers           User[]                    @relation("UserDeactivations")
-  privacyConsents            PrivacyConsent[]
-  societyBankAccountsCreated SocietyBankAccount[]      @relation("SocietyBankAccountCreator")
-  journalEntriesPosted       JournalEntry[]            @relation("JournalEntryPoster")
-  journalLines               JournalLine[]             @relation("JournalLineMember")
-  walletWithdrawals          WalletWithdrawal[]        @relation("MemberWalletWithdrawals")
-  walletWithdrawalsApproved  WalletWithdrawal[]        @relation("WalletWithdrawalApprover")
-  walletWithdrawalsRejected  WalletWithdrawal[]        @relation("WalletWithdrawalRejecter")
-  walletWithdrawalsFailed    WalletWithdrawal[]        @relation("WalletWithdrawalFailer")
-  walletWithdrawalsPaid      WalletWithdrawal[]        @relation("WalletWithdrawalPayer")
-  auditEvents                AuditEvent[]              @relation("UserAuditEvents")
-  affectedAuditEvents        AuditEvent[]              @relation("UserAffectedAuditEvents")
-  paymentSubmissions         PaymentSubmission[]       @relation("MemberPaymentSubmissions")
-  confirmedSubmissions       PaymentSubmission[]       @relation("PaymentSubmissionConfirmer")
-  payments                   Payment[]                 @relation("MemberPayments")
-  confirmedPayments          Payment[]                 @relation("PaymentConfirmer")
-  reversedPayments           Payment[]                 @relation("PaymentReverser")
-  disbursementsReceived      Disbursement[]            @relation("DisbursementRecipient")
-  disbursementsRequested     Disbursement[]            @relation("DisbursementRequester")
-  disbursementsApproved      Disbursement[]            @relation("DisbursementApprover")
-  disbursementsPaid          Disbursement[]            @relation("DisbursementDisburser")
-  feeAssessments             FeeAssessment[]           @relation("MemberFeeAssessments")
-  accounts                   Account[]
-  sessions                   Session[]
-  userSessions               UserSession[]
-  loginAttempts              LoginAttempt[]
-  passwordSetupTokens        PasswordSetupToken[]
-  adminPermissionGrants      AdminPermissionGrant[]    @relation("AdminPermissionGrants")
-  createdPermissionGrants    AdminPermissionGrant[]    @relation("PermissionGrantCreator")
-  uploadedFiles              StoredFile[]              @relation("UploadedFiles")
-  ownedFiles                 StoredFile[]              @relation("OwnedFiles")
-  userInfo                   UserInfo?
-  bankAccounts               BankAccount[]
-  nextOfKin                  NextOfKin?
-  membership                 Membership?
-  eAjo                       EAjo[]
-  eAjoGroups                 EAjoGroup[]               @relation("EAjoGroupCreator")
-  eAjoMembers                EAjoMember[]
-  savings                    Savings[]
-  loans                      Loan[]
-  transactions               Transaction[]             @relation("TransactionOwner")
-  transactionsRecorded       Transaction[]             @relation("TransactionRecorder")
-  transactionsProcessed      Transaction[]             @relation("TransactionProcessor")
-  createdSavingsProducts     SavingsProduct[]          @relation("SavingsProductCreator")
-  createdLoanTermRates       LoanTermRate[]            @relation("LoanTermRateCreator")
-  createdEAjoSlotPolicies    EAjoSlotPolicy[]          @relation("EAjoSlotPolicyCreator")
-  guaranteesProvided         GuaranteeReservation[]    @relation("GuarantorReservations")
-  guaranteesReceived         GuaranteeReservation[]    @relation("ApplicantReservations")
-  borrowerOfferAcceptances   BorrowerOfferAcceptance[]
-  profileChangeRequests      ProfileChangeRequest[]    @relation("MemberProfileChangeRequests")
-  reviewedProfileChanges     ProfileChangeRequest[]    @relation("ReviewedProfileChangeRequests")
-  recoveryCasesAsBorrower    RecoveryCase[]            @relation("RecoveryCaseBorrower")
-  recoveryCasesAsGuarantor   RecoveryCase[]            @relation("RecoveryCaseGuarantor")
-  recoveryActions            RecoveryAction[]          @relation("RecoveryActionActor")
-  recoveryFundings           RecoveryFunding[]         @relation("RecoveryFundingPayer")
-  capacityBreachAlerts       CapacityBreachAlert[]     @relation("CapacityBreachMember")
-  capacityBreachesResolved   CapacityBreachAlert[]     @relation("CapacityBreachResolver")
-  manualCorrections          ManualCorrectionTask[]    @relation("ManualCorrectionMember")
-  manualCorrectionsRequested ManualCorrectionTask[]    @relation("ManualCorrectionRequester")
-  manualCorrectionsResolved  ManualCorrectionTask[]    @relation("ManualCorrectionResolver")
+  deactivatedBy                User?                     @relation("UserDeactivations", fields: [deactivatedById], references: [id], onDelete: Restrict)
+  deactivatedUsers             User[]                    @relation("UserDeactivations")
+  privacyConsents              PrivacyConsent[]
+  societyBankAccountsCreated   SocietyBankAccount[]      @relation("SocietyBankAccountCreator")
+  journalEntriesPosted         JournalEntry[]            @relation("JournalEntryPoster")
+  journalLines                 JournalLine[]             @relation("JournalLineMember")
+  walletWithdrawals            WalletWithdrawal[]        @relation("MemberWalletWithdrawals")
+  walletWithdrawalsApproved    WalletWithdrawal[]        @relation("WalletWithdrawalApprover")
+  walletWithdrawalsRejected    WalletWithdrawal[]        @relation("WalletWithdrawalRejecter")
+  walletWithdrawalsFailed      WalletWithdrawal[]        @relation("WalletWithdrawalFailer")
+  walletWithdrawalsPaid        WalletWithdrawal[]        @relation("WalletWithdrawalPayer")
+  auditEvents                  AuditEvent[]              @relation("UserAuditEvents")
+  affectedAuditEvents          AuditEvent[]              @relation("UserAffectedAuditEvents")
+  paymentSubmissions           PaymentSubmission[]       @relation("MemberPaymentSubmissions")
+  confirmedSubmissions         PaymentSubmission[]       @relation("PaymentSubmissionConfirmer")
+  payments                     Payment[]                 @relation("MemberPayments")
+  confirmedPayments            Payment[]                 @relation("PaymentConfirmer")
+  reversedPayments             Payment[]                 @relation("PaymentReverser")
+  disbursementsReceived        Disbursement[]            @relation("DisbursementRecipient")
+  disbursementsRequested       Disbursement[]            @relation("DisbursementRequester")
+  disbursementsApproved        Disbursement[]            @relation("DisbursementApprover")
+  disbursementsPaid            Disbursement[]            @relation("DisbursementDisburser")
+  feeAssessments               FeeAssessment[]           @relation("MemberFeeAssessments")
+  accounts                     Account[]
+  sessions                     Session[]
+  userSessions                 UserSession[]
+  loginAttempts                LoginAttempt[]
+  passwordSetupTokens          PasswordSetupToken[]
+  adminPermissionGrants        AdminPermissionGrant[]    @relation("AdminPermissionGrants")
+  createdPermissionGrants      AdminPermissionGrant[]    @relation("PermissionGrantCreator")
+  uploadedFiles                StoredFile[]              @relation("UploadedFiles")
+  ownedFiles                   StoredFile[]              @relation("OwnedFiles")
+  userInfo                     UserInfo?
+  bankAccounts                 BankAccount[]
+  nextOfKin                    NextOfKin?
+  membership                   Membership?
+  eAjo                         EAjo[]
+  eAjoGroups                   EAjoGroup[]               @relation("EAjoGroupCreator")
+  eAjoMembers                  EAjoMember[]
+  savings                      Savings[]
+  loans                        Loan[]
+  transactions                 Transaction[]             @relation("TransactionOwner")
+  transactionsRecorded         Transaction[]             @relation("TransactionRecorder")
+  transactionsProcessed        Transaction[]             @relation("TransactionProcessor")
+  createdSavingsProducts       SavingsProduct[]          @relation("SavingsProductCreator")
+  createdLoanTermRates         LoanTermRate[]            @relation("LoanTermRateCreator")
+  createdEAjoSlotPolicies      EAjoSlotPolicy[]          @relation("EAjoSlotPolicyCreator")
+  guaranteesProvided           GuaranteeReservation[]    @relation("GuarantorReservations")
+  guaranteesReceived           GuaranteeReservation[]    @relation("ApplicantReservations")
+  borrowerOfferAcceptances     BorrowerOfferAcceptance[]
+  profileChangeRequests        ProfileChangeRequest[]    @relation("MemberProfileChangeRequests")
+  reviewedProfileChanges       ProfileChangeRequest[]    @relation("ReviewedProfileChangeRequests")
+  recoveryCasesAsBorrower      RecoveryCase[]            @relation("RecoveryCaseBorrower")
+  recoveryCasesAsGuarantor     RecoveryCase[]            @relation("RecoveryCaseGuarantor")
+  recoveryActions              RecoveryAction[]          @relation("RecoveryActionActor")
+  recoveryFundings             RecoveryFunding[]         @relation("RecoveryFundingPayer")
+  capacityBreachAlerts         CapacityBreachAlert[]     @relation("CapacityBreachMember")
+  capacityBreachesResolved     CapacityBreachAlert[]     @relation("CapacityBreachResolver")
+  manualCorrections            ManualCorrectionTask[]    @relation("ManualCorrectionMember")
+  manualCorrectionsRequested   ManualCorrectionTask[]    @relation("ManualCorrectionRequester")
+  manualCorrectionsResolved    ManualCorrectionTask[]    @relation("ManualCorrectionResolver")
   // P3-10 reconciliation
-  unidentifiedDepositsRecorded UnidentifiedDeposit[]    @relation("UnidentifiedDepositRecorder")
-  unidentifiedDepositsResolved UnidentifiedDeposit[]    @relation("UnidentifiedDepositResolver")
-  unidentifiedDepositsAssigned UnidentifiedDeposit[]    @relation("UnidentifiedDepositMember")
-  bankReconciliationsCreated   BankReconciliation[]     @relation("BankReconciliationCreator")
-  bankReconciliationsClosed    BankReconciliation[]     @relation("BankReconciliationCloser")
-  bankReconciliationItems      BankReconciliationItem[] @relation("BankReconciliationItemMatcher")
+  unidentifiedDepositsRecorded UnidentifiedDeposit[]     @relation("UnidentifiedDepositRecorder")
+  unidentifiedDepositsResolved UnidentifiedDeposit[]     @relation("UnidentifiedDepositResolver")
+  unidentifiedDepositsAssigned UnidentifiedDeposit[]     @relation("UnidentifiedDepositMember")
+  bankReconciliationsCreated   BankReconciliation[]      @relation("BankReconciliationCreator")
+  bankReconciliationsClosed    BankReconciliation[]      @relation("BankReconciliationCloser")
+  bankReconciliationItems      BankReconciliationItem[]  @relation("BankReconciliationItemMatcher")
   // P3-10B bank charges and interest
-  bankPostingsRequested        BankStatementPosting[]   @relation("BankPostingRequester")
-  bankPostingsDecided          BankStatementPosting[]   @relation("BankPostingDecider")
-  bankPostingsReversed         BankStatementPosting[]   @relation("BankPostingReverser")
+  bankPostingsRequested        BankStatementPosting[]    @relation("BankPostingRequester")
+  bankPostingsDecided          BankStatementPosting[]    @relation("BankPostingDecider")
+  bankPostingsReversed         BankStatementPosting[]    @relation("BankPostingReverser")
 
   @@map("users")
 }
@@ -719,8 +719,8 @@ model Notification {
 
   // P4-02: short headline shown in the in-app list, and the authenticated in-app destination
   // (a relative path such as /dashboard/<memberId>/loans/<id> or /admin/recovery/<id>).
-  title    String?
-  linkPath String?
+  title     String?
+  linkPath  String?
   // P4-02: idempotency per business event; one row per (dedupeKey, recipient, channel).
   dedupeKey String?
 
@@ -1525,13 +1525,13 @@ model JournalEntry {
   reason         String?
   createdAt      DateTime @default(now())
 
-  postedBy           User?                    @relation("JournalEntryPoster", fields: [postedById], references: [id], onDelete: Restrict)
-  reversalOf         JournalEntry?            @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversedBy         JournalEntry?            @relation("JournalReversal")
-  lines              JournalLine[]
-  paymentAllocations PaymentAllocation[]
-  disbursements      Disbursement[]
-  savingsAccruals    SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
+  postedBy            User?                    @relation("JournalEntryPoster", fields: [postedById], references: [id], onDelete: Restrict)
+  reversalOf          JournalEntry?            @relation("JournalReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversedBy          JournalEntry?            @relation("JournalReversal")
+  lines               JournalLine[]
+  paymentAllocations  PaymentAllocation[]
+  disbursements       Disbursement[]
+  savingsAccruals     SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
   reconciliationItems BankReconciliationItem[] // P3-10
 
   @@index([sourceType, sourceId])
@@ -1742,12 +1742,12 @@ model PaymentSubmission {
   confirmedById          String?
   valueDate              DateTime?               @db.Date
 
-  member               User                @relation("MemberPaymentSubmissions", fields: [memberId], references: [id], onDelete: Restrict)
-  receivingBankAccount SocietyBankAccount? @relation(fields: [receivingBankAccountId], references: [id], onDelete: Restrict)
-  receiptFile          StoredFile?         @relation("ReceiptStoredFile", fields: [receiptFileId], references: [id], onDelete: Restrict)
-  confirmedBy          User?               @relation("PaymentSubmissionConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
-  resubmissionOf       PaymentSubmission?  @relation("SubmissionResubmissions", fields: [resubmissionOfId], references: [id], onDelete: Restrict)
-  resubmissions        PaymentSubmission[] @relation("SubmissionResubmissions")
+  member               User                 @relation("MemberPaymentSubmissions", fields: [memberId], references: [id], onDelete: Restrict)
+  receivingBankAccount SocietyBankAccount?  @relation(fields: [receivingBankAccountId], references: [id], onDelete: Restrict)
+  receiptFile          StoredFile?          @relation("ReceiptStoredFile", fields: [receiptFileId], references: [id], onDelete: Restrict)
+  confirmedBy          User?                @relation("PaymentSubmissionConfirmer", fields: [confirmedById], references: [id], onDelete: Restrict)
+  resubmissionOf       PaymentSubmission?   @relation("SubmissionResubmissions", fields: [resubmissionOfId], references: [id], onDelete: Restrict)
+  resubmissions        PaymentSubmission[]  @relation("SubmissionResubmissions")
   targets              SubmissionTarget[]
   payment              Payment?
   matchedDeposit       UnidentifiedDeposit? // P3-10
@@ -2248,4 +2248,51 @@ model BankStatementPosting {
   @@index([status, requestedAt])
   @@index([valueDate])
   @@map("bank_statement_postings")
+}
+
+// ─── P4-04: scheduled jobs ────────────────────────────────────────────────────
+
+enum JobRunStatus {
+  RUNNING // started; `cursor` says where the next invocation resumes
+  SUCCEEDED
+  FAILED // gave up after the retry limit, or superseded by a later run
+}
+
+/// One run of one job for one run key (a Lagos calendar day for daily jobs, a UTC minute for
+/// frequent ones). Several cron invocations can advance the same run (bounded batches); the
+/// cursor is where the next one resumes. Counts and error summaries only — no personal data.
+model JobRun {
+  id               String       @id @default(uuid())
+  jobName          String
+  runKey           String
+  /// Lagos date the job works as of (YYYY-MM-DD)
+  asOf             String
+  status           JobRunStatus @default(RUNNING)
+  cursor           String?
+  invocations      Int          @default(0)
+  attempts         Int          @default(0) // failed invocations so far
+  recordsProcessed Int          @default(0)
+  recordsFailed    Int          @default(0)
+  errorMessage     String?
+  /// Job summary counts (no names, emails or account numbers)
+  metadata         Json?
+  trigger          String       @default("CRON")
+  startedAt        DateTime     @default(now())
+  lastProgressAt   DateTime     @default(now())
+  finishedAt       DateTime?
+
+  @@unique([jobName, runKey])
+  @@index([jobName, status, finishedAt])
+  @@index([startedAt])
+  @@map("job_runs")
+}
+
+/// At most one holder per job: an overlapping trigger cannot process the same job at once.
+model JobLease {
+  jobName         String   @id
+  lockedBy        String
+  leaseAcquiredAt DateTime @default(now())
+  leaseExpiresAt  DateTime
+
+  @@map("job_leases")
 }

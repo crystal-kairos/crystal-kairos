@@ -8,14 +8,15 @@ import {
 import { lagosToday, parseDateOnly, toLagosDateString } from '@/lib/domain/dates'
 import { roundMoney } from '@/lib/domain/money'
 import { applyWallet } from '@/lib/services/wallet.service'
+import type { JobBatchOptions, JobBatchResult } from '@/lib/jobs/batch'
 
-export interface WalletAutoApplyJobOptions {
+export interface WalletAutoApplyJobOptions extends JobBatchOptions {
   asOf?: Date | string
   batchSize?: number
   actorId?: string | null
 }
 
-export interface WalletAutoApplyJobSummary {
+export interface WalletAutoApplyJobSummary extends JobBatchResult {
   asOf: string
   membersChecked: number
   membersApplied: number
@@ -48,6 +49,7 @@ export async function runWalletAutoApplyJob(
         status: {
           in: [LoanStatus.DISBURSED, LoanStatus.ACTIVE, LoanStatus.OVERDUE],
         },
+        ...(options.memberIds ? { userId: { in: options.memberIds } } : {}),
       },
     },
     select: {
@@ -67,6 +69,7 @@ export async function runWalletAutoApplyJob(
         group: {
           status: EAjoStatus.ACTIVE,
         },
+        ...(options.memberIds ? { userId: { in: options.memberIds } } : {}),
       },
     },
     select: {
@@ -82,15 +85,22 @@ export async function runWalletAutoApplyJob(
       ...dueLoanBorrowers.map((r) => r.loan.userId),
       ...dueEAjoParticipants.map((r) => r.eajoMember.userId),
     ]),
-  ).sort()
+  )
+    .sort()
+    // P4-04: resume after the last member handled by the previous call (member ids are the cursor).
+    .filter((id) => !options.afterId || id > options.afterId)
+  const limit = options.limit ?? Number.POSITIVE_INFINITY
+  const thisCall = candidateMemberIds.slice(0, Number.isFinite(limit) ? limit : undefined)
+  const nextCursor =
+    thisCall.length < candidateMemberIds.length ? (thisCall[thisCall.length - 1] ?? options.afterId ?? '') : null
 
   let membersChecked = 0
   let membersApplied = 0
   let paymentsCreated = 0
   let totalAmountApplied = 0
 
-  for (let i = 0; i < candidateMemberIds.length; i += batchSize) {
-    const chunk = candidateMemberIds.slice(i, i + batchSize)
+  for (let i = 0; i < thisCall.length; i += batchSize) {
+    const chunk = thisCall.slice(i, i + batchSize)
     for (const memberId of chunk) {
       membersChecked++
       const res = await applyWallet({
@@ -120,5 +130,6 @@ export async function runWalletAutoApplyJob(
     appliedMembers: membersApplied,
     paymentsCreated,
     totalAmountApplied,
+    nextCursor,
   }
 }

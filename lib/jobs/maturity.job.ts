@@ -9,23 +9,35 @@ import { lockMembers } from '@/lib/db/concurrency'
 import { lagosToday, parseDateOnly } from '@/lib/domain/dates'
 import { matureSavingsPlan, type SavingsNotice } from '@/lib/services/savings.service'
 import { deliverSavingsNotices } from '@/lib/services/savings-notifications'
-import type { SavingsJobOptions } from '@/lib/jobs/savings-expiry.job'
+import { savingsMemberScope, type SavingsJobOptions } from '@/lib/jobs/savings-expiry.job'
+import { forEachInBatches, idAfter } from '@/lib/jobs/batch'
 
 export async function runSavingsMaturityJob(options: SavingsJobOptions = {}) {
   const db = options.db ?? prisma
   const asOf = options.asOf ?? lagosToday()
-  const candidates = await db.savings.findMany({
-    where: { status: SavingsStatus.ACTIVE, maturityDate: { lte: parseDateOnly(asOf) } },
-    select: { id: true, userId: true },
-  })
   const notices: SavingsNotice[] = []
-  for (const c of candidates) {
-    const notice = await db.$transaction(async (tx) => {
-      await lockMembers(tx, [c.userId])
-      return matureSavingsPlan(tx, c.id, asOf)
-    })
-    if (notice) notices.push(notice)
-  }
+  const { nextCursor } = await forEachInBatches(
+    options,
+    (after, take) =>
+      db.savings.findMany({
+        where: {
+          status: SavingsStatus.ACTIVE,
+          maturityDate: { lte: parseDateOnly(asOf) },
+          ...savingsMemberScope(options),
+          ...idAfter(after),
+        },
+        select: { id: true, userId: true },
+        orderBy: { id: 'asc' },
+        take,
+      }),
+    async (c) => {
+      const notice = await db.$transaction(async (tx) => {
+        await lockMembers(tx, [c.userId])
+        return matureSavingsPlan(tx, c.id, asOf)
+      })
+      if (notice) notices.push(notice)
+    },
+  )
   await deliverSavingsNotices(notices, options.notify)
-  return { asOf, matured: notices.length }
+  return { asOf, matured: notices.length, nextCursor }
 }
