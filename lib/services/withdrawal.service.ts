@@ -24,6 +24,7 @@ import { getLoanAllocationPeriods } from '@/lib/services/loans.service'
 import { getEAjoPeriodOutstanding } from '@/lib/services/schedules.service'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
 import { applyWalletInTx, getWalletSummary } from '@/lib/services/wallet.service'
+import { enqueueWalletWithdrawalNotice } from '@/lib/services/withdrawal-notifications'
 
 /*
  * Wallet withdrawal flow (PR P3-08, §2.11, D-12, A-15, A-19).
@@ -329,6 +330,7 @@ export async function requestWalletWithdrawal(tx: Tx, params: RequestWalletWithd
     },
     tx,
   )
+  await enqueueWalletWithdrawalNotice(tx, withdrawal, 'REQUESTED')
 
   return withdrawal
 }
@@ -460,6 +462,7 @@ export async function approveWalletWithdrawal(
     },
     tx,
   )
+  await enqueueWalletWithdrawalNotice(tx, w, 'APPROVED', { actorId: params.actor.id })
 
   return { withdrawal: await loadWithdrawal(tx, w.id), isReplay: false }
 }
@@ -608,6 +611,7 @@ export async function recordWalletWithdrawalPaid(tx: Tx, params: RecordWalletWit
     },
     tx,
   )
+  await enqueueWalletWithdrawalNotice(tx, w, 'PAID', { actorId: params.actor.id, bankReference, valueDate: valueKey })
 
   return {
     withdrawal: await loadWithdrawal(tx, w.id),
@@ -657,6 +661,7 @@ export async function rejectWalletWithdrawal(
     },
     tx,
   )
+  await enqueueWalletWithdrawalNotice(tx, w, 'REJECTED', { actorId: params.actor.id, reason })
   return loadWithdrawal(tx, w.id)
 }
 
@@ -699,6 +704,7 @@ export async function markWalletWithdrawalFailed(
     },
     tx,
   )
+  await enqueueWalletWithdrawalNotice(tx, w, 'FAILED', { actorId: params.actor.id, reason })
   return loadWithdrawal(tx, w.id)
 }
 

@@ -1,0 +1,156 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { toast } from 'sonner'
+import { CheckCheck } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { markAllNotificationsReadAction, markNotificationReadAction } from '@/models/notifications/actions'
+import type { InAppNotificationItem } from '@/features/notification/channels/in-app.channel'
+
+interface NotificationListProps {
+  items: InAppNotificationItem[]
+  unread: number
+  page: number
+  totalPages: number
+  unreadOnly: boolean
+  /** Base path of this page, e.g. /admin/notifications or /dashboard/<id>/notifications. */
+  basePath: string
+}
+
+const dateFormat = new Intl.DateTimeFormat('en-NG', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Africa/Lagos',
+})
+
+function pageHref(basePath: string, page: number, unreadOnly: boolean) {
+  const params = new URLSearchParams()
+  if (page > 1) params.set('page', String(page))
+  if (unreadOnly) params.set('filter', 'unread')
+  const qs = params.toString()
+  return qs ? `${basePath}?${qs}` : basePath
+}
+
+/** In-app notification list with mark-as-read (P4-02). */
+export function NotificationList({ items, unread, page, totalPages, unreadOnly, basePath }: NotificationListProps) {
+  const router = useRouter()
+  const [pending, startTransition] = useTransition()
+  const [readIds, setReadIds] = useState<Set<string>>(new Set())
+
+  const isRead = (n: InAppNotificationItem) => Boolean(n.readAt) || readIds.has(n.id)
+
+  const markRead = (id: string, then?: () => void) => {
+    startTransition(async () => {
+      const res = await markNotificationReadAction(id)
+      if (!res.success) {
+        toast.error(res.error)
+        return
+      }
+      setReadIds((prev) => new Set(prev).add(id))
+      if (then) then()
+      else router.refresh()
+    })
+  }
+
+  const markAll = () => {
+    startTransition(async () => {
+      const res = await markAllNotificationsReadAction()
+      if (!res.success) {
+        toast.error(res.error)
+        return
+      }
+      setReadIds(new Set(items.map((i) => i.id)))
+      router.refresh()
+    })
+  }
+
+  return (
+    <div className='flex flex-col gap-4'>
+      <div className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='flex gap-2 text-sm'>
+          <Button asChild size='sm' variant={unreadOnly ? 'outline' : 'default'}>
+            <Link href={pageHref(basePath, 1, false)}>All</Link>
+          </Button>
+          <Button asChild size='sm' variant={unreadOnly ? 'default' : 'outline'}>
+            <Link href={pageHref(basePath, 1, true)}>Unread ({unread})</Link>
+          </Button>
+        </div>
+        <Button size='sm' variant='outline' onClick={markAll} disabled={pending || unread === 0}>
+          <CheckCheck className='w-4 h-4' /> Mark all as read
+        </Button>
+      </div>
+
+      {items.length === 0 ? (
+        <p className='text-sm text-muted-foreground py-10 text-center'>
+          {unreadOnly ? 'You have no unread notifications.' : 'You have no notifications yet.'}
+        </p>
+      ) : (
+        <ul className='flex flex-col divide-y divide-outline-variant border border-outline-variant rounded-lg'>
+          {items.map((n) => {
+            const read = isRead(n)
+            return (
+              <li key={n.id} className={`p-4 flex flex-col gap-1 ${read ? '' : 'bg-primary/5'}`}>
+                <div className='flex flex-wrap items-center gap-2'>
+                  {!read ? <span className='w-2 h-2 rounded-full bg-primary' aria-label='Unread' /> : null}
+                  <Badge variant='outline'>{n.label}</Badge>
+                  <span className='font-semibold text-sm'>{n.title}</span>
+                  <span className='text-xs text-muted-foreground ml-auto'>
+                    {dateFormat.format(new Date(n.createdAt))}
+                  </span>
+                </div>
+                <p className='text-sm text-muted-foreground whitespace-pre-line'>{n.message}</p>
+                <div className='flex gap-2 mt-1'>
+                  {n.linkPath ? (
+                    <Button
+                      size='sm'
+                      variant='link'
+                      className='px-0'
+                      disabled={pending}
+                      onClick={() => {
+                        const target = n.linkPath as string
+                        if (read) router.push(target)
+                        else markRead(n.id, () => router.push(target))
+                      }}
+                    >
+                      Open
+                    </Button>
+                  ) : null}
+                  {!read ? (
+                    <Button size='sm' variant='link' className='px-0' disabled={pending} onClick={() => markRead(n.id)}>
+                      Mark as read
+                    </Button>
+                  ) : null}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {totalPages > 1 ? (
+        <div className='flex items-center justify-between text-sm'>
+          {page > 1 ? (
+            <Link className='underline' href={pageHref(basePath, page - 1, unreadOnly)}>
+              Newer
+            </Link>
+          ) : (
+            <span />
+          )}
+          <span className='text-muted-foreground'>
+            Page {page} of {totalPages}
+          </span>
+          {page < totalPages ? (
+            <Link className='underline' href={pageHref(basePath, page + 1, unreadOnly)}>
+              Older
+            </Link>
+          ) : (
+            <span />
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}

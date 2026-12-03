@@ -191,3 +191,14 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** charges, stamp duty or interest the bank posts appear on the statement but have no journal entry, so they show as a reconciliation difference.
 - **Implemented in P3-10:** the difference must be explained in writing before marking the reconciliation `RECONCILED`; nothing is posted.
 - **Resolved (owner, 2026-12-03):** staff may post bank charges (and similar statement-only items) as journal entries **with owner approval**. To be built in a **follow-up PR** (not part of P3-10): staff draft the posting (amount, date, statement line, evidence), the OWNER approves, then Dr an expense account (new ledger account, e.g. `BANK_CHARGES_EXPENSE`) / Cr `COOPERATIVE_CASH` (bank interest the other way); the posting shows in the reconciliation cash list so it can be ticked.
+
+## 12. Notifications (P4-02)
+
+### OQ-31: Which events email staff, and where staff notices go (P4-02)
+- **Context:** The guide asks for email and in-app notifications per recipient but does not say which staff events should also email. Before P4-02 the "new member registered" email went to the single `ADMIN_EMAIL` inbox and was stored against whichever user was OWNER.
+- **Resolved (owner, 2026-12-03): as assumed.**
+  - Staff notices go to each **active** OWNER and each active ADMIN holding the permission that acts on the event (e.g. `PROFILE_CHANGES_REVIEW`, `WALLET_WITHDRAWALS_REVIEW`, the receipt-review permission of the product); one row each. `ADMIN_EMAIL` is no longer read.
+  - New receipts, new profile-change requests and new wallet-withdrawal requests notify staff **in-app only** (an email per receipt would flood inboxes). Review-SLA breaches, new recovery cases, e-ajo payouts becoming due, member registrations, unidentified deposits and settlement actions also email.
+  - Members get every decision about their money in-app **and** by email; the review-shield and withdrawal-received acknowledgements are in-app only. Account lock and deactivation notices are email only (the member cannot sign in to see them).
+  - Rejection reasons written by staff are shown to the member (payment, profile change, loan, e-ajo, withdrawal); the internal reason for a penalty waiver is not.
+- **Where to change:** `features/notification/catalogue.ts` (audience and default channels per event).

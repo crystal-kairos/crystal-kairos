@@ -43,6 +43,11 @@ import {
 } from '@/lib/services/eajo.service'
 import { EAjoMemberStatus } from '@/generated/prisma/enums'
 import { recalculateLatenessInTx } from '@/lib/services/lateness.service'
+import {
+  enqueuePaymentConfirmed,
+  enqueuePaymentRejected,
+  enqueueReceiptSubmitted,
+} from '@/lib/services/payment-notifications'
 import { addDays, formatDateOnly, lagosToday } from '@/lib/domain/dates'
 import { findDepositsLikeReceipt } from '@/lib/services/unidentified-deposit-match'
 
@@ -283,6 +288,10 @@ export async function createPaymentSubmission(
       include: {
         targets: true,
       },
+    }).then(async (created) => {
+      // P4-02: reviewers (in-app) and the member's review-shield notice, in the same transaction.
+      await enqueueReceiptSubmitted(client, created)
+      return created
     })
   }
   const submission =
@@ -894,6 +903,21 @@ export async function confirmPaymentSubmissionInTx(
       tx,
     )
 
+    // P4-02: member notice (outbox row commits with the confirmation).
+    await enqueuePaymentConfirmed(tx, {
+      submissionId: submission.id,
+      submissionNumber: submission.submissionNumber,
+      memberId: submission.memberId,
+      paymentNumber: payment.paymentNumber,
+      confirmedAmount,
+      claimedAmount: submission.claimedAmount,
+      valueDate,
+      paidOn: new Date(submission.paidOn),
+      excessToWallet: allocationResult.excessToWallet,
+      targets: submission.targets,
+      reviewerId: confirmedById,
+    })
+
     return {
       payment,
       allocations: createdAllocations,
@@ -974,6 +998,15 @@ export async function rejectPaymentSubmission(params: {
       },
       tx,
     )
+    await enqueuePaymentRejected(tx, {
+      submissionId: submission.id,
+      submissionNumber: submission.submissionNumber,
+      memberId: submission.memberId,
+      claimedAmount: submission.claimedAmount,
+      rejectionReason,
+      targets: submission.targets,
+      reviewerId,
+    })
     return tx.paymentSubmission.findUniqueOrThrow({ where: { id: submission.id } })
   })
 

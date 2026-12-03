@@ -32,6 +32,7 @@ import { lockMembers } from '@/lib/db/concurrency'
 import { bankProvider } from '@/lib/banking/paystack.provider'
 import { checkNameSimilarity, NameMatchResult } from '@/lib/banking/provider'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
+import { notifySecurityEvent } from '@/lib/services/security-notifications'
 
 assertMockSessionAllowed()
 
@@ -689,6 +690,8 @@ export const deactivateUserAction = async (data: {
       return user
     })
 
+    await notifySecurityEvent(data.userId, 'MEMBER_DEACTIVATED', { actorId: actor.id })
+
     try {
       revalidatePath(`/admin/members/${data.userId}`)
       revalidatePath('/admin/members')
@@ -756,6 +759,8 @@ export const reactivateUserAction = async (data: { userId: string }) => {
         userId: data.userId,
       },
     }).catch(() => {})
+
+    await notifySecurityEvent(data.userId, 'MEMBER_REACTIVATED')
 
     try {
       revalidatePath(`/admin/members/${data.userId}`)

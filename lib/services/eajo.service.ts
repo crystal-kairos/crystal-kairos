@@ -36,6 +36,13 @@ import { generateAndPersistEAjoSchedule, recordEAjoPenaltyAccrual } from '@/lib/
 import { postEajoPayout, postJournalEntry, resolveRepostKey, type JournalLineInput } from '@/lib/services/ledger.service'
 import { assertProductEligibility } from '@/lib/services/profile.service'
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
+import { enqueueGuarantorConsentRequested } from '@/lib/services/loan-notifications'
+import {
+  enqueueEAjoApplicationDecided,
+  enqueueEAjoParticipantCancelled,
+  enqueueEAjoPayoutEligible,
+  enqueueEAjoPayoutStep,
+} from '@/lib/services/eajo-notifications'
 
 /**
  * E-ajo slot-and-payout model (PR P3-05, guide §1.5, §2.1, §2.3, §2.8, §2.12, ASSUMPTION A-09).
@@ -282,6 +289,14 @@ export async function joinEAjoGroup(tx: Tx, params: JoinEAjoGroupParams) {
     },
     tx,
   )
+  await enqueueGuarantorConsentRequested(tx, {
+    reservationId: reservation.id,
+    guarantorId,
+    applicantId: memberId,
+    kind: 'EAJO',
+    amount: reservation.requestedAmount,
+    termsVersion: reservation.termsVersion,
+  })
 
   return { participant, reservation, preview }
 }
@@ -375,6 +390,13 @@ export async function approveEAjoParticipant(tx: Tx, params: { eajoMemberId: str
     },
     tx,
   )
+  await enqueueEAjoApplicationDecided(tx, {
+    eajoMemberId: participant.id,
+    memberId: participant.userId,
+    groupId: group.id,
+    approved: true,
+    actorId: params.actor.id,
+  })
 
   return tx.eAjoMember.findUniqueOrThrow({ where: { id: participant.id } })
 }
@@ -414,6 +436,14 @@ export async function rejectEAjoParticipant(
     },
     tx,
   )
+  await enqueueEAjoApplicationDecided(tx, {
+    eajoMemberId: first.id,
+    memberId: first.userId,
+    groupId: first.groupId,
+    approved: false,
+    reason,
+    actorId: params.actor.id,
+  })
   return tx.eAjoMember.findUniqueOrThrow({ where: { id: first.id } })
 }
 
@@ -679,6 +709,14 @@ export async function refreshEAjoParticipant(
         },
         tx,
       )
+      if (target === EAjoPayoutStatus.ELIGIBLE) {
+        await enqueueEAjoPayoutEligible(tx, {
+          payoutId: payout.id,
+          memberId: state.userId,
+          groupId: state.groupId,
+          actorId: options.actorId ?? null,
+        })
+      }
     }
   }
 
@@ -965,6 +1003,15 @@ export async function cancelEAjoParticipant(
   if (state.status === EAjoMemberStatus.ACTIVE) {
     await completeEAjoGroupIfFinished(tx, state.groupId, params.actor.id)
   }
+  await enqueueEAjoParticipantCancelled(tx, {
+    eajoMemberId: state.id,
+    memberId: state.userId,
+    groupId: state.groupId,
+    reason,
+    refundedToWallet: refunded,
+    penaltiesDeducted,
+    actorId: params.actor.id,
+  })
 
   return { refundedToWallet: refunded, penaltiesDeducted, journalEntryId }
 }
@@ -1125,6 +1172,14 @@ export async function approveEAjoPayout(
     },
     tx,
   )
+  await enqueueEAjoPayoutStep(tx, {
+    payoutId: payout.id,
+    memberId: payout.eajoMember.userId,
+    groupId: payout.eajoMember.groupId,
+    step: 'APPROVED',
+    netPayout: payout.netPayout,
+    actorId: params.actor.id,
+  })
 
   return { payoutId: payout.id, disbursement }
 }
@@ -1291,6 +1346,15 @@ export async function recordEAjoPayoutPaid(tx: Tx, params: RecordEAjoPayoutPaidP
   )
 
   await refreshEAjoParticipant(tx, payout.eajoMemberId, { today, actorId: params.actor.id })
+  await enqueueEAjoPayoutStep(tx, {
+    payoutId: payout.id,
+    memberId: payout.eajoMember.userId,
+    groupId: payout.eajoMember.groupId,
+    step: 'PAID',
+    netPayout: payout.netPayout,
+    valueDate: valueKey,
+    actorId: params.actor.id,
+  })
 
   return { payoutId: payout.id, journalEntryId: entry.id, isReplay: false, singleOperator: dual.singleOperator }
 }

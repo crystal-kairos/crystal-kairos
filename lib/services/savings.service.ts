@@ -26,6 +26,7 @@ import {
   SavingsWithdrawalKind,
   SubmissionPurpose,
   AdminPermission,
+  NotificationEventType,
 } from '@/generated/prisma/enums'
 import { AppError } from '@/lib/errors/app-error'
 import { lockMembers, transition } from '@/lib/db/concurrency'
@@ -60,6 +61,7 @@ import {
   reverseJournalEntry,
 } from '@/lib/services/ledger.service'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { enqueueNotificationsSafely } from '@/features/notification/notification.service'
 import { assertSavingsWithdrawalAllowed } from '@/lib/services/guarantees.service'
 import { createPaymentSubmission } from '@/lib/services/payments.service'
 import type { AllocationPeriodItem, CalculatedAllocation } from '@/lib/services/allocation.service'
@@ -85,6 +87,9 @@ export interface SavingsNotice {
   memberId: string
   subject: string
   message: string
+  /** P4-02: catalogue event and the plan the notice is about (for the in-app link). */
+  event?: 'SAVINGS_MATURED' | 'SAVINGS_PLAN_CANCELLED'
+  savingsId?: string
 }
 
 function asDb(tx: Tx): Db {
@@ -1217,6 +1222,8 @@ export async function expirePendingSavingsPlan(
   )
   return {
     memberId: plan.userId,
+    event: 'SAVINGS_PLAN_CANCELLED',
+    savingsId: plan.id,
     subject: 'Your savings plan was cancelled',
     message: `Your savings plan was cancelled because no first deposit was submitted within ${params.windowDays} days. You can subscribe again at any time; a new plan uses the current rate.`,
   }
@@ -1256,6 +1263,8 @@ export async function matureSavingsPlan(
   )
   return {
     memberId: plan.userId,
+    event: 'SAVINGS_MATURED',
+    savingsId: plan.id,
     subject: 'Your savings plan has matured',
     message: `Your savings plan matured on ${toIsoDate(plan.maturityDate)}. Principal ₦${plan.currentBalance.toFixed(2)} and interest ₦${interest.toFixed(2)} are ready; request a withdrawal when you want to be paid. There is no automatic rollover.`,
   }
@@ -1415,6 +1424,16 @@ export async function approveSavingsWithdrawal(params: { savingsId: string; staf
       },
       tx,
     )
+    // P4-02
+    await enqueueNotificationsSafely(tx, {
+      event: NotificationEventType.PAYOUT_SCHEDULED,
+      recipientIds: [plan.userId],
+      title: 'Savings withdrawal approved',
+      message: 'Your savings withdrawal was approved. The money will be sent to your bank account, and you will be told when it has been paid.',
+      link: { member: `savings/${plan.id}` },
+      dedupeKey: `savings-withdrawal-approved:${plan.withdrawalDisbursement.id}`,
+      triggeredBy: params.staff.id,
+    })
     return { savingsId: plan.id, disbursementId: plan.withdrawalDisbursement.id }
   })
 }
@@ -1585,6 +1604,19 @@ export async function confirmSavingsWithdrawalPayout(input: ConfirmSavingsPayout
       },
       tx,
     )
+    // P4-02
+    await enqueueNotificationsSafely(tx, {
+      event: NotificationEventType.PAYOUT_DISBURSED,
+      recipientIds: [plan.userId],
+      title: 'Savings withdrawal paid',
+      message:
+        `₦${principal.plus(interest).toFixed(2)} from your savings plan (principal ₦${principal.toFixed(2)}, ` +
+        `interest ₦${new Prisma.Decimal(interest).toFixed(2)}) was sent to your bank account on ${toIsoDate(valueDate)} ` +
+        `(bank reference ${bankReference}).`,
+      link: { member: `savings/${plan.id}` },
+      dedupeKey: `savings-withdrawal-paid:${disbursement.id}`,
+      triggeredBy: input.staff.id,
+    })
     return { savingsId: plan.id, disbursementId: disbursement.id, journalEntryId }
   })
 }
@@ -1642,6 +1674,22 @@ export async function cancelSavingsWithdrawal(
       },
       tx,
     )
+    if (!params.memberId) {
+      // P4-02: staff rejected the member's withdrawal request.
+      await enqueueNotificationsSafely(tx, {
+        event: NotificationEventType.PAYOUT_SCHEDULED,
+        recipientIds: [plan.userId],
+        title: 'Savings withdrawal not approved',
+        message: `Your savings withdrawal request was not approved.
+
+Reason: ${reason}
+
+Your plan continues as before.`,
+        link: { member: `savings/${plan.id}` },
+        dedupeKey: `savings-withdrawal-rejected:${plan.withdrawalDisbursement.id}`,
+        triggeredBy: params.actorId,
+      })
+    }
     return { savingsId: plan.id, status: back }
   })
 }

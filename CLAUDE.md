@@ -421,8 +421,9 @@ performance work (P5-03) waits for it.
   - **P3-10 (done in P3-10):** suspense-matched payments (`SUSPENSE_MATCH`) reverse through the same cascade; reversing their journal
     credits `SUSPENSE_UNIDENTIFIED` back and the deposit returns to `UNMATCHED`.
   - **P3-11:** settlement payouts need their own reversal path in `reverseDisbursement`.
-  - **P4-02:** notices are emails via `deliverReversalNotices` (`lib/services/reversal-notifications.ts`): member (what was reversed,
-    any shortfall), guarantors whose guarantee is held again, recovery payers refunded. Add in-app copies; staff alerts for new
+  - Notices go through `deliverReversalNotices` (`lib/services/reversal-notifications.ts`) after commit: member (what was reversed,
+    any shortfall), guarantors whose guarantee is held again, recovery payers refunded. Since P4-02 they are outbox
+    `REVERSAL_PERFORMED` notifications (in-app + email, `dedupeKey`/`memberPath` on `ReversalNotice`). Staff alerts for new
     `CapacityBreachAlert` / `ManualCorrectionTask` rows are only on `/admin/reversals` for now.
   - **P5-01:** invariants: `REVERSAL_SHORTFALL_RECEIVABLE` per member ≥ 0; a reversed payment has no `ACTIVE` allocation; each original
     payment journal has at most one reversal.
@@ -442,15 +443,39 @@ performance work (P5-03) waits for it.
     that offline transfer (no `Disbursement`). OQ-29 — one society bank account. OQ-30 — bank charges may be posted with owner
     approval: **follow-up PR** (not a guide step yet; suggested branch `feat/p3-10b-bank-charges`, after P3-10 is merged): staff draft,
     OWNER approves, Dr a new bank-charges expense account / Cr `COOPERATIVE_CASH`, shown in the reconciliation cash list.
-  - **P4-04:** nothing to register; the ageing check is a query (`getAgeingUnmatchedDeposits`, setting
-    `unidentifiedDepositAlertDays` = 7) shown on `/admin` and the reconciliation pages. **P4-02:** add the staff notification
-    "unidentified deposit unmatched too long" on top of that query; a deposit assigned/matched to a member sends no member notice yet.
+  - **P4-04:** the ageing check is a query (`getAgeingUnmatchedDeposits`, setting `unidentifiedDepositAlertDays` = 7) shown on
+    `/admin` and the reconciliation pages; P4-02 added the staff notice job `runUnidentifiedDepositAgeingJob` (register it daily).
   - **P5-01:** invariant: `SUSPENSE_UNIDENTIFIED` balance = sum of `UNMATCHED` deposits; each deposit has exactly one
     `suspense-deposit:{id}` entry and at most one exit (payment or refund).
   - **P5-04 / P5-05:** the export (`buildReconciliationExportCsv`) covers §4.3's daily reconciliation export; runbook for
     unidentified deposits should describe record → match/assign/refund and the reconciliation close rules.
   - New audit codes `RECONCILIATION.*`; new sequence prefix `UDP` (`lockSequence(tx, 'UDP')`; assignment also takes `SUB`
     then `PAY` inside confirmation).
+
+- **From P4-02 (notifications):**
+  - **How to notify:** inside a business transaction call `enqueueNotificationsSafely(tx, input)`
+    (`features/notification/notification.service.ts`; savepoint, never fails the transaction); outside one call
+    `notify(input)` (never throws). Input = `{ event, recipientIds, title, message (plain text), link: { member, staff,
+    account }, dedupeKey, triggeredBy }`. One row per recipient × channel; audience and default channels per event are
+    in `features/notification/catalogue.ts` (MEMBER events drop staff recipients and vice versa). Staff recipients:
+    `getStaffRecipientIds([permission…], tx)` (active owners + admins with the grant). Import from the module paths,
+    not `@/features/notification` (some tests mock the index). `sendEmail` stays for one-off account emails and refuses
+    address lists. Per-product builders: `lib/services/{payment,loan,eajo,withdrawal,profile-change,security}-notifications.ts`.
+  - **P4-04:** register `runNotificationDispatchJob({ now })` (`lib/jobs/notification-dispatch.job.ts`) every few
+    minutes: it sends PENDING emails left by jobs/scripts (`after()` only works inside a request) and retries FAILED
+    ones (back-off 5/10/20/40 min, 5 attempts). Due reminders (`DUE_DATE_UPCOMING`) and penalty notices
+    (`PENALTY_CHARGED`, ideally a daily digest) are catalogue events with no sender yet — P4-04's jobs send them.
+    Also register `runUnidentifiedDepositAgeingJob({ today })` (`lib/jobs/unidentified-deposit-ageing.job.ts`) daily:
+    it flags each `UNMATCHED` deposit older than `unidentifiedDepositAlertDays` once (`RECONCILIATION.DEPOSIT_AGEING_FLAGGED`)
+    and sends `RECONCILIATION_MANAGE` staff one `UNIDENTIFIED_DEPOSIT_AGEING` notice per run that flags new ones.
+  - **P3-10 (done here):** assigned/matched deposits notify the member through payment confirmation (`PAYMENT_CONFIRMED`);
+    the ageing alert is the job above. **P3-11:** `SETTLEMENT_CASE_ACTION`
+    to `SETTLEMENT_MANAGE` staff. **P4-05:** `ADMIN_BROADCAST` (one row per recipient). **P4-07:** `POLICY_UPDATE`.
+  - **P4-03:** email bodies are rendered by `templates/notification-email.ts` at enqueue time and stored in `body`
+    (what was sent); template editing replaces that renderer, keep values escaped.
+  - **P4-06:** the unread badge is read in the dashboard layouts (`countUnreadInApp`); live refresh can poll it.
+  - Notifications cascade-delete with their recipient (FK `onDelete: Cascade`); `REVIEW_SHIELD_LIFTED` is folded into
+    the `PAYMENT_REJECTED` message. OQ-31 resolved (which staff events email, `ADMIN_EMAIL` retired).
 
 ### Status
 
@@ -468,7 +493,7 @@ performance work (P5-03) waits for it.
 | P3-08 | Done | Wallet withdrawals in `lib/services/withdrawal.service.ts`, member `/dashboard/<id>/wallet`, admin `/admin/wallet-withdrawals` (ageing alert); OQ-25, OQ-26 resolved; see hand-over notes |
 | P3-09 | Done | Reversal cascade `lib/services/reversal.service.ts`, payout reversals `disbursement-reversal.service.ts`, `/admin/reversals` (capacity alerts, OWNER correction tasks); A-13 owner threshold ₦500,000 / 30 days, owner acts alone (OQ-27); see hand-over notes |
 | P3-10 | Done | Unidentified deposits (`lib/services/reconciliation.service.ts`, `/admin/reconciliation/unidentified`) assigned/matched as `SUSPENSE_MATCH` payments funded from suspense via `confirmPaymentSubmissionInTx` (reversal returns the deposit to `UNMATCHED`), offline refunds recorded on the deposit (OQ-28); bank reconciliation per statement date with ticks (`/admin/reconciliation`), CSV export `/api/admin/reconciliation/export`; OQ-28, OQ-29 resolved; bank charges (OQ-30) in a follow-up PR; see hand-over notes |
-| P4-02 | Not started | |
+| P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-31 resolved; see hand-over notes |
 | P3-11 | Not started | |
 | P4-03 | Not started | |
 | P4-04 | Not started | |
@@ -523,7 +548,7 @@ su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'postgres';\" -c 'CREATE 
 ```
 
 Create `.env` (git-ignored) from `.env.test.example` and add dummy values for
-`RESEND_API_KEY`, `ADMIN_EMAIL`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `NEXT_PUBLIC_APP_URL` and
+`RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`, `NEXT_PUBLIC_APP_URL` and
 `MFA_ENCRYPTION_KEY` (`openssl rand -base64 32`) — modules read these at import time. Leave
 `PAYSTACK_SECRET_KEY` unset to use the deterministic mock bank resolver.
 

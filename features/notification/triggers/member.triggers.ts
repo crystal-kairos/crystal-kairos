@@ -1,19 +1,18 @@
-'use server'
-
+// Server-only (no 'use server': these must not be callable from the browser).
 import { prisma } from '@/lib/prisma'
 import { getRequiredEnv } from '@/lib/env'
 import { render } from 'react-email'
 import { MemberRegisteredEmail } from '../templates/system/member-registered'
 import { format } from 'date-fns'
 import { sendEmail } from '../channels/email.channel'
-import { NotificationEventType, UserRole } from '@/generated/prisma/enums'
-import MemberRegisteredAdminEmail from '../templates/system/member-registered-admin'
+import { AdminPermission, NotificationEventType } from '@/generated/prisma/enums'
+import { notify } from '../notification.service'
+import { getStaffRecipientIds } from '../recipients'
 import MembershipRejectedEmail from '../templates/system/membership-rejected'
 import MembershipApprovedEmail from '../templates/system/membership-approved'
 
 export const onMemberRegistered = async (userId: string) => {
   const appUrl = getRequiredEnv('NEXT_PUBLIC_APP_URL')
-  const adminEmail = getRequiredEnv('ADMIN_EMAIL')
 
   const user = await prisma.user.findUnique({
     where: {
@@ -39,27 +38,17 @@ export const onMemberRegistered = async (userId: string) => {
     recipientId: user.id,
   })
 
-  // 2. Email to the admin
-  const adminHtml = await render(
-    MemberRegisteredAdminEmail({
-      name: user.name,
-      email: user.email,
-      url: `${appUrl}/admin/members`,
-    }),
-  )
-
-  const owner = await prisma.user.findFirst({
-    where: {
-      role: UserRole.OWNER,
-    },
-  })
-
-  await sendEmail({
-    to: adminEmail,
-    subject: 'New Member Registered - Crystal Kairos',
-    html: adminHtml,
-    type: NotificationEventType.MEMBER_REGISTERED,
-    recipientId: owner?.id || user.id,
+  // 2. Staff who approve members: one in-app + one email notification each (P4-02). Replaces the
+  //    single ADMIN_EMAIL message, which was stored against whichever user happened to be OWNER.
+  const staffIds = await getStaffRecipientIds([AdminPermission.MEMBERS_APPROVE])
+  await notify({
+    event: NotificationEventType.MEMBER_REGISTERED,
+    recipientIds: staffIds,
+    title: 'New membership application',
+    message: `${user.name} applied for membership and is waiting for review.`,
+    link: { staff: '/admin/members' },
+    dedupeKey: `member-registered:${user.id}`,
+    triggeredBy: user.id,
   })
 }
 
