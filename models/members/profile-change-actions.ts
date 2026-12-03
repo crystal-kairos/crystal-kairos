@@ -20,6 +20,7 @@ import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { requireStepUp } from '@/lib/authz/step-up'
 import { lockMembers, transition } from '@/lib/db/concurrency'
 import { recordAuditEvent, AuditAction } from '@/lib/services/audit.service'
+import { enqueueProfileChangeRequested } from '@/lib/services/profile-change-notifications'
 import { bankProvider } from '@/lib/banking/paystack.provider'
 import { checkNameSimilarity } from '@/lib/banking/provider'
 import {
@@ -167,6 +168,11 @@ export const requestPrimaryBankAccountChangeAction = async (
         tx,
       )
 
+      await enqueueProfileChangeRequested(tx, {
+        requestId: created.id,
+        memberId: actor.id,
+        changeType: created.changeType,
+      })
       return created
     })
 
@@ -315,6 +321,11 @@ export const requestBankDetailsChangeAction = async (
         tx,
       )
 
+      await enqueueProfileChangeRequested(tx, {
+        requestId: created.id,
+        memberId: actor.id,
+        changeType: created.changeType,
+      })
       return created
     })
 
@@ -411,6 +422,11 @@ export const requestNextOfKinChangeAction = async (
         tx,
       )
 
+      await enqueueProfileChangeRequested(tx, {
+        requestId: created.id,
+        memberId: actor.id,
+        changeType: created.changeType,
+      })
       return created
     })
 

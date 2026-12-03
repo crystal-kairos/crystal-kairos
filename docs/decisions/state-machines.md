@@ -360,7 +360,25 @@ stateDiagram-v2
 
 **Bank reconciliation:** `OPEN → RECONCILED` (difference zero and every cash entry of the period ticked, or an explanation ≥ 10 characters) or `OPEN → DISCREPANCY` (needs a difference or unticked entries and an explanation); `DISCREPANCY` can be edited and then closed as `RECONCILED`. `RECONCILED` is final. One record per statement date. The page shows the live ledger balance and flags entries back-dated after the record was saved.
 
-### 2.9C Bank charges and interest (`BankStatementPostingStatus`) — P3-10B, owner decision OQ-30
+### 2.9C Notification delivery (`NotificationStatus`, P4-02)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: EMAIL row enqueued (in the business transaction)
+    [*] --> DELIVERED: IN_APP row enqueued (visible at once; readAt = user-visible read state)
+    PENDING --> SENT: Provider accepted (claim by conditional update; idempotency key notification/<id>)
+    PENDING --> FAILED: Provider error / network error (retryable while attemptCount < 5)
+    FAILED --> SENT: Retry after back-off 5/10/20/40 min (same row, same key)
+    SENT --> DELIVERED: Signed webhook email.delivered
+    SENT --> READ: Webhook opened/clicked
+    SENT --> FAILED: Webhook bounced/complained/suppressed/failed (retryable = false)
+```
+
+- An accepted API call never marks a row `DELIVERED`; only the verified webhook does.
+- Each attempt claims the row with `updateMany` on (`status`, `attemptCount`), so two dispatchers never send it twice.
+- In-app rows never change `status`; marking read sets `readAt` and only for the recipient's own row.
+
+### 2.9D Bank charges and interest (`BankStatementPostingStatus`) — P3-10B, owner decision OQ-30
 
 ```mermaid
 stateDiagram-v2

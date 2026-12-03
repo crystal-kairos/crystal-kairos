@@ -19,6 +19,7 @@ import {
   BankReconciliationStatus,
   LedgerAccountType,
   LoanStatus,
+  NotificationEventType,
   PaymentPeriodStatus,
   PaymentSource,
   PaymentSubmissionStatus,
@@ -47,6 +48,8 @@ import {
   updateBankReconciliation,
 } from '@/lib/services/reconciliation.service'
 import { setSocietySetting } from '@/lib/services/society-settings.service'
+import { runUnidentifiedDepositAgeingJob } from '@/lib/jobs/unidentified-deposit-ageing.job'
+import { AuditAction } from '@/lib/services/audit.service'
 import * as reconciliationActions from '@/models/reconciliation/actions'
 import * as reconciliationQueries from '@/models/reconciliation/query'
 
@@ -671,6 +674,46 @@ describe('P3-10 — Unidentified deposits and bank reconciliation (D-20, A-20)',
     const after = await getAgeingUnmatchedDeposits(prisma, today)
     expect(after.alertDays).toBe(7)
     expect(after.count).toBe(before.count + 1)
+  })
+
+  it('P4-02: the ageing job flags each overdue deposit once and notifies reconciliation staff', async () => {
+    const old = await record({ amount: 410, valueDate: addDays(today, -9).toISOString().slice(0, 10) })
+    const fresh = await record({ amount: 420, valueDate: addDays(today, -3).toISOString().slice(0, 10) })
+
+    const first = await runUnidentifiedDepositAgeingJob({ today })
+    expect(first.depositIds).toContain(old.id)
+    expect(first.depositIds).not.toContain(fresh.id)
+    const flags = () =>
+      prisma.auditEvent.count({
+        where: { action: AuditAction.UNIDENTIFIED_DEPOSIT_AGEING_FLAGGED, entityId: { in: [old.id, fresh.id] } },
+      })
+    expect(await flags()).toBe(1)
+
+    const notices = await prisma.notification.findMany({
+      where: { recipientId: staff.id, type: NotificationEventType.UNIDENTIFIED_DEPOSIT_AGEING },
+    })
+    expect(notices.map((x) => x.channel).sort()).toEqual(['EMAIL', 'IN_APP'])
+    const inApp = notices.find((x) => x.channel === 'IN_APP')
+    expect(inApp?.linkPath).toBe('/admin/reconciliation/unidentified')
+    expect(inApp?.body).toContain('unmatched for more than 7 days')
+
+    // A second run the same day flags nothing new and sends nothing new.
+    const second = await runUnidentifiedDepositAgeingJob({ today })
+    expect(second.depositIds).not.toContain(old.id)
+    expect(await flags()).toBe(1)
+    if (second.newlyFlagged === 0) {
+      expect(
+        await prisma.notification.count({
+          where: { recipientId: staff.id, type: NotificationEventType.UNIDENTIFIED_DEPOSIT_AGEING },
+        }),
+      ).toBe(notices.length)
+    }
+
+    // Six days later the newer deposit is overdue too and is flagged on its own.
+    const later = await runUnidentifiedDepositAgeingJob({ today: addDays(today, 6).toISOString().slice(0, 10) })
+    expect(later.depositIds).toContain(fresh.id)
+    expect(later.depositIds).not.toContain(old.id)
+    expect(await flags()).toBe(2)
   })
 
   it('actions need RECONCILIATION_MANAGE; refunds need step-up', async () => {

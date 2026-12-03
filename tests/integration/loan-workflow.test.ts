@@ -440,6 +440,22 @@ describe('P3-04 loan workflow (integration)', { timeout: 30000 }, () => {
     expect(guarantee.state).toBe(GuaranteeState.CONSENTED)
     expect(guarantee.consentedAmount.toNumber()).toBe(150000)
     expect(guarantee.termsVersion).toBe(2)
+
+    // P4-02: guarantor asked twice (consent, then re-consent), borrower told about both decisions
+    // and the offer; each to their own dashboard.
+    const types = async (userId: string) =>
+      (
+        await prisma.notification.findMany({
+          where: { recipientId: userId, channel: 'IN_APP' },
+          orderBy: { createdAt: 'asc' },
+        })
+      ).map((n) => n.type)
+    expect(await types(guarantor.id)).toEqual(['GUARANTOR_CONSENT_REQUESTED', 'GUARANTOR_RECONSENT_REQUESTED'])
+    expect(await types(borrower.id)).toEqual(['GUARANTOR_DECISION', 'LOAN_OFFER_READY', 'GUARANTOR_DECISION'])
+    const offer = await prisma.notification.findFirstOrThrow({
+      where: { recipientId: borrower.id, type: 'LOAN_OFFER_READY', channel: 'IN_APP' },
+    })
+    expect(offer.linkPath).toBe(`/dashboard/${borrower.id}/loans/${loanId}`)
   })
 
   it('a guarantor declining the revised terms ends the offer and releases the reservation', async () => {

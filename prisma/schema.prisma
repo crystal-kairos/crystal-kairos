@@ -96,6 +96,53 @@ enum NotificationEventType {
   PASSWORD_SET
   // Admin-triggered
   CUSTOM
+  // P4-02 catalogue (one recipient per notification row; audience rules in features/notification/catalogue.ts)
+  PROFILE_CHANGE_REQUESTED
+  PROFILE_CHANGE_DECIDED
+  GUARANTOR_CONSENT_REQUESTED
+  GUARANTOR_RECONSENT_REQUESTED
+  GUARANTOR_DECISION
+  RECEIPT_SUBMITTED
+  PAYMENT_CONFIRMED
+  PAYMENT_REJECTED
+  PAYMENT_VALUE_DATE_CHANGED
+  PAYMENT_REVIEW_OVERDUE
+  DUE_DATE_UPCOMING
+  PENALTY_CHARGED
+  PENALTY_WAIVED
+  REVIEW_SHIELD_APPLIED
+  REVIEW_SHIELD_LIFTED
+  LOAN_APPLICATION_DECIDED
+  LOAN_OFFER_READY
+  LOAN_OFFER_EXPIRED
+  PAYOUT_SCHEDULED
+  PAYOUT_DISBURSED
+  SAVINGS_MATURED
+  SAVINGS_PLAN_EXPIRING
+  SAVINGS_PLAN_CANCELLED
+  RECOVERY_CASE_OPENED
+  RECOVERY_FINAL_NOTICE
+  RECOVERY_EXECUTED
+  WALLET_WITHDRAWAL_REQUESTED
+  WALLET_WITHDRAWAL_APPROVED
+  WALLET_WITHDRAWAL_PAID
+  WALLET_WITHDRAWAL_REJECTED
+  EAJO_APPLICATION_DECIDED
+  EAJO_PARTICIPANT_CANCELLED
+  EAJO_PAYOUT_ELIGIBLE
+  EAJO_PAYOUT_APPROVED
+  EAJO_PAYOUT_PAID
+  UNIDENTIFIED_DEPOSIT_AGEING
+  REVERSAL_PERFORMED
+  SETTLEMENT_CASE_ACTION
+  MEMBER_DEACTIVATED
+  MEMBER_REACTIVATED
+  ACCOUNT_LOCKED
+  ACCOUNT_UNLOCKED
+  MFA_ENROLLED
+  MFA_RESET
+  POLICY_UPDATE
+  ADMIN_BROADCAST
 }
 
 // E-AJO ENUMS
@@ -670,20 +717,41 @@ model Notification {
   templateId String?
   variables  Json? // snapshot of variables used
 
+  // P4-02: short headline shown in the in-app list, and the authenticated in-app destination
+  // (a relative path such as /dashboard/<memberId>/loans/<id> or /admin/recovery/<id>).
+  title    String?
+  linkPath String?
+  // P4-02: idempotency per business event; one row per (dedupeKey, recipient, channel).
+  dedupeKey String?
+
   // Metadata
   externalId  String? // e.g. Resend message ID
-  errorMsg    String?
+  errorMsg    String? // redacted provider/delivery error
+  // User-visible state (in-app): readAt. Provider state (email): status + timestamps below.
   readAt      DateTime?
   sentAt      DateTime?
   deliveredAt DateTime?
 
+  // P4-02 delivery attempts (email): attempts so far, last attempt, redacted failure code and
+  // whether the failure may be retried (a bounce/complaint is permanent).
+  attemptCount  Int       @default(0)
+  lastAttemptAt DateTime?
+  failedAt      DateTime?
+  failureCode   String?
+  retryable     Boolean   @default(true)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  recipient User                  @relation("ReceivedNotifications", fields: [recipientId], references: [id])
-  triggerer User?                 @relation("TriggeredNotifications", fields: [triggeredBy], references: [id])
+  // P4-02: a notification belongs to its recipient (removed with the user; users are normally
+  // soft-deactivated, never deleted); the trigger-er is only a reference.
+  recipient User                  @relation("ReceivedNotifications", fields: [recipientId], references: [id], onDelete: Cascade)
+  triggerer User?                 @relation("TriggeredNotifications", fields: [triggeredBy], references: [id], onDelete: SetNull)
   template  NotificationTemplate? @relation(fields: [templateId], references: [id])
 
+  @@unique([dedupeKey, recipientId, channel])
+  @@index([recipientId, channel, readAt])
+  @@index([channel, status])
   @@map("notifications")
 }
 

@@ -1,47 +1,30 @@
 /**
- * Best-effort reversal notices (P3-09). Uses only the public API of features/notification
- * (P4-02 adds in-app delivery and templates behind the same call). Sent after the transaction
- * commits; a delivery failure never undoes the reversal.
+ * Reversal notices (P3-09, delivered through the P4-02 outbox). Sent after the reversal
+ * transaction commits; `notify` never throws, so a delivery problem never undoes the reversal.
+ * Each notice becomes one in-app and one email notification (catalogue `REVERSAL_PERFORMED`).
  */
-import { prisma } from '@/lib/prisma'
 import { NotificationEventType } from '@/generated/prisma/enums'
-import { sendEmail } from '@/features/notification'
+import { notify } from '@/features/notification/notification.service'
 import type { ReversalNotice } from '@/lib/services/reversal.service'
 
 export type ReversalNotifier = (notice: ReversalNotice, triggeredBy?: string | null) => Promise<void>
 
-function escapeHtml(text: string): string {
-  return text.replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
-  )
-}
-
-export const emailReversalNotice: ReversalNotifier = async (notice, triggeredBy) => {
-  try {
-    const user = await prisma.user.findUnique({ where: { id: notice.recipientId }, select: { email: true, name: true } })
-    if (!user?.email) return
-    await sendEmail({
-      to: user.email,
-      subject: notice.subject,
-      html: `<p>Dear ${escapeHtml(user.name)},</p><p>${escapeHtml(notice.message)}</p><p>Crystal Kairos</p>`,
-      recipientId: notice.recipientId,
-      type: NotificationEventType.CUSTOM,
-      ...(triggeredBy ? { triggeredBy } : {}),
-    })
-  } catch (error) {
-    console.error('Reversal notice could not be sent', {
-      recipientId: notice.recipientId,
-      subject: notice.subject,
-      error: (error as Error)?.message,
-    })
-  }
+export const outboxReversalNotice: ReversalNotifier = async (notice, triggeredBy) => {
+  await notify({
+    event: NotificationEventType.REVERSAL_PERFORMED,
+    recipientIds: [notice.recipientId],
+    title: notice.subject,
+    message: notice.message,
+    link: { member: notice.memberPath ?? '' },
+    ...(notice.dedupeKey ? { dedupeKey: notice.dedupeKey } : {}),
+    triggeredBy: triggeredBy ?? null,
+  })
 }
 
 export async function deliverReversalNotices(
   notices: ReversalNotice[],
   triggeredBy?: string | null,
-  notify: ReversalNotifier = emailReversalNotice,
+  notify: ReversalNotifier = outboxReversalNotice,
 ) {
   for (const n of notices) await notify(n, triggeredBy)
 }

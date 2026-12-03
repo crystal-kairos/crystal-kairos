@@ -22,6 +22,7 @@ import { AppError } from '@/lib/errors/app-error'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
 import { AdminPermission, UserRole } from '@/generated/prisma/enums'
 import { unlockUserAccount } from '@/lib/authz/lockout'
+import { notifySecurityEvent } from '@/lib/services/security-notifications'
 
 /**
  * Initiates MFA setup for the currently authenticated user.
@@ -75,6 +76,7 @@ export async function confirmMfaEnrollmentAction(formData: {
     if (actor.sessionId) {
       await markSessionMfaVerified(actor.sessionId, actor.id)
     }
+    await notifySecurityEvent(actor.id, 'MFA_ENROLLED', { actorId: actor.id })
 
     return {
       success: true,
@@ -215,6 +217,7 @@ export async function resetMfaAction(targetUserId: string) {
     await requireStepUp(actor)
 
     await resetUserMfa(targetUser.id, actor.id)
+    await notifySecurityEvent(targetUser.id, 'MFA_RESET', { actorId: actor.id })
 
     return {
       success: true,
@@ -259,6 +262,7 @@ export async function unlockUserAccountAction(targetUserId: string) {
       operatorRole: actor.role,
       operatorHasMembersApprove: hasMembersApprove,
     })
+    await notifySecurityEvent(targetUserId, 'ACCOUNT_UNLOCKED', { actorId: actor.id })
 
     return {
       success: true,

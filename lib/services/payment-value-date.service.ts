@@ -29,6 +29,7 @@ import { recalculateLatenessInTx } from '@/lib/services/lateness.service'
 import { onSavingsPaymentValueDateChanged, savingsPlansStartedByPayment } from '@/lib/services/savings.service'
 import { canReviewTargets } from '@/lib/services/payment-review.service'
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
+import { enqueuePaymentValueDateChanged } from '@/lib/services/payment-notifications'
 
 export const MIN_VALUE_DATE_REASON_LENGTH = 5
 
@@ -60,7 +61,7 @@ export async function correctPaymentValueDate(input: CorrectPaymentValueDateInpu
   const payment = await db.payment.findUnique({
     where: { id: input.paymentId },
     include: {
-      submission: { select: { id: true, submissionNumber: true, memberId: true, targets: { select: { targetType: true } } } },
+      submission: { select: { id: true, submissionNumber: true, memberId: true, targets: { select: { targetType: true, targetId: true } } } },
     },
   })
   if (!payment) throw new AppError('NOT_FOUND', 'Payment not found.', { statusCode: 404 })
@@ -161,6 +162,17 @@ export async function correctPaymentValueDate(input: CorrectPaymentValueDateInpu
       },
       tx,
     )
+    // P4-02: tell the member (OQ-24: the reason is part of the record they see).
+    await enqueuePaymentValueDateChanged(tx, {
+      paymentId: payment.id,
+      paymentNumber: payment.paymentNumber,
+      memberId: payment.memberId,
+      oldDate: oldValueDate,
+      newDate: input.newValueDate,
+      reason,
+      targets: payment.submission!.targets,
+      actorId: input.actor.id,
+    })
 
     return { paymentId: payment.id, oldValueDate, newValueDate: input.newValueDate, lateness }
   })

@@ -239,62 +239,31 @@ describe('Resend Email Delivery & Idempotency (Integration)', () => {
     })
   })
 
-  it('sending to multiple recipients creates one delivery record per recipient with distinct idempotency keys', async () => {
-    const sendMock = vi.fn().mockImplementation((payload) => {
-      return Promise.resolve({
-        data: { id: `msg_${payload.to[0].replace('@', '_')}` },
-        error: null,
-      })
+  it('refuses a list of several addresses: one notification row belongs to one recipient (P4-02)', async () => {
+    const sendMock = vi.fn().mockResolvedValue({ data: { id: 'msg_x' }, error: null })
+    setResendClient({ emails: { send: sendMock } } as unknown as Resend)
+
+    const before = await prisma.notification.count({ where: { recipientId: testUser.id } })
+    const result = await sendEmail({
+      to: [testUser.email, 'someone-else@example.test'],
+      subject: 'Broadcast Announcement',
+      html: '<p>Broadcast</p>',
+      recipientId: testUser.id,
+      type: NotificationEventType.CUSTOM,
     })
 
-    setResendClient({
-      emails: { send: sendMock },
-    } as unknown as Resend)
-
-    const secondUser = await prisma.user.create({
-      data: {
-        email: `resend-second-${Date.now()}@example.test`,
-        name: 'Second Test Member',
-        username: `second_user_${Date.now()}`,
-      },
-    })
-
-    try {
-      const result = await sendEmail({
-        to: [testUser.email, secondUser.email],
-        subject: 'Broadcast Announcement',
-        html: '<p>Broadcast</p>',
+    expect(result.success).toBe(false)
+    expect(sendMock).not.toHaveBeenCalled()
+    expect(await prisma.notification.count({ where: { recipientId: testUser.id } })).toBe(before)
+    await expect(
+      sendEmail({
+        to: [testUser.email, 'someone-else@example.test'],
+        subject: 'x',
+        html: '<p>x</p>',
         recipientId: testUser.id,
         type: NotificationEventType.CUSTOM,
-      })
-
-      expect(result.success).toBe(true)
-      expect(result.notificationIds).toHaveLength(2)
-
-      // Verify two distinct records in DB
-      const notifs = await prisma.notification.findMany({
-        where: { id: { in: result.notificationIds! } },
-      })
-      expect(notifs).toHaveLength(2)
-      expect(notifs[0].id).not.toBe(notifs[1].id)
-      expect(notifs[0].status).toBe(NotificationStatus.SENT)
-      expect(notifs[1].status).toBe(NotificationStatus.SENT)
-
-      // Provider was called with each distinct idempotency key
-      expect(sendMock).toHaveBeenCalledTimes(2)
-      expect(sendMock.mock.calls[0][1]).toEqual({
-        idempotencyKey: `notification/${notifs[0].id}`,
-      })
-      expect(sendMock.mock.calls[1][1]).toEqual({
-        idempotencyKey: `notification/${notifs[1].id}`,
-      })
-    } finally {
-      await prisma.notification.deleteMany({
-        where: { recipientId: secondUser.id },
-      })
-      await prisma.user.deleteMany({
-        where: { id: secondUser.id },
-      })
-    }
+        throwOnError: true,
+      }),
+    ).rejects.toMatchObject({ code: 'MULTIPLE_RECIPIENTS_NOT_ALLOWED' })
   })
 })

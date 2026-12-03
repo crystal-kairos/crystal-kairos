@@ -145,6 +145,11 @@ export async function POST(req: NextRequest) {
             data: {
               status: NotificationStatus.FAILED,
               errorMsg: redactErrorMessage(`Provider event: ${eventType}`),
+              // P4-02: a provider-reported failure (bounce, complaint, suppression) is permanent;
+              // the dispatch job must not send the same email again.
+              failureCode: `PROVIDER_${eventType.replace('email.', '').toUpperCase()}`,
+              failedAt: eventDate,
+              retryable: false,
             },
           })
           break

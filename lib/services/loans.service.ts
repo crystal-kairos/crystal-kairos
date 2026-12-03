@@ -47,6 +47,12 @@ import { getActiveLoanRateForDuration } from '@/lib/services/rate-policy.service
 import { getSocietySetting } from '@/lib/services/society-settings.service'
 import { requestLoanGuarantor } from '@/lib/services/guarantees.service'
 import {
+  enqueueGuarantorConsentRequested,
+  enqueueLoanDisbursed,
+  enqueueLoanEnded,
+  enqueueLoanOfferReady,
+} from '@/lib/services/loan-notifications'
+import {
   computeLoanSupportNeeded,
   getGuarantorFreeCapacity,
   getLoanEligibilitySummary,
@@ -442,6 +448,14 @@ export async function applyForLoan(input: ApplyForLoanInput) {
       },
       tx,
     )
+    await enqueueGuarantorConsentRequested(tx, {
+      reservationId: reservation.id,
+      guarantorId: guarantor.id,
+      applicantId: member.id,
+      kind: 'LOAN',
+      amount: reservation.requestedAmount,
+      termsVersion: reservation.termsVersion,
+    })
 
     return { loan, reservation, feeAssessment, quote }
   })
@@ -658,6 +672,29 @@ export async function approveLoan(input: ApproveLoanInput) {
       tx,
     )
 
+    await enqueueLoanOfferReady(tx, {
+      loanId: loan.id,
+      borrowerId: loan.userId,
+      principal: quote.principal,
+      termMonths: quote.termMonths,
+      monthlyInstalment: quote.monthlyInstalment,
+      offerExpiresAt,
+      termsChanged,
+      termsVersion: newTermsVersion,
+      actorId: input.actor.id,
+    })
+    if (termsChanged) {
+      await enqueueGuarantorConsentRequested(tx, {
+        reservationId: guarantee.id,
+        guarantorId: guarantee.guarantorId,
+        applicantId: loan.userId,
+        kind: 'LOAN',
+        amount: support.needed,
+        reconsent: true,
+        termsVersion: newTermsVersion,
+      })
+    }
+
     return { loan: updated, termsChanged, quote }
   })
 }
@@ -684,6 +721,13 @@ export async function rejectLoan(params: {
       actorRole: params.actor.role,
       action: AuditAction.LOAN_REJECTED,
       extra: { approvedBy: params.actor.id, approvedAt: new Date() },
+    })
+    await enqueueLoanEnded(tx, {
+      loanId: loan.id,
+      borrowerId: loan.userId,
+      outcome: 'REJECTED',
+      reason,
+      actorId: params.actor.id,
     })
     return tx.loan.findUniqueOrThrow({ where: { id: loan.id } })
   })
@@ -898,6 +942,7 @@ export async function expireLoanOffer(tx: Tx, loanId: string, now: Date) {
     actorId: null,
     action: AuditAction.LOAN_OFFER_EXPIRED,
   })
+  await enqueueLoanEnded(tx, { loanId, borrowerId: loan.userId, outcome: 'EXPIRED' })
   return true
 }
 
@@ -1073,6 +1118,15 @@ export async function disburseLoan(input: DisburseLoanInput) {
       },
       tx,
     )
+
+    await enqueueLoanDisbursed(tx, {
+      loanId: loan.id,
+      borrowerId: loan.userId,
+      amount,
+      valueDate: input.valueDate,
+      firstDueDate: instalments[0]?.dueDate ?? null,
+      actorId: input.actor.id,
+    })
 
     const updated = await tx.loan.findUniqueOrThrow({ where: { id: loan.id } })
     return { loan: updated, disbursement, journalEntryId: journal.id, isReplay: false }

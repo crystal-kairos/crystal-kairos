@@ -17,6 +17,7 @@ import {
   evaluateOwnSavingsLien,
 } from '@/lib/domain/capacity'
 import { createAndStoreConsentEvidence } from './guarantor-evidence.service'
+import { enqueueGuarantorDecision } from './loan-notifications'
 import { computeLoanSupportNeeded } from './loan-capacity.service'
 import { LOAN_PRE_DISBURSEMENT_STATUSES } from '@/lib/domain/loan-workflow'
 
@@ -391,6 +392,15 @@ export async function decideGuarantorRequest(
       },
     })
 
+    await enqueueGuarantorDecision(tx, {
+      reservationId: reservation.id,
+      applicantId: reservation.applicantId,
+      guarantorId: reservation.guarantorId,
+      guaranteeType: reservation.guaranteeType,
+      loanId: reservation.loanId,
+      accepted: false,
+      termsVersion: reservation.termsVersion,
+    })
     return { reservation: updated, evidence }
   }
 
@@ -477,6 +487,15 @@ export async function decideGuarantorRequest(
     },
   })
 
+  await enqueueGuarantorDecision(tx, {
+    reservationId: reservation.id,
+    applicantId: reservation.applicantId,
+    guarantorId: reservation.guarantorId,
+    guaranteeType: reservation.guaranteeType,
+    loanId: reservation.loanId,
+    accepted: true,
+    termsVersion: reservation.termsVersion,
+  })
   return { reservation: updated, evidence }
 }
 
@@ -568,6 +587,16 @@ export async function withdrawGuarantorConsent(
     },
   })
 
+  await enqueueGuarantorDecision(tx, {
+    reservationId: reservation.id,
+    applicantId: reservation.applicantId,
+    guarantorId: reservation.guarantorId,
+    guaranteeType: reservation.guaranteeType,
+    loanId: reservation.loanId,
+    accepted: false,
+    withdrawn: true,
+    termsVersion: reservation.termsVersion,
+  })
   return updated
 }
 
