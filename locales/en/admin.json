@@ -17,7 +17,8 @@
         "activity": "Activities",
         "recovery": "Recovery",
         "payments": "Payments",
-        "payouts": "Payouts"
+        "payouts": "Payouts",
+        "reconciliation": "Reconciliation"
       }
     },
     "mobile-bottom-bar": {

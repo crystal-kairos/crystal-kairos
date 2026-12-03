@@ -1016,15 +1016,15 @@ export async function postWalletWithdrawal(
 }
 
 /**
- * 14. Unidentified deposit received (§2.12)
+ * 14. Unidentified deposit received (§2.12, P3-10)
  * Debit: COOPERATIVE_CASH
- * Credit: SUSPENSE_UNIDENTIFIED
+ * Credit: SUSPENSE_UNIDENTIFIED (ref UNIDENTIFIED_DEPOSIT)
  */
 export async function postSuspenseDeposit(
   tx: Prisma.TransactionClient,
   params: {
     amount: Prisma.Decimal | number | string
-    submissionId: string
+    depositId: string
     effectiveDate: Date
     idempotencyKey: string
     postedById?: string | null
@@ -1034,9 +1034,9 @@ export async function postSuspenseDeposit(
   const dAmount = roundMoney(params.amount)
   return postJournalEntry(tx, {
     sourceType: 'SUSPENSE_DEPOSIT',
-    sourceId: params.submissionId,
+    sourceId: params.depositId,
     idempotencyKey: params.idempotencyKey,
-    description: params.description || `Unidentified deposit in suspense: ${params.submissionId}`,
+    description: params.description || `Unidentified deposit in suspense: ${params.depositId}`,
     effectiveDate: params.effectiveDate,
     postedById: params.postedById,
     lines: [
@@ -1049,24 +1049,26 @@ export async function postSuspenseDeposit(
         accountType: LedgerAccountType.SUSPENSE_UNIDENTIFIED,
         debit: 0,
         credit: dAmount,
-        accountRefType: 'PAYMENT_SUBMISSION',
-        accountRefId: params.submissionId,
+        accountRefType: 'UNIDENTIFIED_DEPOSIT',
+        accountRefId: params.depositId,
       },
     ],
   })
 }
 
 /**
- * 15. Suspense assigned to a member (§2.12)
- * Debit: SUSPENSE_UNIDENTIFIED
- * Credit: MEMBER_WALLET_LIABILITY (or targeted obligation)
+ * 15. Unidentified deposit refunded to the sender (§2.12, P3-10)
+ * Debit: SUSPENSE_UNIDENTIFIED (ref UNIDENTIFIED_DEPOSIT)
+ * Credit: COOPERATIVE_CASH
+ *
+ * (Assigning or matching a deposit to a member is a normal payment confirmation funded from
+ * SUSPENSE_UNIDENTIFIED instead of cash: see `confirmPaymentSubmissionInTx`.)
  */
-export async function postSuspenseAssignment(
+export async function postSuspenseRefund(
   tx: Prisma.TransactionClient,
   params: {
     amount: Prisma.Decimal | number | string
-    submissionId: string
-    memberId: string
+    depositId: string
     effectiveDate: Date
     idempotencyKey: string
     postedById?: string | null
@@ -1075,10 +1077,10 @@ export async function postSuspenseAssignment(
 ) {
   const dAmount = roundMoney(params.amount)
   return postJournalEntry(tx, {
-    sourceType: 'SUSPENSE_ASSIGNMENT',
-    sourceId: params.submissionId,
+    sourceType: 'SUSPENSE_REFUND',
+    sourceId: params.depositId,
     idempotencyKey: params.idempotencyKey,
-    description: params.description || `Suspense deposit ${params.submissionId} assigned to member ${params.memberId}`,
+    description: params.description || `Unidentified deposit refunded: ${params.depositId}`,
     effectiveDate: params.effectiveDate,
     postedById: params.postedById,
     lines: [
@@ -1086,16 +1088,13 @@ export async function postSuspenseAssignment(
         accountType: LedgerAccountType.SUSPENSE_UNIDENTIFIED,
         debit: dAmount,
         credit: 0,
-        accountRefType: 'PAYMENT_SUBMISSION',
-        accountRefId: params.submissionId,
+        accountRefType: 'UNIDENTIFIED_DEPOSIT',
+        accountRefId: params.depositId,
       },
       {
-        accountType: LedgerAccountType.MEMBER_WALLET_LIABILITY,
+        accountType: LedgerAccountType.COOPERATIVE_CASH,
         debit: 0,
         credit: dAmount,
-        memberId: params.memberId,
-        accountRefType: 'WALLET',
-        accountRefId: params.memberId,
       },
     ],
   })

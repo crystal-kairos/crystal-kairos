@@ -392,6 +392,13 @@ model User {
   manualCorrections          ManualCorrectionTask[]    @relation("ManualCorrectionMember")
   manualCorrectionsRequested ManualCorrectionTask[]    @relation("ManualCorrectionRequester")
   manualCorrectionsResolved  ManualCorrectionTask[]    @relation("ManualCorrectionResolver")
+  // P3-10 reconciliation
+  unidentifiedDepositsRecorded UnidentifiedDeposit[]    @relation("UnidentifiedDepositRecorder")
+  unidentifiedDepositsResolved UnidentifiedDeposit[]    @relation("UnidentifiedDepositResolver")
+  unidentifiedDepositsAssigned UnidentifiedDeposit[]    @relation("UnidentifiedDepositMember")
+  bankReconciliationsCreated   BankReconciliation[]     @relation("BankReconciliationCreator")
+  bankReconciliationsClosed    BankReconciliation[]     @relation("BankReconciliationCloser")
+  bankReconciliationItems      BankReconciliationItem[] @relation("BankReconciliationItemMatcher")
 
   @@map("users")
 }
@@ -1451,6 +1458,7 @@ model JournalEntry {
   paymentAllocations PaymentAllocation[]
   disbursements      Disbursement[]
   savingsAccruals    SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
+  reconciliationItems BankReconciliationItem[] // P3-10
 
   @@index([sourceType, sourceId])
   @@index([effectiveDate])
@@ -1668,6 +1676,7 @@ model PaymentSubmission {
   resubmissions        PaymentSubmission[] @relation("SubmissionResubmissions")
   targets              SubmissionTarget[]
   payment              Payment?
+  matchedDeposit       UnidentifiedDeposit? // P3-10
 
   @@index([memberId, status])
   @@index([paidOn])
@@ -1713,6 +1722,7 @@ model Payment {
   reversedBy            User?                  @relation("PaymentReverser", fields: [reversedById], references: [id], onDelete: Restrict)
   allocations           PaymentAllocation[]
   manualCorrectionTasks ManualCorrectionTask[]
+  unidentifiedDeposit   UnidentifiedDeposit? // P3-10: source SUSPENSE_MATCH
 
   @@index([memberId, valueDate])
   @@index([valueDate])
@@ -2000,4 +2010,113 @@ model ManualCorrectionTask {
 
   @@index([status, createdAt])
   @@map("manual_correction_tasks")
+}
+
+// ============================================
+// RECONCILIATION (PR P3-10, D-20, A-20)
+// ============================================
+
+enum UnidentifiedDepositStatus {
+  UNMATCHED
+  ASSIGNED
+  MATCHED
+  REFUNDED
+}
+
+enum BankReconciliationStatus {
+  OPEN
+  RECONCILED
+  DISCREPANCY
+}
+
+/// A bank credit with no matching receipt. Recording it posts Dr COOPERATIVE_CASH / Cr
+/// SUSPENSE_UNIDENTIFIED once; it then leaves suspense exactly once: assigned to a member
+/// (SUSPENSE_MATCH payment), matched to a pending receipt, or refunded to the sender.
+model UnidentifiedDeposit {
+  id                    String                    @id @default(uuid())
+  depositNumber         String                    @unique
+  amount                Decimal                   @db.Decimal(15, 2)
+  valueDate             DateTime                  @db.Date
+  bankReference         String
+  narration             String?
+  senderName            String?
+  evidenceFileId        String
+  status                UnidentifiedDepositStatus @default(UNMATCHED)
+  recordedById          String
+  recordedAt            DateTime                  @default(now())
+  recordReason          String
+  depositJournalEntryId String?                   @unique
+  // ASSIGNED / MATCHED / REFUNDED
+  resolvedById          String?
+  resolvedAt            DateTime?
+  resolutionReason      String?
+  memberId              String?
+  paymentId             String?                   @unique
+  matchedSubmissionId   String?                   @unique
+  // REFUNDED (ASSUMPTION A-20, OQ-28): refund details are kept on the deposit
+  refundRecipientName   String?
+  refundBankName        String?
+  refundAccountNumber   String?
+  refundBankReference   String?
+  refundValueDate       DateTime?                 @db.Date
+  refundEvidenceFileId  String?
+  refundJournalEntryId  String?                   @unique
+  idempotencyKey        String                    @unique
+  updatedAt             DateTime                  @default(now()) @updatedAt
+
+  recordedBy        User               @relation("UnidentifiedDepositRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  resolvedBy        User?              @relation("UnidentifiedDepositResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+  member            User?              @relation("UnidentifiedDepositMember", fields: [memberId], references: [id], onDelete: Restrict)
+  payment           Payment?           @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  matchedSubmission PaymentSubmission? @relation(fields: [matchedSubmissionId], references: [id], onDelete: Restrict)
+
+  @@index([status, valueDate])
+  @@index([memberId])
+  @@index([bankReference])
+  @@map("unidentified_deposits")
+}
+
+/// A bank statement reconciliation as of a date: statement closing balance entered by staff
+/// against the ledger COOPERATIVE_CASH balance at that date.
+model BankReconciliation {
+  id                    String                   @id @default(uuid())
+  periodStart           DateTime                 @db.Date
+  asOfDate              DateTime                 @unique @db.Date
+  statementBalance      Decimal                  @db.Decimal(15, 2)
+  /// Ledger cash at asOfDate when last saved / closed (the page also shows the live value).
+  ledgerBalance         Decimal                  @db.Decimal(15, 2)
+  /// ledgerBalance - statementBalance
+  difference            Decimal                  @db.Decimal(15, 2)
+  status                BankReconciliationStatus @default(OPEN)
+  notes                 String?
+  differenceExplanation String?
+  createdById           String
+  createdAt             DateTime                 @default(now())
+  closedById            String?
+  closedAt              DateTime?
+  updatedAt             DateTime                 @default(now()) @updatedAt
+
+  createdBy User                     @relation("BankReconciliationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  closedBy  User?                    @relation("BankReconciliationCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  items     BankReconciliationItem[]
+
+  @@index([status])
+  @@map("bank_reconciliations")
+}
+
+/// "Matched on statement" tick for one cash journal entry in a reconciliation.
+model BankReconciliationItem {
+  id               String   @id @default(uuid())
+  reconciliationId String
+  journalEntryId   String
+  matchedById      String
+  matchedAt        DateTime @default(now())
+
+  reconciliation BankReconciliation @relation(fields: [reconciliationId], references: [id], onDelete: Restrict)
+  journalEntry   JournalEntry       @relation(fields: [journalEntryId], references: [id], onDelete: Restrict)
+  matchedBy      User               @relation("BankReconciliationItemMatcher", fields: [matchedById], references: [id], onDelete: Restrict)
+
+  @@unique([reconciliationId, journalEntryId])
+  @@index([journalEntryId])
+  @@map("bank_reconciliation_items")
 }
