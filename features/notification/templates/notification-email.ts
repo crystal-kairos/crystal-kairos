@@ -1,7 +1,8 @@
 /**
- * Provider-neutral email body for catalogue notifications (P4-02). Every value is escaped; the
- * message is plain text (blank lines separate paragraphs). P4-03 replaces this with editable
- * templates; the stored `body` keeps what was actually sent.
+ * Built-in email layout for catalogue notifications (P4-02). Since P4-03 emails are rendered from
+ * editable templates (`template.service.ts`); this layout is only the last-resort fallback when a
+ * template cannot be rendered. Every value is escaped; the message is plain text (blank lines
+ * separate paragraphs). The stored `body` keeps what was actually sent.
  */
 export function escapeHtml(text: string): string {
   return text.replace(

@@ -1068,67 +1068,59 @@ Staff task raised when a reversal leaves a lock or guarantee under-funded (§2.1
 - **Relations:** `member`: `User` (`onDelete: Restrict`), `resolvedBy`: `User?` (`onDelete: Restrict`)
 - **Indexes:** `[status, severity]`
 
-#### 3.9.4 `MemberSettlementCase`
-Case workflow for member exit or deceased member liquidation (§1.8, §2.13, D-18).
-- **Fields:**
-  - `id`: `String @id @default(uuid())`
-  - `caseNumber`: `String @unique` (e.g. `SET-000001`)
-  - `memberId`: `String @unique`
-  - `reason`: `SettlementReason` (`EXITED`, `DECEASED`)
-  - `effectiveDate`: `DateTime @db.Date` (Late penalties freeze on this date)
-  - `status`: `SettlementCaseStatus` (`OPEN`, `AWAITING_CLAIM`, `COMPUTED`, `APPROVED`, `PAYING`, `CLOSED`, `CANCELLED`)
-  - `computedSavingsPrincipal`: `Decimal @default(0) @db.Decimal(15, 2)`
-  - `computedAccruedInterest`: `Decimal @default(0) @db.Decimal(15, 2)`
-  - `computedWalletBalance`: `Decimal @default(0) @db.Decimal(15, 2)`
-  - `computedEAjoHeld`: `Decimal @default(0) @db.Decimal(15, 2)`
-  - `computedOutstandingObligations`: `Decimal @default(0) @db.Decimal(15, 2)`
-  - `netSettlementAmount`: `Decimal @default(0) @db.Decimal(15, 2)`
-  - `openedById`: `String`
-  - `approvedById`: `String?` (OWNER approval required)
-  - `closedAt`: `DateTime?`
-  - `createdAt`: `DateTime @default(now())`
-- **Relations:**
-  - `member`: `User` (`onDelete: Restrict`)
-  - `openedBy`: `User` (`onDelete: Restrict`)
-  - `approvedBy`: `User?` (`onDelete: Restrict`)
-  - `contactLogs`: `SettlementContactLog[]`
-  - `payees`: `SettlementPayee[]`
+#### 3.9.4 `MemberSettlementCase` (as implemented in P3-11)
+One case per member settles the account after death or exit (§1.8, §2.13, A-16, D-18). Migration
+`20261203150000_p3_11_member_settlement` (re-runnable).
+- **Fields:** `id`, `caseNumber @unique` (`SET-000001`, `lockSequence(tx, 'SET')`), `memberId`, `type`: `SettlementCaseType`
+  (`DECEASED`, `EXIT`, `OTHER`), `eventDate @db.Date` (date of death/exit: no late penalty on or after it, A-16), `status`:
+  `SettlementCaseStatus`, `reason`, `notes?`, `openedById`, `openedAt`; the member's account state before the case
+  (`priorIsActive`, `priorDeactivationReason?`, `priorDeactivatedAt?`, `priorDeactivatedById?`, restored on cancel);
+  `awaitingClaimAt?`; `computedById?`, `computedAt?`, `summary Json?` (the `SettlementSummary` the owner approves);
+  `netAmount Decimal(15,2)?` (fixed on approval, CHECK ≥ 0); `approvedById?`, `approvedAt?`; `payableJournalEntryId? @unique`
+  (the `settlement-payable:{caseId}` entry); `payingAt?`; `closedById?`, `closedAt?`, `closeNote?`; `cancelledById?`,
+  `cancelledAt?`, `cancelReason?`; `idempotencyKey @unique`; `updatedAt`.
+- **Relations:** `member`, `openedBy`, `computedBy`, `approvedBy`, `closedBy`, `cancelledBy` → `User` (`Restrict`);
+  `payableJournalEntry` → `JournalEntry`; `contactLogs`, `payees`, `documents`.
+- **Indexes:** `memberId`, `[status, openedAt]`; partial unique index `member_settlement_cases_one_per_member` on
+  `memberId WHERE status <> 'CANCELLED'` (a closed case still counts: the account is never reopened through a new case).
+- **Freeze:** opening sets `User.isActive = false`, `deactivationReason` `DECEASED`/`EXITED`/`OTHER`, bumps `sessionVersion`
+  and revokes `UserSession` rows; open wallet withdrawals are rejected. `assertNoSettlementCase` (`settlement-freeze.ts`)
+  refuses new loans/savings/e-ajo applications, approvals, disbursements and payouts for the member while any non-cancelled
+  case exists. Receipts already submitted can still be reviewed.
 
-#### 3.9.5 `SettlementContactLog`
-Audited offline communication log with deceased member's family or next of kin (§1.8, D-18).
-- **Fields:**
-  - `id`: `String @id @default(uuid())`
-  - `settlementCaseId`: `String`
-  - `contactDate`: `DateTime @db.Date`
-  - `contactMethod`: `String` (Phone, In-Person, Email)
-  - `contactPerson`: `String`
-  - `summary`: `String`
-  - `staffUserId`: `String`
-  - `createdAt`: `DateTime @default(now())`
-- **Relations:**
-  - `case`: `MemberSettlementCase` (`onDelete: Restrict`)
-  - `staffUser`: `User` (`onDelete: Restrict`)
+#### 3.9.5 `SettlementContactLog` (P3-11)
+- **Fields:** `id`, `settlementCaseId`, `contactedOn @db.Date` (not in the future), `method`: `SettlementContactMethod`
+  (`PHONE`, `IN_PERSON`, `EMAIL`, `SMS`, `LETTER`, `OTHER`), `contactPerson`, `relationship: Relationship?`,
+  `nextOfKinId?` (`SetNull`; must be the member's own next of kin), `summary`, `staffUserId`, `createdAt`.
+- **Indexes:** `[settlementCaseId, contactedOn]`. Audit `SETTLEMENT.NOK_CONTACT_LOGGED`.
 
-#### 3.9.6 `SettlementPayee`
-Designated beneficiary distribution row (Percentage shares must sum to 100%).
-- **Fields:**
-  - `id`: `String @id @default(uuid())`
-  - `settlementCaseId`: `String`
-  - `name`: `String`
-  - `relationship`: `Relationship`
-  - `percentageShare`: `Decimal @db.Decimal(5, 2)`
-  - `amountPayable`: `Decimal @db.Decimal(15, 2)`
-  - `bankName`: `String`
-  - `bankCode`: `String`
-  - `accountNumber`: `String`
-  - `accountName`: `String`
-  - `isVerified`: `Boolean @default(false)`
-  - `status`: `PayeeStatus` (`PENDING`, `APPROVED`, `PAID`)
-  - `disbursementId`: `String? @unique`
-- **Relations:**
-  - `case`: `MemberSettlementCase` (`onDelete: Restrict`)
-  - `disbursement`: `Disbursement?` (`onDelete: Restrict`)
-- **Indexes:** `[settlementCaseId]`
+#### 3.9.6 `SettlementPayee` (P3-11)
+- **Fields:** `id`, `settlementCaseId`, `name`, `relationship`, `nextOfKinId?`, `bankName`, `bankCode`, `accountNumber`,
+  `accountName` (resolved by the bank provider; must match `name`, `ACCOUNT_NAME_MISMATCH`), `isVerified`, `verifiedAt?`,
+  `percentage Decimal(5,2)` (CHECK > 0 and ≤ 100; active payees total exactly 100.00 before payouts start), `amount Decimal(15,2)?`
+  (set when payouts start, CHECK ≥ 0; rounding remainder to the last payee), `status`: `SettlementPayeeStatus` (`PENDING`,
+  `PAID`, `REMOVED`), `disbursementId? @unique`, `createdById`, `removedById?`, `removedAt?`, `removeReason?`, timestamps.
+- **Indexes:** `[settlementCaseId, status]`.
+
+#### 3.9.7 `SettlementDocument` (P3-11)
+Private claim documents and payout evidence. `fileId @unique` → `StoredFile` (`associatedType = 'SettlementDocument'`,
+`ownerUserId = null`); readable only by the OWNER and `SETTLEMENTS_MANAGE` staff, each view audited
+`SETTLEMENT.DOCUMENT_VIEWED`. `kind`: `SettlementDocumentKind` (`DEATH_CERTIFICATE`, `EXIT_LETTER`, `ID_DOCUMENT`,
+`LETTER_OF_ADMINISTRATION`, `AFFIDAVIT`, `PAYOUT_EVIDENCE`, `OTHER`), `description?`, `uploadedById`, `createdAt`.
+
+#### 3.9.8 `Disbursement` change (P3-11)
+`bankAccountId` is nullable. Only `MEMBER_SETTLEMENT` disbursements leave it empty (CHECK
+`disbursements_bank_account_required`): the payee is not a member, so the verified account snapshot lives on `SettlementPayee`.
+The generic disbursement flow refuses `MEMBER_SETTLEMENT` (`USE_SETTLEMENT_FLOW`).
+
+#### 3.9.9 Settlement journal entries (P3-11)
+- `settlement-savings:{caseId}:{savingsId}` — Dr `SAVINGS_PRINCIPAL_LIABILITY` (+ Dr `SAVINGS_INTEREST_PAYABLE` for interest
+  accrued up to the event date) / Cr `MEMBER_WALLET_LIABILITY`. Accruals dated after the event date are reversed first
+  (`SETTLEMENT_EVENT_DATE`). The plan becomes `WITHDRAWN` with `withdrawalKind = SETTLEMENT`.
+- E-ajo participations before payout are cancelled with `cancelEAjoParticipant` (refund to the wallet, penalties deducted).
+- `settlement-apply:{caseId}` — `applyWalletInTx` (`MEMBER` mode, targets LOAN → EAJO after payout → FEE).
+- `settlement-payable:{caseId}` — Dr `MEMBER_WALLET_LIABILITY` / Cr `MEMBER_SETTLEMENT_PAYABLE` (ref `SETTLEMENT_CASE`).
+- `settlement-payout:{payeeId}` — Dr `MEMBER_SETTLEMENT_PAYABLE` / Cr `COOPERATIVE_CASH`, value date of the transfer.
 
 ---
 
@@ -1189,6 +1181,29 @@ fails the transaction); emails are sent after the response (`after()`) or by `ru
   `[recipientId, channel, readAt]` (unread badge); `[channel, status]` (dispatch job)
 - **Enum `NotificationEventType`:** extended with the P4-02 catalogue; audience (MEMBER / STAFF / ANY) and
   default channels per event live in `features/notification/catalogue.ts`.
+
+#### 3.10.1B Email templates (P4-03, migration `20261203150000_p4_03_email_templates`)
+Owner decision (wave 5 gate): a **controlled block editor**, no Tiptap and no raw HTML. Blocks are
+`heading | paragraph | note | button | divider`; text may hold `{{variable}}`, `**bold**` and `[label](url)`.
+Only the renderer (`features/notification/templates/renderer.ts`) emits tags; every text and value is escaped
+and URLs must be http(s), mailto or an app path.
+- **`NotificationTemplate` (existing table, extended):** `systemKey String? @unique` (code default it came
+  from: `standard`, `member-application-received`, `membership-approved`, `membership-rejected`,
+  `member-account-created`, `staff-account-created`), `eventType NotificationEventType?` (whose variables it may
+  use; null = general), `previewText String?`, `blocks Json` (current revision), `currentVersion Int` (optimistic
+  lock for saves), `archivedAt DateTime?` (soft delete; name gets a `[deleted …]` suffix), `createdById` /
+  `updatedById` (plain user ids, no FK). `subject`, `htmlBody` (current revision rendered with sample data, for
+  reference) and `variables` mirror the current revision. `isSystem` rows cannot be deleted.
+- **`NotificationTemplateVersion` (new):** immutable revision — `templateId`, `version` (`@@unique([templateId,
+  version])`), `subject`, `previewText`, `blocks`, `variables`, `createdById`, `createdAt`. FK `Restrict`.
+- **`NotificationTemplateAssignment` (new):** `eventType` (PK) → `templateId` (FK `Restrict`), `assignedById`,
+  `assignedAt`. No row = the stored `standard` system template, else the code default.
+- **`Notification.templateVersionId String?`** (FK `Restrict`): the revision an email was rendered from (null =
+  code default or built-in fallback layout). `body` keeps the rendered HTML, so later edits never change a sent
+  message. `variables` stores the sender's extra variables / account-email variables with sensitive values
+  (`setPasswordUrl`) replaced by `[REDACTED]`.
+- **Variable allowlist:** `features/notification/templates/variables.ts` (base variables for every event,
+  `EVENT_EXTRA_VARIABLES` per event, `ACCOUNT_EMAIL_VARIABLES` per account email).
 
 #### 3.10.2 `JobRun` (as implemented in P4-04)
 One run of one scheduled job for one **run key** — the Lagos calendar day for daily jobs, the UTC minute
@@ -1324,6 +1339,18 @@ ALTER TABLE e_ajo_members
 ALTER TABLE e_ajo_slot_policies
   ADD CONSTRAINT chk_eajo_slot_policies_slot_positive
   CHECK (slot_number >= 1);
+
+-- 6. Member settlement (P3-11, migration 20261203150000_p3_11_member_settlement)
+ALTER TABLE disbursements ADD CONSTRAINT disbursements_bank_account_required
+  CHECK ("bankAccountId" IS NOT NULL OR purpose = 'MEMBER_SETTLEMENT');
+ALTER TABLE settlement_payees ADD CONSTRAINT settlement_payees_percentage_range
+  CHECK (percentage > 0 AND percentage <= 100);
+ALTER TABLE settlement_payees ADD CONSTRAINT settlement_payees_amount_non_negative
+  CHECK (amount IS NULL OR amount >= 0);
+ALTER TABLE member_settlement_cases ADD CONSTRAINT member_settlement_cases_net_non_negative
+  CHECK ("netAmount" IS NULL OR "netAmount" >= 0);
+CREATE UNIQUE INDEX member_settlement_cases_one_per_member
+  ON member_settlement_cases ("memberId") WHERE status <> 'CANCELLED';
 ```
 
 ---

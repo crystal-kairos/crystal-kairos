@@ -17,7 +17,7 @@ import {
   EAjoPayoutStatus,
 } from '@/generated/prisma/enums'
 import { Prisma } from '@/generated/prisma/client'
-import { sendEmail } from '@/features/notification'
+import { sendAccountEmail } from '@/features/notification'
 import { assignMembershipNumberWithRetry } from '@/lib/membership-number'
 import { issuePasswordSetupToken } from '@/lib/authz/tokens'
 import {
@@ -132,16 +132,14 @@ export const createAdminStaffAction = async (formData: {
       const setPasswordUrl = `${appUrl.replace(/\/+$/, '')}/set-password?token=${encodeURIComponent(issued.rawToken)}`
 
       try {
-        await sendEmail({
+        // P4-03: editable system template; the name is escaped (it was interpolated raw before).
+        await sendAccountEmail({
+          key: 'staff-account-created',
           to: email,
-          subject: 'Activate Your Crystal Kairos Staff Account',
-          html: `
-            <h1>Welcome to Crystal Kairos, ${name}!</h1>
-            <p>A staff account has been created for you.</p>
-            <p><a href="${setPasswordUrl}">Click here to set your password</a> (link expires in 24 hours).</p>
-          `,
           recipientId: user.id,
           type: NotificationEventType.CUSTOM,
+          variables: { staffName: name, setPasswordUrl },
+          triggeredBy: owner.id,
         })
       } catch (emailErr) {
         console.error('Staff activation email failed:', emailErr)
@@ -322,19 +320,15 @@ export const createMemberAction = async (formData: {
       'http://localhost:3000'
     const setPasswordUrl = `${appUrl.replace(/\/+$/, '')}/set-password?token=${encodeURIComponent(issued.rawToken)}`
 
-    const emailHtml = `
-      <h1>Welcome to Crystal Kairos, ${name}!</h1>
-      <p>An administrator has created an account for you.</p>
-      <p><a href="${setPasswordUrl}">Click here to set your password and activate your account</a> (link expires in 24 hours).</p>
-    `
-
     try {
-      await sendEmail({
+      // P4-03: editable system template; the name is escaped (it was interpolated raw before).
+      await sendAccountEmail({
+        key: 'member-account-created',
         to: email,
-        subject: 'Welcome to Crystal Kairos - Activate Your Account',
-        html: emailHtml,
         recipientId: user.id,
         type: NotificationEventType.CUSTOM,
+        variables: { memberName: name, setPasswordUrl },
+        triggeredBy: actor.id,
       })
     } catch (emailErr) {
       console.error('Member activation email failed:', emailErr)

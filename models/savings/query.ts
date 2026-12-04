@@ -211,8 +211,8 @@ export const getSavingsPlanById = async (savingsId: string) => {
               disbursementNumber: withdrawal.disbursementNumber,
               approvedById: withdrawal.approvedById,
               requestedAt: savings.withdrawalRequestedAt?.toISOString() ?? null,
-              bankName: withdrawal.bankAccount.bankName,
-              accountNumberMasked: maskAccountNumber(withdrawal.bankAccount.accountNumber),
+              bankName: withdrawal.bankAccount?.bankName ?? '',
+              accountNumberMasked: maskAccountNumber(withdrawal.bankAccount?.accountNumber ?? ''),
             }
           : null,
         withdrawalKind: savings.withdrawalKind,

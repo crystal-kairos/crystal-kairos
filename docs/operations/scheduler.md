@@ -89,7 +89,7 @@ Registry: `lib/jobs/registry.ts` (`JOBS`). The job functions are in `lib/jobs/*.
 The guide lists "penalties … first, then wallet auto-apply". Wallet auto-apply runs **before** the
 penalty evaluation here (P3-06 hand-over): money already in the wallet settles due amounts before a
 penalty is accrued for that day. The value-date engine would reverse such a penalty anyway, so the
-result is the same; this order only avoids accrue-then-reverse entries (OQ-32).
+result is the same; this order only avoids accrue-then-reverse entries (OQ-37, owner-confirmed).
 
 `runEAjoPenaltyJob` (P3-05) is **not** registered: since P3-06 the `penalties` job accrues e-ajo
 penalties through `recalculateLateness()`; running both engines would be redundant.

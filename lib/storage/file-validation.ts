@@ -4,6 +4,7 @@ export const STORED_FILE_PURPOSES = [
   'receipts',
   'passport-photos',
   'guarantor-evidence',
+  'settlement-documents', // P3-11: claim documents and payout evidence (settlement staff only)
 ] as const
 
 export type StoredFilePurpose = (typeof STORED_FILE_PURPOSES)[number]
@@ -96,6 +97,7 @@ const PURPOSE_ALLOWED_MIMES: Record<
 > = {
   receipts: ['image/jpeg', 'image/png', 'application/pdf'],
   'guarantor-evidence': ['image/jpeg', 'image/png', 'application/pdf'],
+  'settlement-documents': ['image/jpeg', 'image/png', 'application/pdf'],
   'passport-photos': ['image/jpeg', 'image/png'],
 }
 

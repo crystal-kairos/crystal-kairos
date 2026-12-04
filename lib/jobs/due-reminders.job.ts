@@ -10,7 +10,7 @@
  * Catch-up by date: the run handles trigger dates in `(since, today]` (see
  * `lib/domain/reminders.ts`); the registry passes `since` = day of the last successful run, so a
  * missed day is caught up and nothing is reminded twice. Items already paid, or with a receipt in
- * review, are skipped. Daily plans get no reminders (ASSUMPTION OQ-32). Moves no money.
+ * review, are skipped. Daily plans get no reminders (OQ-37, owner-confirmed). Moves no money.
  * Idempotent: notice key `due-reminders:{memberId}:{today}`.
  */
 import { prisma } from '@/lib/prisma'
@@ -118,7 +118,7 @@ export async function collectDueReminderItems(params: {
         savings: {
           savingsType: SavingsType.REGULAR,
           status: SavingsStatus.ACTIVE,
-          // ASSUMPTION OQ-32: daily plans are paid every day; a reminder per day would be noise.
+          // OQ-37 (owner-confirmed): daily plans are paid every day; a reminder per day would be noise.
           frequency: { not: SavingsFrequency.DAILY },
           ...(scope ? { userId: scope } : {}),
         },

@@ -30,6 +30,7 @@ import {
 } from '@/lib/services/audit.service'
 import { lockMembers } from '@/lib/db/concurrency'
 import { bankProvider } from '@/lib/banking/paystack.provider'
+import { findSettlementCaseForMember } from '@/lib/services/settlement-freeze'
 import { checkNameSimilarity, NameMatchResult } from '@/lib/banking/provider'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
 import { notifySecurityEvent } from '@/lib/services/security-notifications'
@@ -652,6 +653,18 @@ export const deactivateUserAction = async (data: {
       return { success: false, error: 'User is already deactivated.' }
     }
 
+    // P3-11: death or exit of a member goes through a settlement case, not plain deactivation.
+    if (
+      targetUser.role === 'USER' &&
+      (data.reason === 'DECEASED' || data.reason === 'EXITED')
+    ) {
+      return {
+        success: false,
+        error: 'Open a settlement case for a member who died or left (Admin → Settlements).',
+        code: 'SETTLEMENT_CASE_REQUIRED',
+      }
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
         where: { id: data.userId },
@@ -735,6 +748,16 @@ export const reactivateUserAction = async (data: { userId: string }) => {
 
     if (targetUser.isActive) {
       return { success: false, error: 'User is already active.' }
+    }
+
+    // P3-11: a member with a settlement case (open or closed) stays deactivated.
+    const settlement = await findSettlementCaseForMember(prisma, data.userId)
+    if (settlement) {
+      return {
+        success: false,
+        error: `This member has settlement case ${settlement.caseNumber}. Cancel the case (owner) instead of reactivating.`,
+        code: 'MEMBER_IN_SETTLEMENT',
+      }
     }
 
     const updated = await prisma.user.update({
