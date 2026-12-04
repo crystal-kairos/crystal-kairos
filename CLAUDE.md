@@ -531,6 +531,23 @@ performance work (P5-03) waits for it.
     3. **Money after approval (OQ-34):** a second owner approval that posts `settlement-payable:{caseId}:2` and tops up the payees.
     4. **Payee account override (OQ-36):** owner-approved, evidence-backed exception for estate/solicitor/guardian accounts.
 
+- **From P4-03 (email templates):**
+  - Catalogue emails are rendered at enqueue time from the event's assigned template → the stored `standard`
+    system template → the code default (`features/notification/templates/system/defaults.ts`); any render problem
+    falls back to the built-in layout (`renderNotificationEmail`). Rows record `templateId` / `templateVersionId`.
+  - Account emails (application received, membership approved/rejected, member/staff account created) go through
+    `sendAccountEmail({ key, … })` (`templates/template.service.ts`); the React Email components and `emails/` were
+    removed (and the `react-email` packages). Don't build email HTML by hand any more.
+  - **Variables:** every catalogue event gets `recipientName, title, message, actionUrl, eventLabel, inAppNotice,
+    appUrl`. To give an event more, list them in `EVENT_EXTRA_VARIABLES` (`templates/variables.ts`) **and** pass
+    them as `NotificationInput.variables` from its sender (unknown keys → `INVALID_TEMPLATE_VARIABLE`, the email
+    falls back to the built-in layout). Mark link-with-token values `sensitive`.
+  - **P4-04:** due reminders / penalty digests can add extra variables (e.g. `dueDate`, `amount`) this way.
+  - **P4-05:** custom/bulk messages can reuse `renderEmailTemplate` with a general template; `sendTemplateTest`
+    shows the "test to myself" pattern. **P4-07:** add a system template key (e.g. `policy-update`) to
+    `SYSTEM_TEMPLATES` + its variables, or assign a template to `POLICY_UPDATE`.
+  - Audit codes `NOTIFICATION_TEMPLATE.*`; sidebar entry `email-templates`.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -549,7 +566,7 @@ performance work (P5-03) waits for it.
 | P3-10 | Done | Unidentified deposits (`lib/services/reconciliation.service.ts`, `/admin/reconciliation/unidentified`) assigned/matched as `SUSPENSE_MATCH` payments funded from suspense via `confirmPaymentSubmissionInTx` (reversal returns the deposit to `UNMATCHED`), offline refunds recorded on the deposit (OQ-28); bank reconciliation per statement date with ticks (`/admin/reconciliation`), CSV export `/api/admin/reconciliation/export`; OQ-28, OQ-29 resolved; bank charges (OQ-30) in a follow-up PR; see hand-over notes |
 | P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-31 resolved; see hand-over notes |
 | P3-11 | Done | Member settlement cases (`lib/services/settlement.service.ts`, `settlement-freeze.ts`, `lib/domain/settlement.ts`, `/admin/settlements`): freeze on opening, penalties stop at the event date (A-16), OWNER-approved waterfall, verified payees by percentage, evidence-backed payouts with dual control; OQ-32 … OQ-36 resolved; payout reversal and member/next-of-kin notices still to be added; see hand-over notes |
-| P4-03 | Not started | |
+| P4-03 | Done | Email-template block editor (owner: block editor, no Tiptap) at `/admin/notifications/templates` (`NOTIFICATIONS_MANAGE`): revisions, per-event assignment, system templates (standard + account emails), sample-data preview and test send; see hand-over notes |
 | P4-04 | Not started | |
 | P4-05 | Not started | |
 | P4-06 | Not started | |
@@ -640,5 +657,8 @@ Testing notes:
 - Guarantor/borrower consent evidence (`lib/services/guarantor-evidence.service.ts`): if the Cloudinary upload
   fails, the consent is still recorded with placeholder `mock-cloudinary-…` evidence instead of failing. Needs a
   decision before launch (fail the decision, or retry the upload later); not owned by any wave yet.
+- `tests/integration/reversal.test.ts` leaves its extra OWNER users behind (journal entries reference them), so on a
+  database where it has run, `member-lifecycle.test.ts` › invariant check fails ("Multiple OWNER accounts"). Recreate the
+  test database before trusting that check.
 - `revokeAllSessionsAction` also revokes the current session (it bumps `sessionVersion`), although the
   security page says "all other sessions".

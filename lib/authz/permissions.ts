@@ -315,6 +315,8 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
   reconciliation: [AdminPermission.RECONCILIATION_MANAGE],
   // P3-11
   settlements: [AdminPermission.SETTLEMENTS_MANAGE],
+  // P4-03
+  'email-templates': [AdminPermission.NOTIFICATIONS_MANAGE],
 }
 
 export function hasPermissionInSet(
@@ -425,6 +427,9 @@ export function resolveRequiredPermissionsForAdminPath(
   }
   if (pathname.startsWith('/admin/settlements')) {
     return [AdminPermission.SETTLEMENTS_MANAGE]
+  }
+  if (pathname.startsWith('/admin/notifications/templates')) {
+    return [AdminPermission.NOTIFICATIONS_MANAGE]
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]
