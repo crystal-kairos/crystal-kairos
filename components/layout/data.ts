@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Scale,
   Users,
+  UserX,
   Wallet,
 } from 'lucide-react'
 
@@ -181,6 +182,13 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.reconciliation',
     href: '/reconciliation',
     icon: Scale,
+  },
+  {
+    // P3-11: member death/exit settlement cases
+    id: 'settlements',
+    label: 'layout.sidebar.menu-items.settlements',
+    href: '/settlements',
+    icon: UserX,
   },
   {
     // P4-03: email templates (NOTIFICATIONS_MANAGE)

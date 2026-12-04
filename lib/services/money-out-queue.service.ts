@@ -166,6 +166,7 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
       loan: { select: { id: true } },
       eajoPayout: { select: { eajoMember: { select: { groupId: true } } } },
       walletWithdrawal: { select: { bankName: true, accountName: true, accountNumber: true } },
+      settlementPayee: { select: { settlementCaseId: true, bankName: true, accountName: true, accountNumber: true } },
     },
   })
   for (const d of disbursements) {
@@ -179,7 +180,9 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
             ? `/admin/eajo/${d.eajoPayout.eajoMember.groupId}`
             : d.purpose === DisbursementPurpose.WALLET_WITHDRAWAL
               ? '/admin/wallet-withdrawals?filter=approved'
-              : null
+              : d.purpose === DisbursementPurpose.MEMBER_SETTLEMENT && d.settlementPayee
+                ? `/admin/settlements/${d.settlementPayee.settlementCaseId}`
+                : null
     items.push({
       key: `disbursement:${d.id}`,
       kind: d.purpose,
@@ -189,7 +192,8 @@ export async function listMoneyOutQueue(actor: Actor, db: typeof prisma = prisma
       member: { id: d.recipient.id, name: d.recipient.name, membershipNumber: d.recipient.membership?.membershipNumber ?? null },
       amount: Number(d.amount),
       // P3-08: a wallet withdrawal is paid to the account snapshotted at request time
-      account: account(d.walletWithdrawal ?? d.bankAccount, full),
+      // P3-11: a settlement payout goes to the payee's verified account snapshot
+      account: account(d.walletWithdrawal ?? d.settlementPayee ?? d.bankAccount, full),
       requestedAt: d.createdAt.toISOString(),
       requestedByName: d.requestedBy?.name ?? null,
       approvedByName: d.approvedBy?.name ?? null,

@@ -313,6 +313,8 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
   // P3-09
   reversals: [AdminPermission.PAYMENTS_REVERSE],
   reconciliation: [AdminPermission.RECONCILIATION_MANAGE],
+  // P3-11
+  settlements: [AdminPermission.SETTLEMENTS_MANAGE],
   // P4-03
   'email-templates': [AdminPermission.NOTIFICATIONS_MANAGE],
 }
@@ -422,6 +424,9 @@ export function resolveRequiredPermissionsForAdminPath(
   }
   if (pathname.startsWith('/admin/reconciliation')) {
     return [AdminPermission.RECONCILIATION_MANAGE]
+  }
+  if (pathname.startsWith('/admin/settlements')) {
+    return [AdminPermission.SETTLEMENTS_MANAGE]
   }
   if (pathname.startsWith('/admin/notifications/templates')) {
     return [AdminPermission.NOTIFICATIONS_MANAGE]

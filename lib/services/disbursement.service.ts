@@ -45,6 +45,12 @@ function assertNotWalletWithdrawal(purpose: DisbursementPurpose) {
       { statusCode: 409 },
     )
   }
+  // P3-11: settlement payouts are created and recorded per payee on the settlement case.
+  if (purpose === DisbursementPurpose.MEMBER_SETTLEMENT) {
+    throw new AppError('USE_SETTLEMENT_FLOW', 'Settlement payouts are handled on the settlement case.', {
+      statusCode: 409,
+    })
+  }
 }
 
 /**
@@ -201,7 +207,6 @@ export async function disbursePayment(
       )
     }
     assertNotWalletWithdrawal(disbursement.purpose)
-
     if (disbursement.status !== DisbursementStatus.APPROVED) {
       throw new AppError(
         'INVALID_STATUS',

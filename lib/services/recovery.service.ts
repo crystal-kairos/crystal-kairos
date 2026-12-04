@@ -62,6 +62,7 @@ import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audi
 import { postJournalEntry, postPenaltyWaiver, type JournalLineInput } from '@/lib/services/ledger.service'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
 import { getWalletSummary } from '@/lib/services/wallet.service'
+import { findSettlementCaseForMember } from '@/lib/services/settlement-freeze'
 import { applyLoanAllocation } from '@/lib/services/loans.service'
 import { afterEAjoAllocationsChanged, getEAjoContributionCreditAccounts } from '@/lib/services/eajo.service'
 import {
@@ -1521,6 +1522,18 @@ export async function executeRecovery(input: ExecuteRecoveryInput, db: Db = pris
     if (!obligation.productOpen) throw err('INVALID_STATE', 'This loan or participation is no longer open.')
 
     const plan = input.confirmGuarantorStage ? preview.withGuarantor : preview.withoutGuarantor
+    // P3-11 (§2.13 rule 4): recovering a settled (deceased/exited) member's debt from a guarantor
+    // needs the OWNER's explicit approval.
+    if (plan.guarantor.gt(0) && input.staff.role !== UserRole.OWNER) {
+      const settlement = await findSettlementCaseForMember(tx, c.borrowerId)
+      if (settlement) {
+        throw err(
+          'SETTLEMENT_GUARANTOR_OWNER_ONLY',
+          `The borrower has settlement case ${settlement.caseNumber}: only the owner can approve recovery from the guarantor.`,
+          403,
+        )
+      }
+    }
     if (
       input.expected &&
       !(

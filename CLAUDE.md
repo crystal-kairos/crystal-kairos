@@ -495,6 +495,42 @@ performance work (P5-03) waits for it.
   - Notifications cascade-delete with their recipient (FK `onDelete: Cascade`); `REVIEW_SHIELD_LIFTED` is folded into
     the `PAYMENT_REJECTED` message. OQ-31 resolved (which staff events email, `ADMIN_EMAIL` retired).
 
+- **From P3-11 (member settlement):**
+  - `MemberSettlementCase` `OPEN → (AWAITING_CLAIM) → COMPUTED → APPROVED → PAYING → CLOSED` (or `CANCELLED` by the OWNER) in
+    `lib/services/settlement.service.ts`, actions `models/settlements/actions.ts`, pages `/admin/settlements` (permission
+    `SETTLEMENTS_MANAGE`). Opening freezes the account (sessions revoked, open wallet withdrawals rejected); only the OWNER approves
+    the figures (step-up) — approval moves the money: savings → wallet (`settlement-savings:{caseId}:{savingsId}`), e-ajo before payout
+    cancelled to the wallet, `applyWalletInTx` (`settlement-apply:{caseId}`), rest → `MEMBER_SETTLEMENT_PAYABLE`
+    (`settlement-payable:{caseId}`); each payee's transfer posts `settlement-payout:{payeeId}` (evidence, dual control against the
+    approving owner). One non-cancelled case per member (partial unique index); a closed case still blocks.
+  - **Freeze helpers** (`lib/services/settlement-freeze.ts`): `assertNoSettlementCase(db, memberId, what)` is called in loan, savings and
+    e-ajo entry points, approvals and payouts; **every new member-facing product or money-out flow must call it.**
+    `getSettlementPenaltyStopDate` feeds the lateness planners (`penaltyStopDate`): no penalty accrues on or after the event date (A-16).
+    `hasOpenSettlementCase` in `withdrawal.service.ts` is implemented. Recovery from a guarantor of a member with a case needs the OWNER.
+  - `Disbursement.bankAccountId` is nullable for `MEMBER_SETTLEMENT` only (OQ-35); the payout account is on `SettlementPayee`. The generic
+    disbursement flow refuses `MEMBER_SETTLEMENT` (`USE_SETTLEMENT_FLOW`); the payouts overview links them to the case page.
+  - **P3-09 follow-up:** settlement payouts still cannot be reversed (`DISBURSEMENT_REVERSAL_UNSUPPORTED`). A reversal path would reverse
+    `settlement-payout:{payeeId}`, set the disbursement `FAILED` and the payee back to `PENDING` (the case returns to `PAYING`).
+  - **P4-02:** staff get `SETTLEMENT_CASE_ACTION` (opened, computed with no blockers, approved, closed, cancelled). No member/next-of-kin
+    notices (the member is frozen; next of kin are contacted offline and logged in the contact log).
+  - **P4-04:** no job. Cases stay open while a shortfall is recovered through recovery cases; the recovery job keeps running for them.
+  - **P5-01:** invariants: `MEMBER_SETTLEMENT_PAYABLE` per case ≥ 0 and = net − paid payouts; a `CLOSED` case has payable 0, wallet 0, no
+    active savings; no `LoanPenaltyAccrual`/`EAjoPenaltyAccrual` active on or after a non-cancelled case's `eventDate`; each `PAID` payee
+    has exactly one `settlement-payout:{payeeId}` entry; active payee shares of a `PAYING`/`CLOSED` case total 100%.
+  - Owner questions OQ-32 … OQ-36 (future loan interest owed in full, savings interest only to the event date, money arriving after
+    approval blocks closing, nullable `bankAccountId`, payee name must match) were **confirmed by the owner on 2026-12-04**.
+    New sequence prefix `SET`; audit `SETTLEMENT.*`.
+  - **From P3-11 → to be added** (follow-up PRs, not owned by a wave yet; ask the owner which PR takes each):
+    1. **Settlement payout reversal** (in `reverseDisbursement`, `disbursement-reversal.service.ts`): `PAYMENTS_REVERSE` + step-up,
+       reverse `settlement-payout:{payeeId}` (re-pay with `resolveRepostKey`), disbursement → `FAILED`, payee → `PENDING` with a new
+       disbursement on retry, case back to `PAYING` (a `CLOSED` case must reopen to `PAYING`). Refused today
+       (`DISBURSEMENT_REVERSAL_UNSUPPORTED`).
+    2. **Settlement notices to the member and next of kin** (P4-02 catalogue): e.g. case opened / figures approved / payee paid, by
+       email to the member's address (the member cannot sign in) and to the next of kin, who has no account (a new catalogue
+       channel/recipient type is needed, or a one-off `sendEmail`). Only staff get `SETTLEMENT_CASE_ACTION` today.
+    3. **Money after approval (OQ-34):** a second owner approval that posts `settlement-payable:{caseId}:2` and tops up the payees.
+    4. **Payee account override (OQ-36):** owner-approved, evidence-backed exception for estate/solicitor/guardian accounts.
+
 - **From P4-03 (email templates):**
   - Catalogue emails are rendered at enqueue time from the event's assigned template → the stored `standard`
     system template → the code default (`features/notification/templates/system/defaults.ts`); any render problem
@@ -529,7 +565,7 @@ performance work (P5-03) waits for it.
 | P3-09 | Done | Reversal cascade `lib/services/reversal.service.ts`, payout reversals `disbursement-reversal.service.ts`, `/admin/reversals` (capacity alerts, OWNER correction tasks); A-13 owner threshold ₦500,000 / 30 days, owner acts alone (OQ-27); see hand-over notes |
 | P3-10 | Done | Unidentified deposits (`lib/services/reconciliation.service.ts`, `/admin/reconciliation/unidentified`) assigned/matched as `SUSPENSE_MATCH` payments funded from suspense via `confirmPaymentSubmissionInTx` (reversal returns the deposit to `UNMATCHED`), offline refunds recorded on the deposit (OQ-28); bank reconciliation per statement date with ticks (`/admin/reconciliation`), CSV export `/api/admin/reconciliation/export`; OQ-28, OQ-29 resolved; bank charges (OQ-30) in a follow-up PR; see hand-over notes |
 | P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-31 resolved; see hand-over notes |
-| P3-11 | Not started | |
+| P3-11 | Done | Member settlement cases (`lib/services/settlement.service.ts`, `settlement-freeze.ts`, `lib/domain/settlement.ts`, `/admin/settlements`): freeze on opening, penalties stop at the event date (A-16), OWNER-approved waterfall, verified payees by percentage, evidence-backed payouts with dual control; OQ-32 … OQ-36 resolved; payout reversal and member/next-of-kin notices still to be added; see hand-over notes |
 | P4-03 | Done | Email-template block editor (owner: block editor, no Tiptap) at `/admin/notifications/templates` (`NOTIFICATIONS_MANAGE`): revisions, per-event assignment, system templates (standard + account emails), sample-data preview and test send; see hand-over notes |
 | P4-04 | Not started | |
 | P4-05 | Not started | |

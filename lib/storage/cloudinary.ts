@@ -1,3 +1,4 @@
+import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
 import { v2 as cloudinary } from 'cloudinary'
 import { AdminPermission, UserRole } from '@/generated/prisma/enums'
 import { prisma } from '@/lib/prisma'
@@ -319,6 +320,30 @@ export async function authorizeAndResolveStoredFile(
 
   if (!storedFile) {
     throw new AuthzError('NOT_FOUND', 'File not found.')
+  }
+
+  // P3-11: settlement claim documents and payout evidence are readable only by the OWNER and
+  // staff with SETTLEMENTS_MANAGE; every view is audited.
+  if (storedFile.associatedType === 'SettlementDocument') {
+    if (actor.role === UserRole.USER) {
+      throw new AuthzError('FORBIDDEN', 'You are not authorised to access this file.')
+    }
+    const staff = await requireAnyPermission([AdminPermission.SETTLEMENTS_MANAGE], db)
+    const doc = await db.settlementDocument.findUnique({
+      where: { fileId: storedFile.id },
+      select: { id: true, settlementCaseId: true, kind: true, case: { select: { memberId: true } } },
+    })
+    await recordAuditEvent({
+      actorId: staff.id,
+      actorRole: staff.role,
+      affectedUserId: doc?.case.memberId ?? null,
+      action: AuditAction.SETTLEMENT_DOCUMENT_VIEWED,
+      entityType: 'SettlementDocument',
+      entityId: doc?.id ?? storedFile.id,
+      outcome: AuditOutcome.SUCCESS,
+      metadata: { settlementCaseId: doc?.settlementCaseId ?? null, kind: doc?.kind ?? null },
+    }).catch(() => {})
+    return { storedFile, signedUrl: generateSignedCloudinaryUrl(storedFile, 60) }
   }
 
   let effectiveOwnerId = storedFile.ownerUserId
