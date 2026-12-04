@@ -517,8 +517,19 @@ performance work (P5-03) waits for it.
   - **P5-01:** invariants: `MEMBER_SETTLEMENT_PAYABLE` per case ≥ 0 and = net − paid payouts; a `CLOSED` case has payable 0, wallet 0, no
     active savings; no `LoanPenaltyAccrual`/`EAjoPenaltyAccrual` active on or after a non-cancelled case's `eventDate`; each `PAID` payee
     has exactly one `settlement-payout:{payeeId}` entry; active payee shares of a `PAYING`/`CLOSED` case total 100%.
-  - Owner questions OQ-32 … OQ-36 (future loan interest, savings interest to the event date, money arriving after approval, nullable
-    `bankAccountId`, payee name match) are recorded as conservative assumptions. New sequence prefix `SET`; audit `SETTLEMENT.*`.
+  - Owner questions OQ-32 … OQ-36 (future loan interest owed in full, savings interest only to the event date, money arriving after
+    approval blocks closing, nullable `bankAccountId`, payee name must match) were **confirmed by the owner on 2026-12-04**.
+    New sequence prefix `SET`; audit `SETTLEMENT.*`.
+  - **From P3-11 → to be added** (follow-up PRs, not owned by a wave yet; ask the owner which PR takes each):
+    1. **Settlement payout reversal** (in `reverseDisbursement`, `disbursement-reversal.service.ts`): `PAYMENTS_REVERSE` + step-up,
+       reverse `settlement-payout:{payeeId}` (re-pay with `resolveRepostKey`), disbursement → `FAILED`, payee → `PENDING` with a new
+       disbursement on retry, case back to `PAYING` (a `CLOSED` case must reopen to `PAYING`). Refused today
+       (`DISBURSEMENT_REVERSAL_UNSUPPORTED`).
+    2. **Settlement notices to the member and next of kin** (P4-02 catalogue): e.g. case opened / figures approved / payee paid, by
+       email to the member's address (the member cannot sign in) and to the next of kin, who has no account (a new catalogue
+       channel/recipient type is needed, or a one-off `sendEmail`). Only staff get `SETTLEMENT_CASE_ACTION` today.
+    3. **Money after approval (OQ-34):** a second owner approval that posts `settlement-payable:{caseId}:2` and tops up the payees.
+    4. **Payee account override (OQ-36):** owner-approved, evidence-backed exception for estate/solicitor/guardian accounts.
 
 ### Status
 
@@ -537,7 +548,7 @@ performance work (P5-03) waits for it.
 | P3-09 | Done | Reversal cascade `lib/services/reversal.service.ts`, payout reversals `disbursement-reversal.service.ts`, `/admin/reversals` (capacity alerts, OWNER correction tasks); A-13 owner threshold ₦500,000 / 30 days, owner acts alone (OQ-27); see hand-over notes |
 | P3-10 | Done | Unidentified deposits (`lib/services/reconciliation.service.ts`, `/admin/reconciliation/unidentified`) assigned/matched as `SUSPENSE_MATCH` payments funded from suspense via `confirmPaymentSubmissionInTx` (reversal returns the deposit to `UNMATCHED`), offline refunds recorded on the deposit (OQ-28); bank reconciliation per statement date with ticks (`/admin/reconciliation`), CSV export `/api/admin/reconciliation/export`; OQ-28, OQ-29 resolved; bank charges (OQ-30) in a follow-up PR; see hand-over notes |
 | P4-02 | Done | Recipient-specific outbox + in-app notifications (`features/notification/notification.service.ts`, `catalogue.ts`, `channels/in-app.channel.ts`), bell/unread badge and `/admin/notifications`, `/dashboard/<id>/notifications`; catalogue wired into payments, profile changes, loans/guarantees, e-ajo, withdrawals, savings, recovery, security; OQ-31 resolved; see hand-over notes |
-| P3-11 | Done | Member settlement cases (`lib/services/settlement.service.ts`, `settlement-freeze.ts`, `lib/domain/settlement.ts`, `/admin/settlements`): freeze on opening, penalties stop at the event date (A-16), OWNER-approved waterfall, verified payees by percentage, evidence-backed payouts with dual control; OQ-32 … OQ-36 open; see hand-over notes |
+| P3-11 | Done | Member settlement cases (`lib/services/settlement.service.ts`, `settlement-freeze.ts`, `lib/domain/settlement.ts`, `/admin/settlements`): freeze on opening, penalties stop at the event date (A-16), OWNER-approved waterfall, verified payees by percentage, evidence-backed payouts with dual control; OQ-32 … OQ-36 resolved; payout reversal and member/next-of-kin notices still to be added; see hand-over notes |
 | P4-03 | Not started | |
 | P4-04 | Not started | |
 | P4-05 | Not started | |
