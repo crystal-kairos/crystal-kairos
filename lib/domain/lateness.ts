@@ -118,7 +118,7 @@ export interface PlannedLoanAccrualReversal {
   penaltyDate: string
   amount: Prisma.Decimal
   journalEntryId: string | null
-  reason: 'VALUE_DATE_RECALC'
+  reason: 'VALUE_DATE_RECALC' | 'SETTLEMENT_EVENT_DATE'
 }
 
 export interface PlannedLoanAccrualItem {
@@ -162,6 +162,9 @@ export function planLoanPenaltyLateness(params: {
   existingAccruals: ReadonlyArray<ExistingLoanAccrualSlice>
   shieldSubmissions?: ReadonlyArray<ShieldSubmissionSlice>
   reverseAccrualsAfterAsOf?: boolean
+  // ASSUMPTION A-16: penalties stop from the date of death/exit (not from the date the case is opened).
+  /** P3-11: member's date of death/exit — no penalty accrues on or after it. */
+  penaltyStopDate?: Date | string | null
 }): LoanLatenessPlan {
   const disbursedPrincipal = toDecimal(params.disbursedPrincipal)
   const dailyRatePercent = toDecimal(params.dailyRatePercent)
@@ -169,6 +172,9 @@ export function planLoanPenaltyLateness(params: {
   const asOfStr = toLagosDateString(parseDateOnly(params.asOf))
   const shields = params.shieldSubmissions ?? []
   const reverseAfterAsOf = params.reverseAccrualsAfterAsOf ?? false
+  const stopStr = params.penaltyStopDate ? toLagosDateString(parseDateOnly(params.penaltyStopDate)) : null
+  // Last day that can carry a penalty: asOf, or the day before the settlement event date.
+  const accrualEndStr = stopStr ? minDateStr(asOfStr, toLagosDateString(addDays(parseDateOnly(stopStr), -1))) : asOfStr
 
   const sortedInstalments = [...params.instalments].sort((a, b) => {
     const dueCmp = toLagosDateString(parseDateOnly(a.dueDate)).localeCompare(
@@ -210,15 +216,16 @@ export function planLoanPenaltyLateness(params: {
     const settledByValueDate = baseOutstanding.lte(ZERO)
     const beforePenaltyStart = dateStr < meta.firstPenaltyDate
     const afterEvaluationWindow = reverseAfterAsOf && dateStr > asOfStr
+    const onOrAfterSettlementEvent = stopStr !== null && dateStr >= stopStr
 
-    if (settledByValueDate || beforePenaltyStart || afterEvaluationWindow) {
+    if (settledByValueDate || beforePenaltyStart || afterEvaluationWindow || onOrAfterSettlementEvent) {
       toReverse.push({
         accrualId: acc.id,
         loanInstalmentId: acc.loanInstalmentId,
         penaltyDate: dateStr,
         amount: roundMoney(toDecimal(acc.amount)),
         journalEntryId: acc.journalEntryId,
-        reason: 'VALUE_DATE_RECALC',
+        reason: onOrAfterSettlementEvent && !settledByValueDate ? 'SETTLEMENT_EVENT_DATE' : 'VALUE_DATE_RECALC',
       })
       reversedIds.add(acc.id)
     }
@@ -240,8 +247,8 @@ export function planLoanPenaltyLateness(params: {
 
   let runningAssessedNet = ZERO
 
-  if (earliestPenaltyDate && earliestPenaltyDate <= asOfStr && dailyRatePercent.gt(ZERO)) {
-    const totalDays = diffDays(parseDateOnly(earliestPenaltyDate), parseDateOnly(asOfStr))
+  if (earliestPenaltyDate && earliestPenaltyDate <= accrualEndStr && dailyRatePercent.gt(ZERO)) {
+    const totalDays = diffDays(parseDateOnly(earliestPenaltyDate), parseDateOnly(accrualEndStr))
     for (let offset = 0; offset <= totalDays; offset++) {
       const dateStr = toLagosDateString(addDays(parseDateOnly(earliestPenaltyDate), offset))
 
@@ -362,7 +369,7 @@ export interface PlannedEAjoAccrualReversal {
   penaltyDate: string
   amount: Prisma.Decimal
   journalEntryId: string | null
-  reason: 'VALUE_DATE_RECALC'
+  reason: 'VALUE_DATE_RECALC' | 'SETTLEMENT_EVENT_DATE'
 }
 
 export interface PlannedEAjoAccrualItem {
@@ -403,12 +410,18 @@ export function planEAjoParticipantPenaltyLateness(params: {
   existingAccruals: ReadonlyArray<ExistingEAjoAccrualSlice>
   shieldSubmissions?: ReadonlyArray<ShieldSubmissionSlice>
   reverseAccrualsAfterAsOf?: boolean
+  // ASSUMPTION A-16: penalties stop from the date of death/exit (not from the date the case is opened).
+  /** P3-11: member's date of death/exit — no penalty accrues on or after it. */
+  penaltyStopDate?: Date | string | null
 }): EAjoParticipantLatenessPlan {
   const dailyRatePercent = toDecimal(params.dailyRatePercent)
   const cap = calculatePenaltyCap(params.capBase, params.capType, params.capValue)
   const asOfStr = toLagosDateString(parseDateOnly(params.asOf))
   const shields = params.shieldSubmissions ?? []
   const reverseAfterAsOf = params.reverseAccrualsAfterAsOf ?? false
+  const stopStr = params.penaltyStopDate ? toLagosDateString(parseDateOnly(params.penaltyStopDate)) : null
+  // Last day that can carry a penalty: asOf, or the day before the settlement event date.
+  const accrualEndStr = stopStr ? minDateStr(asOfStr, toLagosDateString(addDays(parseDateOnly(stopStr), -1))) : asOfStr
 
   const sortedPeriods = [...params.periods].sort((a, b) => {
     const dueCmp = toLagosDateString(parseDateOnly(a.dueDate)).localeCompare(
@@ -450,15 +463,16 @@ export function planEAjoParticipantPenaltyLateness(params: {
     const settledByValueDate = unpaidAtEnd.lte(ZERO)
     const beforePenaltyStart = dateStr < meta.firstPenaltyDate
     const afterEvaluationWindow = reverseAfterAsOf && dateStr > asOfStr
+    const onOrAfterSettlementEvent = stopStr !== null && dateStr >= stopStr
 
-    if (settledByValueDate || beforePenaltyStart || afterEvaluationWindow) {
+    if (settledByValueDate || beforePenaltyStart || afterEvaluationWindow || onOrAfterSettlementEvent) {
       toReverse.push({
         accrualId: acc.id,
         eajoContributionPeriodId: acc.eajoContributionPeriodId,
         penaltyDate: dateStr,
         amount: roundMoney(toDecimal(acc.amount)),
         journalEntryId: acc.journalEntryId,
-        reason: 'VALUE_DATE_RECALC',
+        reason: onOrAfterSettlementEvent && !settledByValueDate ? 'SETTLEMENT_EVENT_DATE' : 'VALUE_DATE_RECALC',
       })
       reversedIds.add(acc.id)
     }
@@ -480,8 +494,8 @@ export function planEAjoParticipantPenaltyLateness(params: {
 
   let runningAssessedNet = ZERO
 
-  if (earliestPenaltyDate && earliestPenaltyDate <= asOfStr && dailyRatePercent.gt(ZERO)) {
-    const totalDays = diffDays(parseDateOnly(earliestPenaltyDate), parseDateOnly(asOfStr))
+  if (earliestPenaltyDate && earliestPenaltyDate <= accrualEndStr && dailyRatePercent.gt(ZERO)) {
+    const totalDays = diffDays(parseDateOnly(earliestPenaltyDate), parseDateOnly(accrualEndStr))
     for (let offset = 0; offset <= totalDays; offset++) {
       const dateStr = toLagosDateString(addDays(parseDateOnly(earliestPenaltyDate), offset))
 
@@ -644,4 +658,9 @@ export function evaluateRecoveryEligibility(params: {
     isShielded: shielded,
     outstandingAmount: outstanding,
   }
+}
+
+/** Earlier of two `YYYY-MM-DD` dates. */
+function minDateStr(a: string, b: string): string {
+  return a <= b ? a : b
 }

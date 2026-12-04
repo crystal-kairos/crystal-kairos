@@ -32,7 +32,7 @@ This document defines every stateful lifecycle enum, its allowed state transitio
 | `UnidentifiedDeposit` | `status` | `REFUNDED` (`ASSIGNED`/`MATCHED` return to `UNMATCHED` only when their payment is reversed) | Advisory lock on the deposit id + conditional `transition()` (P3-10) |
 | `BankReconciliation` | `status` | `RECONCILED` (`DISCREPANCY` can still be reconciled) | Advisory lock on the reconciliation id + conditional `transition()` (P3-10) |
 | `BankStatementPosting` | `status` | `REJECTED`, `CANCELLED`, `REVERSED` (`POSTED` can only become `REVERSED`) | Advisory lock on the posting id + conditional `transition()` (P3-10B) |
-| `MemberSettlementCase` | `status` | `CLOSED`, `CANCELLED` | Advisory lock on `memberId` |
+| `MemberSettlementCase` | `status` | `CLOSED`, `CANCELLED` | Advisory lock on `memberId` (`lockMembers`) + conditional `transition()`; one non-cancelled case per member (partial unique index) |
 | `PolicyUpdateDraft` | `status` | `SENT`, `DISCARDED` | Conditional update (`count === 1`) |
 | `JobRun` | `status` | `SUCCEEDED`, `FAILED` | Advisory lease lock |
 
@@ -445,20 +445,40 @@ stateDiagram-v2
 
 ---
 
-### 2.11 Member Settlement Case Lifecycle (`SettlementCaseStatus`)
+### 2.11 Member Settlement Case Lifecycle (`SettlementCaseStatus`) — as implemented in P3-11
 
 ```mermaid
 stateDiagram-v2
-    [*] --> OPEN: Opened by OWNER or SETTLEMENTS_MANAGE (Account frozen)
-    OPEN --> AWAITING_CLAIM: Next-of-kin documentation in progress
-    AWAITING_CLAIM --> COMPUTED: Balances, obligations & recoveries calculated
-    COMPUTED --> APPROVED: OWNER approves final settlement figures
-    APPROVED --> PAYING: Disbursements to next-of-kin payees underway
-    PAYING --> CLOSED: All payee disbursements confirmed (100% share)
-    OPEN --> CANCELLED: Opened in error (OWNER only)
+    [*] --> OPEN: SETTLEMENTS_MANAGE or OWNER, step-up (account frozen, sessions revoked, open withdrawals rejected)
+    OPEN --> AWAITING_CLAIM: Waiting for claim documents
+    OPEN --> COMPUTED: Figures computed (no money moves)
+    AWAITING_CLAIM --> COMPUTED: Figures computed
+    COMPUTED --> COMPUTED: Recomputed
+    COMPUTED --> APPROVED: OWNER, step-up, no blockers, figures unchanged (money moves)
+    APPROVED --> PAYING: Payees verified and total 100% (net > 0)
+    APPROVED --> CLOSED: Nothing payable and nothing left to clear
+    PAYING --> CLOSED: Every payee paid and nothing left to clear
+    OPEN --> CANCELLED: OWNER, step-up (opened in error)
+    AWAITING_CLAIM --> CANCELLED: OWNER, step-up
+    COMPUTED --> CANCELLED: OWNER, step-up
 ```
 
-- **Invariants:**
-  - Immediate login freeze on opening.
-  - Late penalty accrual stops as of recorded death/exit date.
-  - Payee percentage shares must sum to exactly `100.00%`.
+| From | To | Who / guard | Effect |
+|---|---|---|---|
+| — | `OPEN` | `SETTLEMENTS_MANAGE` or OWNER + step-up; USER member; no other non-cancelled case; event date not in the future | Freezes the account (`isActive = false`, `DECEASED`/`EXITED`/`OTHER`, `sessionVersion + 1`, sessions revoked); rejects `REQUESTED`/`APPROVED` wallet withdrawals; re-runs lateness (accruals on/after the event date reversed, `SETTLEMENT_EVENT_DATE`); staff notice `SETTLEMENT_CASE_ACTION` |
+| `OPEN` | `AWAITING_CLAIM` | `SETTLEMENTS_MANAGE` | none |
+| `OPEN`/`AWAITING_CLAIM`/`COMPUTED` | `COMPUTED` | `SETTLEMENTS_MANAGE` | Lateness refreshed; savings matured/accrued up to the event date; summary and blockers stored |
+| `COMPUTED` | `APPROVED` | OWNER + step-up; recomputed summary equal to the stored one and to `expectedNet` (`STALE_SUMMARY`); no blockers (`SETTLEMENT_BLOCKED`) | Savings → wallet, e-ajo before payout cancelled to the wallet, wallet pays loans / e-ajo after payout / fees, rest → `MEMBER_SETTLEMENT_PAYABLE`; `netAmount` fixed |
+| `APPROVED` | `PAYING` | `SETTLEMENTS_MANAGE`; net > 0; active payees verified and total 100% | One `MEMBER_SETTLEMENT` `Disbursement` (`APPROVED`) per payee |
+| `PAYING` (per payee) | payee `PAID` | `SETTLEMENTS_MANAGE` + step-up; dual control against the approving owner (A-19); evidence, bank reference, value date between approval and today | `settlement-payout:{payeeId}` posted once; disbursement `PAID`; evidence stored as `PAYOUT_EVIDENCE` |
+| `APPROVED`/`PAYING` | `CLOSED` | `SETTLEMENTS_MANAGE`; `getClosingBlockers` empty (payees paid, payable zero, no loan/e-ajo/fee owed, no guarantee held, wallet empty, no open savings, no receipt in review) | Account stays deactivated; the case keeps blocking new products and reactivation |
+| `OPEN`/`AWAITING_CLAIM`/`COMPUTED` | `CANCELLED` | OWNER + step-up | Account restored to its state before the case; lateness re-run so penalties catch up |
+
+- **Blockers to approval:** savings withdrawal pending, wallet holds, e-ajo payout in progress or penalties larger than
+  contributions held, loan applications not yet disbursed, receipts in review, other open disbursements, guarantees the
+  member still gives (§2.7; the guaranteed member must replace the guarantor or settle first).
+- **Shortfall:** obligations not covered by the member's money stay owed and follow recovery cases; recovering them from a
+  guarantor needs the OWNER (`SETTLEMENT_GUARANTOR_OWNER_ONLY`), or the OWNER writes them off. The case cannot close until then.
+- `deactivateUserAction` refuses reasons `DECEASED`/`EXITED` for members (`SETTLEMENT_CASE_REQUIRED`): those go through a case.
+  `reactivateUserAction` is refused while a case exists.
+

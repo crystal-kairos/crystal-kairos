@@ -13,6 +13,7 @@ import {
   SavingsType,
 } from '@/generated/prisma/enums'
 import {
+  addDays,
   isBefore,
   lagosToday,
   parseDateOnly,
@@ -38,6 +39,7 @@ import { AuditAction, recordAuditEvent } from '@/lib/services/audit.service'
 import { refreshLoanAfterPayment } from '@/lib/services/loans.service'
 import { refreshEAjoParticipant } from '@/lib/services/eajo.service'
 import { closeSettledRecoveryCases } from '@/lib/services/recovery-obligation.service'
+import { getSettlementPenaltyStopDate } from '@/lib/services/settlement-freeze'
 import {
   recalculateSavingsPeriodForfeiture,
   refreshSavingsPeriodStatus,
@@ -256,7 +258,11 @@ async function recalculateLoanLatenessInTx(
   const capType = loan.penaltyCapType ?? PenaltyCapType.PERCENT_OF_PRINCIPAL
   const capValue = loan.penaltyCapValue ?? new Prisma.Decimal(100)
 
+  // P3-11 (A-16): no penalty on or after the member's date of death/exit.
+  const penaltyStopDate = await getSettlementPenaltyStopDate(tx, loan.userId)
+
   const plan = planLoanPenaltyLateness({
+    penaltyStopDate,
     disbursedPrincipal,
     dailyRatePercent,
     capType,
@@ -587,7 +593,11 @@ async function recalculateEAjoLatenessInTx(
     member.group.penaltyCapValue ??
     new Prisma.Decimal(100)
 
+  // P3-11 (A-16): no penalty on or after the member's date of death/exit.
+  const penaltyStopDate = await getSettlementPenaltyStopDate(tx, member.userId)
+
   const plan = planEAjoParticipantPenaltyLateness({
+    penaltyStopDate,
     capBase,
     dailyRatePercent,
     capType,
@@ -862,6 +872,12 @@ async function recalculateSavingsLatenessInTx(
   let unforfeitedPeriodsCount = 0
   let statusesUpdated = 0
 
+  // P3-11 (A-16): interest is earned up to the member's date of death/exit, so a period is judged
+  // for forfeiture as of the day before it at the latest.
+  const stopDate = await getSettlementPenaltyStopDate(tx, savings.userId)
+  const dayBeforeStop = stopDate ? toLagosDateString(addDays(parseDateOnly(stopDate), -1)) : null
+  const forfeitureAsOf = dayBeforeStop && dayBeforeStop < asOfStr ? dayBeforeStop : asOfStr
+
   for (const period of savings.periods) {
     const amountPaid = roundMoney(paidByPeriod.get(period.id) ?? new Prisma.Decimal(0))
 
@@ -893,7 +909,7 @@ async function recalculateSavingsLatenessInTx(
     const updatedForfeitureState = await recalculateSavingsPeriodForfeiture(
       tx,
       period.id,
-      asOfStr,
+      forfeitureAsOf,
       params.actorId ?? null,
     )
     const updatedPeriod = await refreshSavingsPeriodStatus(tx, period.id, asOfStr)

@@ -1,3 +1,4 @@
+import { findSettlementCaseForMember } from '@/lib/services/settlement-freeze'
 import { Prisma } from '@/generated/prisma/client'
 import {
   AdminPermission,
@@ -120,14 +121,11 @@ export async function findOverdueObligations(
 }
 
 /**
- * True when the member has an open death/exit settlement case.
- * Hook for P3-11 (`MemberSettlementCase`): until that model exists there are none; an inactive
- * account is refused separately.
+ * True when the member has a death/exit settlement case that is not cancelled (P3-11). Opening a
+ * case also rejects the member's open withdrawals, so this mainly guards against races.
  */
-export async function hasOpenSettlementCase(_tx: Tx, _memberId: string): Promise<boolean> {
-  void _tx
-  void _memberId
-  return false
+export async function hasOpenSettlementCase(tx: Tx, memberId: string): Promise<boolean> {
+  return (await findSettlementCaseForMember(tx, memberId)) !== null
 }
 
 async function loadMember(tx: Tx, memberId: string) {

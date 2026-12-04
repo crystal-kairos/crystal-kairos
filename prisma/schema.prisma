@@ -450,6 +450,17 @@ model User {
   bankPostingsRequested        BankStatementPosting[]   @relation("BankPostingRequester")
   bankPostingsDecided          BankStatementPosting[]   @relation("BankPostingDecider")
   bankPostingsReversed         BankStatementPosting[]   @relation("BankPostingReverser")
+  // P3-11 member settlement
+  settlementCases              MemberSettlementCase[]   @relation("SettlementCaseMember")
+  settlementCasesOpened        MemberSettlementCase[]   @relation("SettlementCaseOpener")
+  settlementCasesComputed      MemberSettlementCase[]   @relation("SettlementCaseComputer")
+  settlementCasesApproved      MemberSettlementCase[]   @relation("SettlementCaseApprover")
+  settlementCasesClosed        MemberSettlementCase[]   @relation("SettlementCaseCloser")
+  settlementCasesCancelled     MemberSettlementCase[]   @relation("SettlementCaseCanceller")
+  settlementContactLogs        SettlementContactLog[]   @relation("SettlementContactStaff")
+  settlementPayeesCreated      SettlementPayee[]        @relation("SettlementPayeeCreator")
+  settlementPayeesRemoved      SettlementPayee[]        @relation("SettlementPayeeRemover")
+  settlementDocumentsUploaded  SettlementDocument[]     @relation("SettlementDocumentUploader")
 
   @@map("users")
 }
@@ -540,6 +551,7 @@ model StoredFile {
   uploadedBy                User                @relation("UploadedFiles", fields: [uploadedById], references: [id], onDelete: Restrict)
   ownerUser                 User?               @relation("OwnedFiles", fields: [ownerUserId], references: [id], onDelete: SetNull)
   receiptPaymentSubmissions PaymentSubmission[] @relation("ReceiptStoredFile")
+  settlementDocument        SettlementDocument? @relation("SettlementDocumentFile") // P3-11
 
   @@index([ownerUserId])
   @@index([uploadedById])
@@ -632,6 +644,8 @@ model NextOfKin {
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   user          User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  settlementContactLogs SettlementContactLog[] // P3-11
+  settlementPayees      SettlementPayee[] // P3-11
 
   @@map("next_of_kins")
 }
@@ -1533,6 +1547,7 @@ model JournalEntry {
   disbursements      Disbursement[]
   savingsAccruals    SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
   reconciliationItems BankReconciliationItem[] // P3-10
+  settlementCase      MemberSettlementCase? @relation("SettlementPayableJournal") // P3-11
 
   @@index([sourceType, sourceId])
   @@index([effectiveDate])
@@ -1834,7 +1849,8 @@ model Disbursement {
   recipientUserId    String
   purpose            DisbursementPurpose
   amount             Decimal             @db.Decimal(15, 2)
-  bankAccountId      String
+  /// Null only for MEMBER_SETTLEMENT payouts to next-of-kin payees (account snapshot on SettlementPayee, P3-11).
+  bankAccountId      String?
   bankReference      String?
   valueDate          DateTime            @db.Date
   status             DisbursementStatus  @default(REQUESTED)
@@ -1848,7 +1864,7 @@ model Disbursement {
   createdAt          DateTime            @default(now())
 
   recipient         User              @relation("DisbursementRecipient", fields: [recipientUserId], references: [id], onDelete: Restrict)
-  bankAccount       BankAccount       @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  bankAccount       BankAccount?      @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
   requestedBy       User              @relation("DisbursementRequester", fields: [requestedById], references: [id], onDelete: Restrict)
   approvedBy        User?             @relation("DisbursementApprover", fields: [approvedById], references: [id], onDelete: Restrict)
   disbursedBy       User?             @relation("DisbursementDisburser", fields: [disbursedById], references: [id], onDelete: Restrict)
@@ -1857,6 +1873,7 @@ model Disbursement {
   loan              Loan?
   eajoPayout        EAjoPayout?
   walletWithdrawal  WalletWithdrawal?
+  settlementPayee   SettlementPayee? // P3-11
 
   @@index([recipientUserId, status])
   @@index([valueDate])
@@ -2248,4 +2265,181 @@ model BankStatementPosting {
   @@index([status, requestedAt])
   @@index([valueDate])
   @@map("bank_statement_postings")
+}
+
+// ============================================================================
+// P3-11: member settlement (death and exit), next-of-kin contact log (§2.13, D-18, A-16)
+// ============================================================================
+
+enum SettlementCaseType {
+  DECEASED
+  EXIT
+  OTHER
+}
+
+enum SettlementCaseStatus {
+  OPEN
+  AWAITING_CLAIM
+  COMPUTED
+  APPROVED
+  PAYING
+  CLOSED
+  CANCELLED
+}
+
+enum SettlementContactMethod {
+  PHONE
+  IN_PERSON
+  EMAIL
+  SMS
+  LETTER
+  OTHER
+}
+
+enum SettlementPayeeStatus {
+  PENDING
+  PAID
+  REMOVED
+}
+
+enum SettlementDocumentKind {
+  DEATH_CERTIFICATE
+  EXIT_LETTER
+  ID_DOCUMENT
+  LETTER_OF_ADMINISTRATION
+  AFFIDAVIT
+  PAYOUT_EVIDENCE
+  OTHER
+}
+
+/// One case per member (a partial unique index allows a new case only after a CANCELLED one).
+/// Opening freezes the member (isActive = false); the earlier account state is kept so that a
+/// case opened in error can be cancelled.
+model MemberSettlementCase {
+  id                      String                  @id @default(uuid())
+  caseNumber              String                  @unique
+  memberId                String
+  type                    SettlementCaseType
+  /// Date of death / exit: no late penalty accrues on or after it (A-16).
+  eventDate               DateTime                @db.Date
+  status                  SettlementCaseStatus    @default(OPEN)
+  reason                  String
+  notes                   String?
+  openedById              String
+  openedAt                DateTime                @default(now())
+  // member account state before the freeze (restored on cancel)
+  priorIsActive           Boolean
+  priorDeactivationReason UserDeactivationReason?
+  priorDeactivatedAt      DateTime?
+  priorDeactivatedById    String?
+  awaitingClaimAt         DateTime?
+  // computation (snapshot of balances, obligations and the planned collection)
+  computedById            String?
+  computedAt              DateTime?
+  summary                 Json?
+  /// Net amount payable to the payees, fixed when the OWNER approves.
+  netAmount               Decimal?                @db.Decimal(15, 2)
+  approvedById            String?
+  approvedAt              DateTime?
+  payableJournalEntryId   String?                 @unique
+  payingAt                DateTime?
+  closedById              String?
+  closedAt                DateTime?
+  closeNote               String?
+  cancelledById           String?
+  cancelledAt             DateTime?
+  cancelReason            String?
+  idempotencyKey          String                  @unique
+  updatedAt               DateTime                @default(now()) @updatedAt
+
+  member              User                   @relation("SettlementCaseMember", fields: [memberId], references: [id], onDelete: Restrict)
+  openedBy            User                   @relation("SettlementCaseOpener", fields: [openedById], references: [id], onDelete: Restrict)
+  computedBy          User?                  @relation("SettlementCaseComputer", fields: [computedById], references: [id], onDelete: Restrict)
+  approvedBy          User?                  @relation("SettlementCaseApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  closedBy            User?                  @relation("SettlementCaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  cancelledBy         User?                  @relation("SettlementCaseCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+  payableJournalEntry JournalEntry?          @relation("SettlementPayableJournal", fields: [payableJournalEntryId], references: [id], onDelete: Restrict)
+  contactLogs         SettlementContactLog[]
+  payees              SettlementPayee[]
+  documents           SettlementDocument[]
+
+  @@index([memberId])
+  @@index([status, openedAt])
+  @@map("member_settlement_cases")
+}
+
+/// Every offline contact with next of kin or the family, recorded as it happens (D-18).
+model SettlementContactLog {
+  id               String                  @id @default(uuid())
+  settlementCaseId String
+  contactedOn      DateTime                @db.Date
+  method           SettlementContactMethod
+  contactPerson    String
+  relationship     Relationship?
+  nextOfKinId      String?
+  summary          String
+  staffUserId      String
+  createdAt        DateTime                @default(now())
+
+  case      MemberSettlementCase @relation(fields: [settlementCaseId], references: [id], onDelete: Restrict)
+  nextOfKin NextOfKin?           @relation(fields: [nextOfKinId], references: [id], onDelete: SetNull)
+  staffUser User                 @relation("SettlementContactStaff", fields: [staffUserId], references: [id], onDelete: Restrict)
+
+  @@index([settlementCaseId, contactedOn])
+  @@map("settlement_contact_logs")
+}
+
+/// A person the net settlement is paid to. Percentages of the active payees total exactly 100.
+/// The bank details are a snapshot, verified server-side when the payee is added.
+model SettlementPayee {
+  id               String                @id @default(uuid())
+  settlementCaseId String
+  name             String
+  relationship     Relationship
+  nextOfKinId      String?
+  bankName         String
+  bankCode         String
+  accountNumber    String
+  accountName      String
+  isVerified       Boolean               @default(false)
+  verifiedAt       DateTime?
+  percentage       Decimal               @db.Decimal(5, 2)
+  /// Fixed when payouts start (net × percentage, rounding difference on the last payee).
+  amount           Decimal?              @db.Decimal(15, 2)
+  status           SettlementPayeeStatus @default(PENDING)
+  disbursementId   String?               @unique
+  createdById      String
+  createdAt        DateTime              @default(now())
+  removedById      String?
+  removedAt        DateTime?
+  removeReason     String?
+  updatedAt        DateTime              @default(now()) @updatedAt
+
+  case         MemberSettlementCase @relation(fields: [settlementCaseId], references: [id], onDelete: Restrict)
+  nextOfKin    NextOfKin?           @relation(fields: [nextOfKinId], references: [id], onDelete: SetNull)
+  disbursement Disbursement?        @relation(fields: [disbursementId], references: [id], onDelete: Restrict)
+  createdBy    User                 @relation("SettlementPayeeCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  removedBy    User?                @relation("SettlementPayeeRemover", fields: [removedById], references: [id], onDelete: Restrict)
+
+  @@index([settlementCaseId, status])
+  @@map("settlement_payees")
+}
+
+/// Claim documents (death certificate, letters of administration, …) and payout evidence are
+/// private files readable only by the OWNER and SETTLEMENTS_MANAGE staff.
+model SettlementDocument {
+  id               String                 @id @default(uuid())
+  settlementCaseId String
+  fileId           String                 @unique
+  kind             SettlementDocumentKind
+  description      String?
+  uploadedById     String
+  createdAt        DateTime               @default(now())
+
+  case       MemberSettlementCase @relation(fields: [settlementCaseId], references: [id], onDelete: Restrict)
+  file       StoredFile           @relation("SettlementDocumentFile", fields: [fileId], references: [id], onDelete: Restrict)
+  uploadedBy User                 @relation("SettlementDocumentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([settlementCaseId])
+  @@map("settlement_documents")
 }

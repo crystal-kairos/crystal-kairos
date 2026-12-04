@@ -204,3 +204,40 @@ This document records architectural, financial, and policy open questions arisin
   - Members get every decision about their money in-app **and** by email; the review-shield and withdrawal-received acknowledgements are in-app only. Account lock and deactivation notices are email only (the member cannot sign in to see them).
   - Rejection reasons written by staff are shown to the member (payment, profile change, loan, e-ajo, withdrawal); the internal reason for a penalty waiver is not.
 - **Where to change:** `features/notification/catalogue.ts` (audience and default channels per event).
+
+## 13. Member settlement (P3-11)
+
+### OQ-32: Loan interest still to come when a borrower dies or exits (§2.13, D-11)
+- **Context:** The guide says settlement pays "outstanding obligations" from the member's money but not whether the scheduled
+  interest of instalments that are not yet due is still owed after a death.
+- **Assumption (conservative, owner to confirm):** the whole remaining schedule is owed: every instalment's outstanding principal
+  + scheduled interest + penalties accrued before the event date (`getLoanInstalmentOutstanding`). Nothing is waived
+  automatically; the OWNER can still waive penalties or write off what remains. If future interest should be dropped, the loan
+  needs a death/exit quote (like the early-settlement quote) used by both the summary and the wallet application.
+
+### OQ-33: Savings interest up to the date of death or exit (A-16)
+- **Assumption (conservative, owner to confirm):** the member keeps the monthly interest accruals **posted on or before** the event
+  date; there is no pro-rata interest for the part-month. Accruals dated after it are reversed on approval
+  (`SETTLEMENT_EVENT_DATE`). Regular-savings forfeiture is evaluated as of the day before the event date, so a missed period after
+  the death does not forfeit interest. No early-withdrawal interest loss is applied (the plan does not end by the member's choice).
+
+### OQ-34: Money that arrives after the owner approved the figures
+- **Context:** A receipt confirmed or a refund credited after approval lands in the frozen member's wallet.
+- **Assumption:** closing is refused while the wallet holds money (`WALLET_NOT_EMPTY`); there is no flow yet to add that money to
+  the payable or to pay it out. Staff must raise it with the owner. A follow-up could allow a second "top-up" approval that posts
+  `settlement-payable:{caseId}:2` and adds payee amounts. The same applies to obligations that appear after approval.
+- **Also assumed:** approval is refused while the member still guarantees another member (the reservation keeps their savings
+  locked, §2.7); the guaranteed member must replace the guarantor or settle first. Recovering a settled member's shortfall from
+  their own guarantor needs the OWNER (`SETTLEMENT_GUARANTOR_OWNER_ONLY`, §2.13 rule 4).
+
+### OQ-35: `Disbursement.bankAccountId` is nullable for settlement payouts (P2-07 area)
+- **Context:** Payees (next of kin, heirs) are not members and have no `BankAccount` row, but every disbursement required one.
+- **Decision taken in P3-11 (owner to confirm):** `bankAccountId` is nullable only for `MEMBER_SETTLEMENT` (CHECK
+  `disbursements_bank_account_required`); the verified account snapshot is on `SettlementPayee`. The generic disbursement flow
+  refuses `MEMBER_SETTLEMENT` (`USE_SETTLEMENT_FLOW`); payouts overview reads the payee snapshot.
+
+### OQ-36: Payee account must be in the payee's own name
+- **Assumption (conservative, owner to confirm):** each payee's account is resolved with the bank provider and the name must match
+  the payee's name (same name check as members' accounts); there is no override. Paying an estate account, a solicitor or a
+  guardian for a minor would need an owner-approved override with evidence, not built yet. The next of kin's account on the
+  profile is shown for reference only and is never paid without this check.
