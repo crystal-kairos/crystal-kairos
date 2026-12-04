@@ -8,6 +8,7 @@
  * Every read-then-write on a member's savings runs inside a transaction that first takes the
  * member advisory lock (`lockMembers`); status changes use conditional transitions.
  */
+import { assertNoSettlementCase } from '@/lib/services/settlement-freeze'
 import { randomInt, randomUUID } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@/generated/prisma/client'
@@ -150,6 +151,7 @@ export async function subscribeToSavingsPlan(input: SubscribeInput, db: Db = pri
 
   return db.$transaction(async (tx) => {
     await lockMembers(tx, [input.memberId])
+    await assertNoSettlementCase(tx, input.memberId, 'A savings subscription') // P3-11
 
     const product = await tx.savingsProduct.findUnique({ where: { id: input.productId } })
     if (!product || !product.isActive) {
@@ -1293,6 +1295,7 @@ export async function requestSavingsWithdrawal(
   const asOf = params.asOf ?? lagosToday()
   return withSequenceRetry(() => db.$transaction(async (tx) => {
     await lockMembers(tx, [params.memberId])
+    await assertNoSettlementCase(tx, params.memberId, 'A savings withdrawal') // P3-11
     let plan = await tx.savings.findFirst({ where: { id: params.savingsId, userId: params.memberId } })
     if (!plan) throw new AppError('NOT_FOUND', 'Savings plan not found.', { statusCode: 404 })
 
@@ -1406,6 +1409,7 @@ export async function approveSavingsWithdrawal(params: { savingsId: string; staf
     const preview = await tx.savings.findUnique({ where: { id: params.savingsId }, select: { userId: true } })
     if (!preview) throw new AppError('NOT_FOUND', 'Savings plan not found.', { statusCode: 404 })
     await lockMembers(tx, [preview.userId])
+    await assertNoSettlementCase(tx, preview.userId, 'Approving this withdrawal') // P3-11
     const plan = await loadPendingWithdrawal(tx, params.savingsId)
     await transition(tx.disbursement, plan.withdrawalDisbursement.id, DisbursementStatus.REQUESTED, {
       status: DisbursementStatus.APPROVED,
@@ -1466,6 +1470,7 @@ export async function confirmSavingsWithdrawalPayout(input: ConfirmSavingsPayout
     const preview = await tx.savings.findUnique({ where: { id: input.savingsId }, select: { userId: true } })
     if (!preview) throw new AppError('NOT_FOUND', 'Savings plan not found.', { statusCode: 404 })
     await lockMembers(tx, [preview.userId])
+    await assertNoSettlementCase(tx, preview.userId, 'Paying this withdrawal') // P3-11
     const plan = await loadPendingWithdrawal(tx, input.savingsId)
     const disbursement = plan.withdrawalDisbursement
     if (disbursement.status !== DisbursementStatus.APPROVED) {

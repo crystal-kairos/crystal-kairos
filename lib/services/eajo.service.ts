@@ -19,6 +19,7 @@ import {
 import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors/app-error'
 import { lockMembers, transition } from '@/lib/db/concurrency'
+import { assertNoSettlementCase, getSettlementPenaltyStopDate } from '@/lib/services/settlement-freeze'
 import { addDays, addMonthsClamped, lagosToday, parseDateOnly, toLagosDateString } from '@/lib/domain/dates'
 import { roundMoney } from '@/lib/domain/money'
 import { formatSequentialNumber, nextSequenceAfter } from '@/lib/domain/payment-reference'
@@ -190,6 +191,7 @@ export async function joinEAjoGroup(tx: Tx, params: JoinEAjoGroupParams) {
   const { memberId, groupId, slotNumber, guarantorId, actor } = params
 
   await lockEAjoGroup(tx, groupId)
+  await assertNoSettlementCase(tx, memberId, 'An e-ajo application') // P3-11
 
   const group = await tx.eAjoGroup.findUnique({
     where: { id: groupId },
@@ -320,6 +322,7 @@ export async function approveEAjoParticipant(tx: Tx, params: { eajoMemberId: str
     orderBy: { createdAt: 'desc' },
   })
   await lockMembers(tx, [first.userId, ...(reservation ? [reservation.guarantorId] : [])])
+  await assertNoSettlementCase(tx, first.userId, 'Approving this e-ajo application') // P3-11
 
   const participant = await loadParticipantForUpdate(tx, params.eajoMemberId)
   const group = await tx.eAjoGroup.findUniqueOrThrow({ where: { id: participant.groupId } })
@@ -1097,6 +1100,7 @@ export async function approveEAjoPayout(
   const today = params.today ?? lagosToday()
   const first = await loadPayout(tx, params.payoutId)
   await lockMembers(tx, [first.eajoMember.userId])
+  await assertNoSettlementCase(tx, first.eajoMember.userId, 'Approving this payout') // P3-11
 
   // Re-derive eligibility from the participant's current periods before approving
   await refreshEAjoParticipant(tx, first.eajoMemberId, { today, actorId: params.actor.id })
@@ -1222,6 +1226,7 @@ export async function recordEAjoPayoutPaid(tx: Tx, params: RecordEAjoPayoutPaidP
 
   const first = await loadPayout(tx, params.payoutId)
   await lockMembers(tx, [first.eajoMember.userId])
+  await assertNoSettlementCase(tx, first.eajoMember.userId, 'Paying this payout') // P3-11
   const payout = await loadPayout(tx, params.payoutId)
 
   if (payout.status === EAjoPayoutStatus.PAID) {
@@ -1412,6 +1417,14 @@ export async function accrueEAjoPenaltiesForParticipant(
     .filter((a) => !a.reversedAt)
     .reduce((s, a) => s.plus(a.amount), ZERO)
 
+  // P3-11 (A-16): nothing accrues on or after the member's date of death/exit.
+  const stopDate = await getSettlementPenaltyStopDate(tx, participant.userId)
+  let throughDate = params.throughDate
+  if (stopDate) {
+    const dayBefore = lagosDateKey(addDays(stopDate, -1))
+    if (dayBefore < throughDate) throughDate = dayBefore
+  }
+
   const plan = planEAjoPenaltyAccruals({
     terms: {
       latePenaltyDailyPercent: participant.latePenaltyDailyPercent,
@@ -1421,7 +1434,7 @@ export async function accrueEAjoPenaltiesForParticipant(
       capBase: participant.group.contributionAmount.mul(participant.group.totalSlots),
     },
     penaltiesAssessedNet: assessedNet,
-    throughDate: params.throughDate,
+    throughDate,
     periods: participant.contributionPeriods.map((p) => ({
       periodId: p.id,
       periodNumber: p.periodNumber,

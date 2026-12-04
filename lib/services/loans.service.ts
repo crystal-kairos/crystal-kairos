@@ -1,3 +1,4 @@
+import { assertNoSettlementCase } from '@/lib/services/settlement-freeze'
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@/generated/prisma/client'
 import {
@@ -335,6 +336,7 @@ export async function applyForLoan(input: ApplyForLoanInput) {
 
   return loanTransaction(async (tx) => {
     await lockMembers(tx, [input.memberId, input.guarantorId])
+    await assertNoSettlementCase(tx, input.memberId, 'A loan application') // P3-11
 
     const member = await tx.user.findUnique({
       where: { id: input.memberId },
@@ -520,6 +522,7 @@ export async function approveLoan(input: ApproveLoanInput) {
     if (loan.status !== LoanStatus.PENDING) {
       throw err('INVALID_STATE', 'Only a pending application can be approved.')
     }
+    await assertNoSettlementCase(tx, loan.userId, 'Approving this loan') // P3-11
 
     const guarantee = activeGuarantee(loan.guaranteeReservations)
     if (
@@ -991,6 +994,7 @@ export async function disburseLoan(input: DisburseLoanInput) {
       const disbursement = await tx.disbursement.findUniqueOrThrow({ where: { id: loan.disbursementId } })
       return { loan, disbursement, isReplay: true }
     }
+    await assertNoSettlementCase(tx, loan.userId, 'Disbursing this loan') // P3-11
     if (loan.status !== LoanStatus.ACCEPTED) {
       throw err('INVALID_STATE', 'Only an accepted loan offer can be disbursed.')
     }

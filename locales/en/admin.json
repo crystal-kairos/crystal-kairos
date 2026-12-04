@@ -18,7 +18,8 @@
         "recovery": "Recovery",
         "payments": "Payments",
         "payouts": "Payouts",
-        "reconciliation": "Reconciliation"
+        "reconciliation": "Reconciliation",
+        "settlements": "Settlements"
       }
     },
     "mobile-bottom-bar": {
