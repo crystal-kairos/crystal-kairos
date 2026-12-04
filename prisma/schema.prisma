@@ -447,20 +447,20 @@ model User {
   bankReconciliationsClosed    BankReconciliation[]      @relation("BankReconciliationCloser")
   bankReconciliationItems      BankReconciliationItem[]  @relation("BankReconciliationItemMatcher")
   // P3-10B bank charges and interest
-  bankPostingsRequested        BankStatementPosting[]   @relation("BankPostingRequester")
-  bankPostingsDecided          BankStatementPosting[]   @relation("BankPostingDecider")
-  bankPostingsReversed         BankStatementPosting[]   @relation("BankPostingReverser")
+  bankPostingsRequested        BankStatementPosting[]    @relation("BankPostingRequester")
+  bankPostingsDecided          BankStatementPosting[]    @relation("BankPostingDecider")
+  bankPostingsReversed         BankStatementPosting[]    @relation("BankPostingReverser")
   // P3-11 member settlement
-  settlementCases              MemberSettlementCase[]   @relation("SettlementCaseMember")
-  settlementCasesOpened        MemberSettlementCase[]   @relation("SettlementCaseOpener")
-  settlementCasesComputed      MemberSettlementCase[]   @relation("SettlementCaseComputer")
-  settlementCasesApproved      MemberSettlementCase[]   @relation("SettlementCaseApprover")
-  settlementCasesClosed        MemberSettlementCase[]   @relation("SettlementCaseCloser")
-  settlementCasesCancelled     MemberSettlementCase[]   @relation("SettlementCaseCanceller")
-  settlementContactLogs        SettlementContactLog[]   @relation("SettlementContactStaff")
-  settlementPayeesCreated      SettlementPayee[]        @relation("SettlementPayeeCreator")
-  settlementPayeesRemoved      SettlementPayee[]        @relation("SettlementPayeeRemover")
-  settlementDocumentsUploaded  SettlementDocument[]     @relation("SettlementDocumentUploader")
+  settlementCases              MemberSettlementCase[]    @relation("SettlementCaseMember")
+  settlementCasesOpened        MemberSettlementCase[]    @relation("SettlementCaseOpener")
+  settlementCasesComputed      MemberSettlementCase[]    @relation("SettlementCaseComputer")
+  settlementCasesApproved      MemberSettlementCase[]    @relation("SettlementCaseApprover")
+  settlementCasesClosed        MemberSettlementCase[]    @relation("SettlementCaseCloser")
+  settlementCasesCancelled     MemberSettlementCase[]    @relation("SettlementCaseCanceller")
+  settlementContactLogs        SettlementContactLog[]    @relation("SettlementContactStaff")
+  settlementPayeesCreated      SettlementPayee[]         @relation("SettlementPayeeCreator")
+  settlementPayeesRemoved      SettlementPayee[]         @relation("SettlementPayeeRemover")
+  settlementDocumentsUploaded  SettlementDocument[]      @relation("SettlementDocumentUploader")
 
   @@map("users")
 }
@@ -631,19 +631,19 @@ model BankAccount {
 }
 
 model NextOfKin {
-  id            String       @id @default(uuid())
-  name          String
-  phoneNumber   String
-  relationship  Relationship
-  bankName      String
-  accountNumber String
-  accountName   String
-  occupation    String
-  address       String
-  userId        String       @unique
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  user          User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id                    String                 @id @default(uuid())
+  name                  String
+  phoneNumber           String
+  relationship          Relationship
+  bankName              String
+  accountNumber         String
+  accountName           String
+  occupation            String
+  address               String
+  userId                String                 @unique
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+  user                  User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
   settlementContactLogs SettlementContactLog[] // P3-11
   settlementPayees      SettlementPayee[] // P3-11
 
@@ -1599,7 +1599,7 @@ model JournalEntry {
   disbursements       Disbursement[]
   savingsAccruals     SavingsInterestAccrual[] @relation("SavingsAccrualJournal")
   reconciliationItems BankReconciliationItem[] // P3-10
-  settlementCase      MemberSettlementCase? @relation("SettlementPayableJournal") // P3-11
+  settlementCase      MemberSettlementCase?    @relation("SettlementPayableJournal") // P3-11
 
   @@index([sourceType, sourceId])
   @@index([effectiveDate])
@@ -2494,4 +2494,51 @@ model SettlementDocument {
 
   @@index([settlementCaseId])
   @@map("settlement_documents")
+}
+
+// ─── P4-04: scheduled jobs ────────────────────────────────────────────────────
+
+enum JobRunStatus {
+  RUNNING // started; `cursor` says where the next invocation resumes
+  SUCCEEDED
+  FAILED // gave up after the retry limit, or superseded by a later run
+}
+
+/// One run of one job for one run key (a Lagos calendar day for daily jobs, a UTC minute for
+/// frequent ones). Several cron invocations can advance the same run (bounded batches); the
+/// cursor is where the next one resumes. Counts and error summaries only — no personal data.
+model JobRun {
+  id               String       @id @default(uuid())
+  jobName          String
+  runKey           String
+  /// Lagos date the job works as of (YYYY-MM-DD)
+  asOf             String
+  status           JobRunStatus @default(RUNNING)
+  cursor           String?
+  invocations      Int          @default(0)
+  attempts         Int          @default(0) // failed invocations so far
+  recordsProcessed Int          @default(0)
+  recordsFailed    Int          @default(0)
+  errorMessage     String?
+  /// Job summary counts (no names, emails or account numbers)
+  metadata         Json?
+  trigger          String       @default("CRON")
+  startedAt        DateTime     @default(now())
+  lastProgressAt   DateTime     @default(now())
+  finishedAt       DateTime?
+
+  @@unique([jobName, runKey])
+  @@index([jobName, status, finishedAt])
+  @@index([startedAt])
+  @@map("job_runs")
+}
+
+/// At most one holder per job: an overlapping trigger cannot process the same job at once.
+model JobLease {
+  jobName         String   @id
+  lockedBy        String
+  leaseAcquiredAt DateTime @default(now())
+  leaseExpiresAt  DateTime
+
+  @@map("job_leases")
 }

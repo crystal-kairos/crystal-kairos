@@ -248,3 +248,23 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
 2. Notices about a settlement to the member's email and to the next of kin (only staff are notified today).
 3. A second owner approval for money that arrives after approval (OQ-34), and an owner-approved override for payee
    accounts not in the payee's name (estate, solicitor, guardian; OQ-36).
+
+## 14. Scheduled jobs (P4-04)
+
+### OQ-37: Reminder rules and the order of the daily run (P4-04)
+- **Context:** The guide asks for reminders "3 days before, on the due date, at maturity, consent pending, queue
+  ageing" without saying how they are grouped, and lists "penalties … first, then wallet auto-apply", while the P3-06
+  hand-over says wallet auto-apply should run before the penalty evaluation.
+- **Resolved (owner, 2026-12-04): as assumed** (implemented in P4-04):
+  1. One reminder notice per member per day (in-app + email) listing everything due, not one per instalment.
+  2. **Daily** savings plans and daily e-ajo groups get no due reminders (a notice every day would be noise); weekly
+     and monthly ones do. Penalty notices still go out for daily e-ajo.
+  3. After an outage, only reminders still relevant are sent: the "due" reminder up to day +7; from day +8 the member
+     gets the penalty digest instead. A run never looks back more than 14 days.
+  4. Guarantor requests still waiting `dueReminderLeadDays` (3) days after they were sent get one reminder.
+  5. Queue ageing for staff is covered by the existing `review-sla` (receipts) and `unidentified-deposit-ageing` jobs;
+     wallet withdrawals keep their ageing flag on the queue page (no notice).
+  6. Wallet auto-apply runs **before** penalties (P3-06 hand-over). The value-date engine gives the same balances in
+     either order; this order avoids accruing a penalty that the wallet payment then reverses.
+- The owner confirmed in particular: one combined reminder per member per day, no reminders for daily plans, and wallet
+  auto-apply before the penalty evaluation.

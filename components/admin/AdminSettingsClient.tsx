@@ -8,6 +8,7 @@ import {
   Save,
   Coins,
   ShieldCheck,
+  Clock,
 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
@@ -131,13 +132,25 @@ export const AdminSettingsClient = ({
           </p>
         </div>
 
-        <Link
-          href='/admin/settings/permissions'
-          className='text-xs font-bold text-primary underline flex items-center gap-1'
-        >
-          <ShieldCheck className='w-4 h-4' />
-          <span>Full Permissions Matrix</span>
-        </Link>
+        <div className='flex flex-wrap items-center gap-4'>
+          {isOwner && (
+            // P4-04: owner-only health view of the scheduled jobs
+            <Link
+              href='/admin/settings/jobs'
+              className='text-xs font-bold text-primary underline flex items-center gap-1'
+            >
+              <Clock className='w-4 h-4' />
+              <span>Scheduled jobs</span>
+            </Link>
+          )}
+          <Link
+            href='/admin/settings/permissions'
+            className='text-xs font-bold text-primary underline flex items-center gap-1'
+          >
+            <ShieldCheck className='w-4 h-4' />
+            <span>Full Permissions Matrix</span>
+          </Link>
+        </div>
       </div>
 
       {/* Tab Navigation */}
