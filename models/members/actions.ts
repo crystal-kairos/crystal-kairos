@@ -413,7 +413,7 @@ export const deleteBankAccountAction = async (
         where: { id: bankAccountId, userId },
         include: {
           _count: {
-            select: { transactions: true, walletWithdrawals: true, disbursements: true },
+            select: { walletWithdrawals: true, disbursements: true },
           },
         },
       })
@@ -456,8 +456,8 @@ export const deleteBankAccountAction = async (
         )
       }
 
-      const { transactions, walletWithdrawals, disbursements } = target._count
-      if (transactions + walletWithdrawals + disbursements > 0) {
+      const { walletWithdrawals, disbursements } = target._count
+      if (walletWithdrawals + disbursements > 0) {
         throw new AppError(
           'CONFLICT',
           'This account is linked to past payments or payouts and cannot be removed.',

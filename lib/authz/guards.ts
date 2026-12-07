@@ -380,7 +380,6 @@ export async function assertUserHasNoMemberRecords(
       savings: { select: { id: true }, take: 1 },
       loans: { select: { id: true }, take: 1 },
       eAjoMembers: { select: { id: true }, take: 1 },
-      eAjo: { select: { id: true }, take: 1 },
     },
   })
 
@@ -390,8 +389,7 @@ export async function assertUserHasNoMemberRecords(
     user.membership ||
     user.savings.length > 0 ||
     user.loans.length > 0 ||
-    user.eAjoMembers.length > 0 ||
-    user.eAjo.length > 0
+    user.eAjoMembers.length > 0
   ) {
     throw new AuthzError(
       'STAFF_CANNOT_BE_MEMBER',

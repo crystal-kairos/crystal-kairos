@@ -25,7 +25,6 @@ import {
 } from '@/lib/storage/cloudinary'
 import { uploadReceiptAction } from '@/models/eajo/actions'
 import { GET as getFileRoute } from '@/app/api/files/[fileId]/route'
-import { GET as getLegacyReceiptRoute } from '@/app/api/receipts/[filename]/route'
 
 const VALID_PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
@@ -172,7 +171,6 @@ describe('Cloudinary storage & authenticated receipt access integration (PR P1-0
       return null
     }) as never)
 
-    vi.spyOn(prisma.transaction, 'findFirst').mockResolvedValue(null as never)
   })
 
   it('uploads valid files to the typed Cloudinary subfolder with authenticated delivery and persists StoredFile metadata', async () => {
@@ -231,7 +229,7 @@ describe('Cloudinary storage & authenticated receipt access integration (PR P1-0
     })
   })
 
-  it('enforces ownership and staff permissions on /api/files/[fileId] and /api/receipts/[filename] with private no-store headers', async () => {
+  it('enforces ownership and staff permissions on /api/files/[fileId] with private no-store headers', async () => {
     storedFiles.set('file-member-a', {
       id: 'file-member-a',
       publicId: 'crystal-kairos/receipts/member_a_rcpt',
@@ -303,18 +301,18 @@ describe('Cloudinary storage & authenticated receipt access integration (PR P1-0
 
       // 5. Finance Admin with TRANSACTIONS_READ -> served the same way
       signInAs('admin-finance')
-      const financeAdminRes = await getLegacyReceiptRoute(
-        new NextRequest('http://localhost:3000/api/receipts/file-member-a'),
-        { params: Promise.resolve({ filename: 'file-member-a' }) },
+      const financeAdminRes = await getFileRoute(
+        new NextRequest('http://localhost:3000/api/files/file-member-a'),
+        { params: Promise.resolve({ fileId: 'file-member-a' }) },
       )
       expect(financeAdminRes.status).toBe(200)
       expect(financeAdminRes.headers.get('Cache-Control')).toBe('private, no-store, max-age=0')
 
       // Cloudinary failing -> a safe 502, never the upstream body
       fetchSpy.mockResolvedValueOnce(new Response('upstream error', { status: 500 }))
-      const failedRes = await getLegacyReceiptRoute(
-        new NextRequest('http://localhost:3000/api/receipts/file-member-a'),
-        { params: Promise.resolve({ filename: 'file-member-a' }) },
+      const failedRes = await getFileRoute(
+        new NextRequest('http://localhost:3000/api/files/file-member-a'),
+        { params: Promise.resolve({ fileId: 'file-member-a' }) },
       )
       expect(failedRes.status).toBe(502)
     } finally {

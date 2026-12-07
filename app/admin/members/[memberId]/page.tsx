@@ -3,7 +3,7 @@ import { auth } from '@/auth'
 import Details from '@/components/admin/members/Details'
 import DetailsHeader from '@/components/admin/members/DetailsHeader'
 import { Button } from '@/components/ui/button'
-import { MembershipStatus, MembershipTier, ProfileChangeType } from '@/generated/prisma/enums'
+import { MembershipStatus, ProfileChangeType } from '@/generated/prisma/enums'
 import { getMemberById } from '@/models/members/query'
 import { getMemberPendingProfileChangesAction } from '@/models/members/profile-change-actions'
 import Link from 'next/link'
@@ -113,7 +113,6 @@ const MemberDetailsPage = async ({
           occupation: memberDetails.userInfo?.occupation,
         }}
         bankInfo={memberDetails.bankAccounts}
-        tier={memberDetails.membership?.tier ?? MembershipTier.MEMBER}
         nextOfKinInfo={{
           name: memberDetails.nextOfKin?.name,
           accountName: nextOfKin?.accountName,

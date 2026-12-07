@@ -505,7 +505,7 @@ export const AdminSettingsClient = ({
                       Large Loan Applications
                     </p>
                     <p className='text-[10px] text-muted-foreground'>
-                      Notify on requests exceeding tier thresholds.
+                      Notify on requests exceeding the configured thresholds.
                     </p>
                   </div>
                   <label className='relative inline-flex items-center cursor-pointer'>

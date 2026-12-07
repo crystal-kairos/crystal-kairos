@@ -79,7 +79,7 @@ export const SYSTEM_TEMPLATES: Record<SystemTemplateKey, SystemTemplateDefinitio
           text:
             'We are pleased to inform you that your membership application has been approved. You are now part of a community dedicated to financial growth and stability.',
         },
-        { type: 'paragraph', text: 'Membership number: **{{membershipNumber}}**\nTier: **{{tier}}**\nSign-in email: **{{email}}**' },
+        { type: 'paragraph', text: 'Membership number: **{{membershipNumber}}**\nSign-in email: **{{email}}**' },
         { type: 'paragraph', text: 'To start, set your password with the button below. The link expires in 24 hours.' },
         { type: 'button', label: 'Set your password', url: '{{setPasswordUrl}}' },
         { type: 'divider' },

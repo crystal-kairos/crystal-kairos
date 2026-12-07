@@ -78,9 +78,6 @@ describe('Payment Schedules & Period Persistence Integration (PR P2-03, ยง2.6, ย
             where: { id: { in: instIds } },
           })
         }
-        await prisma.transaction.deleteMany({
-          where: { loanId: { in: loanIds } },
-        })
         await prisma.loan.deleteMany({
           where: { id: { in: loanIds } },
         })
@@ -94,9 +91,6 @@ describe('Payment Schedules & Period Persistence Integration (PR P2-03, ยง2.6, ย
       const savingsIds = savings.map((s) => s.id)
       if (savingsIds.length > 0) {
         await prisma.savingsPeriod.deleteMany({
-          where: { savingsId: { in: savingsIds } },
-        })
-        await prisma.transaction.deleteMany({
           where: { savingsId: { in: savingsIds } },
         })
         await prisma.savings.deleteMany({
@@ -125,9 +119,6 @@ describe('Payment Schedules & Period Persistence Integration (PR P2-03, ยง2.6, ย
             where: { id: { in: periodIds } },
           })
         }
-        await prisma.transaction.deleteMany({
-          where: { eAjoMemberId: { in: eajoMemberIds } },
-        })
         await prisma.eAjoMember.deleteMany({
           where: { id: { in: eajoMemberIds } },
         })
@@ -415,11 +406,6 @@ describe('Payment Schedules & Period Persistence Integration (PR P2-03, ยง2.6, ย
         groupId: group.id,
         userId: creator.id,
         payoutPosition: 2,
-        guarantorName: 'Guarantor Name',
-        guarantorPhoneNumber: '+2348011112222',
-        bankName: 'First Bank',
-        accountNumber: '0011223344',
-        accountName: 'EAjo Creator',
       },
     })
 

@@ -88,7 +88,9 @@ This document records architectural, financial, and policy open questions arisin
 - **Context:** The application is currently in development with no live production members. The current schema contains legacy models (`EAjo`, `AjoFeeConfig`, `Transaction`, `LoanSettings`), missing foreign keys, `onDelete: Cascade` on financial entities, and missing `@db.Date` / `@db.Decimal(15,2)` types.
 - **Question:** Should PR P2-01 perform a deliberate re-baseline of the database schema (clean migration baseline) or generate a chain of cumulative ALTER TABLE migrations?
 - **Current Assumption (A-24):** Perform one clean, deliberate re-baseline migration in PR P2-01 after P2-00 approval, resetting development databases cleanly.
-- **Action Required:** Formal owner sign-off in P2-00 review.
+- **Resolved (owner, 2026-12-07, wave 7 gate): forward migrations.** No re-baseline was ever done; P5-04 removes the
+  legacy models with forward migrations and moves their tables into the `legacy_archive` schema instead of dropping
+  data (`docs/decisions/schema-design.md` §3.12 and §6).
 
 ### OQ-10: Step-up credential for users with MFA enabled
 - **Context:** P1-07 says step-up demands "a recent (≤ 10 minutes) password or MFA confirmation", and that for members with MFA enabled, MFA is "required as a step-up before a wallet withdrawal request and a bank-detail change request".
@@ -268,3 +270,25 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
      either order; this order avoids accruing a penalty that the wallet payment then reverses.
 - The owner confirmed in particular: one combined reminder per member per day, no reminders for daily plans, and wallet
   auto-apply before the penalty evaluation.
+
+## 15. Pre-launch member import (P5-04)
+
+### OQ-38: What the import brings in, and the opening cash entry
+- **Context:** The owner confirmed (wave 7 gate, 2026-12-07) that existing members will be imported, as CSV files.
+  The guide asks for opening balances as reviewed journal entries against `OPENING_BALANCE_EQUITY`, but does not say
+  which balances. Open savings plans, loans and e-ajo positions each need schedules, lots or slots that cannot be
+  derived from a single balance.
+- **Current implementation (conservative, ASSUMPTION OQ-38):**
+  1. Members are imported with their profile and membership number (APPROVED, no password; the owner sends the
+     "set your password" email when ready: `--send-activation`).
+  2. Only **wallet** opening balances are imported: money the cooperative holds for a member is credited to their
+     wallet (Dr `OPENING_BALANCE_EQUITY` / Cr member wallet). The member then pays into new plans from the wallet.
+     `balance_type` values other than `WALLET` are refused in the dry run.
+  3. Outstanding loans, running savings plans (with their interest so far) and e-ajo positions are **not** imported;
+     they need a decision: settle them offline before launch, or build a dedicated import per product.
+  4. The import posts only the member side. The matching cash side (Dr `COOPERATIVE_CASH` / Cr
+     `OPENING_BALANCE_EQUITY` for the bank balance on the cut-over date) is an owner/accountant entry that is not
+     built yet; `pnpm reconcile:ledger` shows the `OPENING_BALANCE_EQUITY` balance it must cover.
+- **Action Required:** Owner (and accountant): confirm 2–4, or say which other balances must be imported and how the
+  opening cash entry should be recorded.
+

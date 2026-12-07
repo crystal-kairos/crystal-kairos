@@ -388,25 +388,19 @@ describe('P3-07 server actions: review APIs are staff-only, ad-hoc creation disa
   })
 
   it('direct loan creation and staff-recorded payments are refused; on-behalf enrolment and member creation work (OQ-23)', async () => {
-    const { createLoanForMemberAction } = await import('@/models/admin/loanActions')
+    const loanActions = await import('@/models/admin/loanActions')
     const { createSavingsForMemberAction } = await import('@/models/admin/savingsActions')
     const { addMemberToEAjoGroupAction } = await import('@/models/admin/eajoActions')
-    const { createTransaction } = await import('@/models/transactions/actions')
+    const transactionActions = await import('@/models/transactions/actions')
     const { createMemberAction } = await import('@/models/admin/actions')
     const m = await createMember()
     const o = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } })
     signIn({ id: o.id, email: o.email, name: o.name, role: 'OWNER' })
 
-    const loan = await createLoanForMemberAction({ userId: m, purpose: 'Ad hoc', requestedAmount: 50000, duration: 6, status: 'ACTIVE' as never })
-    const tx = await createTransaction({ userId: m, amount: 5000, category: 'WALLET_TOPUP' as never, type: 'DEPOSIT' as never })
-    for (const r of [loan, tx]) {
-      expect(r.success).toBe(false)
-      expect((r as { code?: string }).code).toBe('AD_HOC_CREATION_DISABLED')
-    }
-    expect(await prisma.loan.count({ where: { userId: m } })).toBe(0)
-    expect(
-      await prisma.auditEvent.count({ where: { action: AuditAction.AD_HOC_CREATION_BLOCKED, affectedUserId: m } }),
-    ).toBe(2)
+    // P5-04: the refused ad-hoc actions (direct loan creation, staff-recorded legacy transactions) no longer exist.
+    expect('createLoanForMemberAction' in loanActions).toBe(false)
+    expect('createTransaction' in transactionActions).toBe(false)
+    expect('transitionTransaction' in transactionActions).toBe(false)
 
     // OQ-23: staff may subscribe a member on their behalf. It is no longer refused as ad hoc; the member's own
     // eligibility rules apply (this test member is not approved yet, exactly as if they had subscribed themselves).

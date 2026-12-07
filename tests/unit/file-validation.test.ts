@@ -147,11 +147,9 @@ describe('Server-side file validation & Cloudinary folder rules (PR P1-05)', () 
     }
   })
 
-  it('ensures /api/receipts/[filename] does not read from local disk or set public cache headers', () => {
-    const routePath = path.join(
-      process.cwd(),
-      'app/api/receipts/[filename]/route.ts',
-    )
+  it('ensures /api/files/[fileId] does not read from local disk or set public cache headers (the legacy /api/receipts route was removed in P5-04)', () => {
+    expect(fs.existsSync(path.join(process.cwd(), 'app/api/receipts'))).toBe(false)
+    const routePath = path.join(process.cwd(), 'app/api/files/[fileId]/route.ts')
     const content = fs.readFileSync(routePath, 'utf8')
     expect(content).not.toMatch(/from\s+['"]fs['"]/)
     expect(content).not.toMatch(/readFileSync/)

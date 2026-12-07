@@ -73,9 +73,6 @@ describe('Guarantor Requests, Capacity Reservations & Savings Locks Integration 
           OR: [{ applicantId: { in: userIds } }, { guarantorId: { in: userIds } }],
         },
       })
-      await prisma.transaction.deleteMany({
-        where: { userId: { in: userIds } },
-      })
       await prisma.loanInstalment.deleteMany({
         where: { loan: { userId: { in: userIds } } },
       })

@@ -86,15 +86,7 @@
       "account_name": "Account Name",
       "is_primary": "Primary"
     },
-    "tier_info": {
-      "title": "Tier",
-      "member": "Member",
-      "silver_member": "Silver Member",
-      "gold_member": "Gold Member",
-      "member_description": "Member description",
-      "silver_member_description": "Silver member description",
-      "gold_member_description": "Gold member description"
-    },
+    "member_badge": "Member",
     "next_of_kin_info": {
       "title": "Next of Kin",
       "name": "Name",

@@ -384,11 +384,6 @@ describe('PR P2-05 Integration Tests: Rates, Penalties, Savings Plan Terms & E-A
         groupId,
         userId: memberUser.id,
         payoutPosition: 2,
-        guarantorName: 'Guarantor Test',
-        guarantorPhoneNumber: '08012345678',
-        bankName: 'First Bank',
-        accountNumber: '0123456789',
-        accountName: 'Rates Borrower',
         status: EAjoMemberStatus.APPROVED,
       },
     })

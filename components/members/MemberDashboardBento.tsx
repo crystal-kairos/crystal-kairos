@@ -10,7 +10,6 @@ import {
   PiggyBank,
   Receipt,
   Calendar,
-  CheckCircle2,
   MoreVertical,
   ArrowRight,
   Landmark,
@@ -21,30 +20,21 @@ import {
 import { Button } from '../ui/button'
 import { StatusPill } from '../ui/StatusPill'
 import { ReceiptLightbox } from '../ui/ReceiptLightbox'
-import { TransactionType } from '@/generated/prisma/enums'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
 import type { MemberRecentReceiptSummary } from '@/models/members/query'
+import type { MemberMoneyActivity } from '@/models/transactions/actions'
 
 interface AjoRecord {
   id: string
+  groupId: string
+  groupTitle: string
   contributionAmount: number
-  totalParticipants: number
-  duration: string
   frequency: string
+  totalSlots: number
   payoutPosition: number
-  netPayoutAmount: number
+  expectedPayout: number
   status: string
-}
-
-interface Transaction {
-  id: string
-  amount: any
-  type: TransactionType
-  category: string
-  status: string
-  receiptUrl: string | null
-  createdAt: any
 }
 
 interface MemberDashboardBentoProps {
@@ -55,7 +45,8 @@ interface MemberDashboardBentoProps {
   /** Wallet money held for pending withdrawals (shown only when above zero). */
   heldBalance?: number
   ajoRecords: AjoRecord[]
-  transactions: Transaction[]
+  /** Payments without a receipt (wallet, recovery) and payouts to the member. */
+  moneyActivity?: MemberMoneyActivity[]
   /** Recent payment receipt submissions (P4-06: updates near-live as staff confirm/reject). */
   recentReceipts?: MemberRecentReceiptSummary[]
   hasBankAccounts: boolean
@@ -68,7 +59,7 @@ export const MemberDashboardBento = ({
   walletBalance,
   heldBalance = 0,
   ajoRecords,
-  transactions,
+  moneyActivity = [],
   recentReceipts = [],
   hasBankAccounts,
   hasNextOfKin,
@@ -82,10 +73,6 @@ export const MemberDashboardBento = ({
       currency: 'NGN',
       minimumFractionDigits: 2,
     }).format(val)
-  }
-
-  const formatCategory = (category: string) => {
-    return category.replace(/_/g, ' ').toLowerCase()
   }
 
   const handleViewReceipt = (url: string) => {
@@ -345,7 +332,7 @@ export const MemberDashboardBento = ({
           <div className='flex flex-col gap-4 flex-1 justify-start'>
             {ajoRecords.length === 0 ? (
               <div className='py-12 text-center text-xs text-muted-foreground font-medium select-none flex-1 flex items-center justify-center'>
-                No active Ajo groups joined yet.
+                No e-ajo groups joined yet.
               </div>
             ) : (
               ajoRecords.slice(0, 2).map((ajo) => (
@@ -356,28 +343,18 @@ export const MemberDashboardBento = ({
                   <div className='flex justify-between items-start mb-2'>
                     <div>
                       <h4 className='font-semibold text-primary text-sm'>
-                        Ajo Group #{ajo.id.substring(0, 8)}
+                        {ajo.groupTitle}
                       </h4>
                       <p className='text-muted-foreground text-xs'>
                         {formatCurrency(ajo.contributionAmount)} /{' '}
                         {ajo.frequency.toLowerCase()}
                       </p>
                     </div>
-                    <span className='bg-light-green text-success-green px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 border border-success-green/20'>
-                      <CheckCircle2 className='w-3 h-3 text-success-green' />
-                      <span>On Track</span>
-                    </span>
-                  </div>
-                  <div className='w-full bg-outline-variant/35 rounded-full h-1.5 mt-3'>
-                    {/* Simulated circle progress: just render a base filled bar */}
-                    <div
-                      className='bg-success-green h-1.5 rounded-full'
-                      style={{ width: '40%' }}
-                    ></div>
+                    <StatusPill status={ajo.status} className='h-5 text-[9px] px-2 py-0' />
                   </div>
                   <div className='flex justify-between text-[10px] text-muted-foreground mt-2'>
-                    <span>Position: {ajo.payoutPosition}</span>
-                    <span>Target: {formatCurrency(ajo.netPayoutAmount)}</span>
+                    <span>Slot {ajo.payoutPosition} of {ajo.totalSlots}</span>
+                    <span>Payout: {formatCurrency(ajo.expectedPayout)}</span>
                   </div>
                 </div>
               ))
@@ -424,15 +401,15 @@ export const MemberDashboardBento = ({
                       rejectionReason: r.rejectionReason,
                       ts: new Date(r.submittedAt).getTime(),
                     })),
-                    ...transactions.map((tx) => ({
-                      key: `tx-${tx.id}`,
-                      label: formatCategory(tx.category),
-                      sublabel: new Date(tx.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-                      amount: Number(tx.amount),
-                      isDeposit: tx.type === TransactionType.DEPOSIT,
-                      status: tx.status,
+                    ...moneyActivity.map((m) => ({
+                      key: `money-${m.id}`,
+                      label: m.label,
+                      sublabel: `${m.reference} · ${new Date(m.occurredAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+                      amount: m.amount,
+                      isDeposit: m.direction === 'IN',
+                      status: m.status,
                       rejectionReason: null as string | null,
-                      ts: new Date(tx.createdAt).getTime(),
+                      ts: new Date(m.occurredAt).getTime(),
                     })),
                   ]
                     .sort((a, b) => b.ts - a.ts)

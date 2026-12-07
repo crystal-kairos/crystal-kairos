@@ -634,6 +634,33 @@ performance work (P5-03) waits for it.
   - **P5-02 / P5-03:** ops doc `docs/operations/live-refresh.md` notes near-live (not instantaneous) semantics and the
     private-channel adapter boundary for any future realtime provider.
 
+- **From P5-04 (schema cleanup & import):**
+  - Removed from the schema: `Transaction` (+ its three enums), single-user `EAjo`, `AjoFeeConfig`, `LoanSettings`,
+    `Membership.tier`/`MembershipTier`, the free-text guarantor/bank columns of `EAjoMember`. Migration
+    `p5_04_remove_legacy_models` **moves** the tables into the `legacy_archive` PostgreSQL schema (and copies dropped
+    column values there); nothing reads it. Also removed: `createTransaction`/`transitionTransaction`,
+    `createLoanForMemberAction` and `lib/authz/ad-hoc-creation.ts` (the refused ad-hoc paths no longer exist; the audit
+    code `SECURITY.AD_HOC_CREATION_BLOCKED` stays for old events), `getLoanSettingsAction`/`updateLoanSettingsAction`,
+    `getEarningRecords`/`getEAjoRecordsCount`, `TierInfo`, `WalletLedgerSummary`, `TransactionHistoryList`, the
+    `/api/receipts/[filename]` route and `scratch/transaction-integration.ts`. The member-approval email no longer has a
+    `tier` variable (a stored template still using `{{tier}}` renders it empty).
+  - Replacements: `getUserLedgerBalances` returns the journal wallet only; `getMemberRecentMoneyActivity` (payments without
+    a receipt + payouts) replaces `getUserTransactions`; `getMemberEAjoParticipations` (`EAjoMember`) feeds the dashboard
+    card; the admin dashboard counts `EAjoGroup`s and lists recent paid `Disbursement`s.
+  - Import: `lib/services/member-import.service.ts` (`planMemberImport`, `applyMemberImport`, `reconcileImport`,
+    `sendImportActivationEmails`), pure rules `lib/domain/member-import.ts`, CSV reader `lib/import/csv.ts` (no package),
+    CLIs `scripts/import-members.ts`, `scripts/reconcile-ledger.ts`. Tables `ImportBatch`, `ImportedRecord` (unique
+    `[sourceSystem, sourceKind, sourceRowId]`). Opening balances: key `opening-balance:{source}:{row}`, `sourceType`
+    `OPENING_BALANCE`, Dr `OPENING_BALANCE_EQUITY` / Cr member wallet. Audit `IMPORT.*`. **OQ-38 open** (only members +
+    wallet balances; no opening cash entry yet).
+  - **P5-01 library:** add a rule when OQ-38 is decided (e.g. `OPENING_BALANCE` entries only touch
+    `OPENING_BALANCE_EQUITY` and member wallets; each `ImportedRecord` points at an existing row).
+  - **P5-02:** seed (`pnpm db:seed`) is safe for e2e databases; it prints set-password links instead of using passwords.
+  - **P5-03:** no legacy query remains to tune; dashboard money activity is bounded (`limit`, default 20).
+  - **P5-05:** add `pnpm reconcile:ledger` and `pnpm invariants:check` to the release checklist and CI (no CI workflow
+    exists yet; `.github/workflows/scheduler.yml` is the only workflow); the restore drill is in
+    `docs/operations/backup-restore.md`; `DROP SCHEMA legacy_archive` after launch is an owner decision.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -658,7 +685,7 @@ performance work (P5-03) waits for it.
 | P4-06 | Done | Near-live visibility-aware polling (`hooks/useRefreshWhenVisible.ts`, `features/realtime/refresh-policy.ts`, `LiveRefreshController`), badge-only polling on form/archive pages, optimistic updates with error rollback in queues/notifications/receipt uploads, tightened dashboard queries, ops doc `docs/operations/live-refresh.md`; see hand-over notes |
 | P5-01 | Done | Financial-invariant library `lib/invariants/financial-invariants.ts` (`checkFinancialInvariants`, scoped by `memberIds` or whole DB), `pnpm invariants:check`, suites in `tests/integration/{ledger,wallet,savings,loans,eajo,guarantees,members,recovery,property}/` (`pnpm test:invariants`), builders/mocks/DB guard in `tests/support/`; see hand-over notes |
 | P4-07 | Not started | |
-| P5-04 | Not started | |
+| P5-04 | Done | Legacy `Transaction`/`EAjo`/`AjoFeeConfig`/`LoanSettings`/tier removed by forward migration (tables moved to `legacy_archive`, OQ-09 resolved); dashboard/admin stats read the new models; safe seed (staff without passwords, settings, rates, example plan and e-ajo group); CSV member import with dry run, OWNER approval hash, `ImportedRecord` idempotency and wallet opening balances to `OPENING_BALANCE_EQUITY` (`pnpm import:members`), `pnpm reconcile:ledger`, runbooks `member-import.md`/`backup-restore.md`; OQ-38 open; see hand-over notes |
 | P5-02 | Not started | |
 | P5-03 | Not started | |
 | P5-05 | Not started | |

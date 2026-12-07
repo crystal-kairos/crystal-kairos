@@ -331,7 +331,7 @@ stateDiagram-v2
 | `APPROVED` | `FAILED` | Reason | Staff with `WALLET_WITHDRAWALS_REVIEW` | Hold released; disbursement `FAILED`; nothing was posted; audit |
 
 - Every transition locks the member (`lockMembers`, the same lock as wallet application) and uses `transition()`.
-- The generic disbursement flow (`requestDisbursement`, `approveDisbursement`, `disbursePayment`) refuses `WALLET_WITHDRAWAL` with `USE_WALLET_WITHDRAWAL_FLOW`; legacy `Transaction` wallet withdrawals can only be rejected.
+- The generic disbursement flow (`requestDisbursement`, `approveDisbursement`, `disbursePayment`) refuses `WALLET_WITHDRAWAL` with `USE_WALLET_WITHDRAWAL_FLOW`. (The legacy `Transaction` table and its `TransactionStatus` were removed in P5-04.)
 - A transfer that fails **after** `PAID` is a disbursement reversal (P3-09, `reverseDisbursement`): the payout journal is reversed, the withdrawal and its disbursement return to `APPROVED` (the hold is back), and a new payment posts under `wallet-withdrawal-paid:{id}:2`.
 
 ---

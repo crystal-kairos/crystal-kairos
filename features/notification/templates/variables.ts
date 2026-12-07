@@ -83,7 +83,6 @@ export const ACCOUNT_EMAIL_VARIABLES: Record<AccountEmailKey, readonly TemplateV
     { key: 'memberName', label: 'Member name', kind: 'text', sample: 'Adaeze Okafor' },
     { key: 'email', label: 'Sign-in email', kind: 'text', sample: 'adaeze@example.test' },
     { key: 'membershipNumber', label: 'Membership number', kind: 'text', sample: 'CK-0042', requiredInTemplate: true },
-    { key: 'tier', label: 'Membership tier', kind: 'text', sample: 'MEMBER' },
     SET_PASSWORD_URL,
     APP_URL,
   ],
