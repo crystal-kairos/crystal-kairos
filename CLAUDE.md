@@ -623,8 +623,11 @@ performance work (P5-03) waits for it.
   - Live operational views poll `router.refresh()` every 15–20 s while visible and online (pauses when hidden, offline,
     while a `[role="dialog"]` is open, or after 60 min idle; backs off at 5 min and 15 min). Form/editor/archive routes
     use `badge-only` mode (polls only `getMyUnreadNotificationCountAction()` every 30 s, never refreshes the page).
-  - Optimistic updates with error rollback + `role="alert"` feedback are wired in `PaymentReviewQueueClient`,
-    `NotificationList`, `SavingsDetailsClient`, `LoanDetailsClient`, and `EAjoDashboardClient`/`UploadAjoReceiptDialog`.
+  - Optimistic updates with error rollback + `role="alert"` feedback are wired in `NotificationList`,
+    `SavingsDetailsClient`, `LoanDetailsClient`, and `EAjoDashboardClient`/`UploadAjoReceiptDialog`. The receipt review
+    dialog in `PaymentReviewQueueClient` is **not** optimistic (owner decision 2026-12-07): it stays open with a spinner
+    until the server answers and shows a refusal inside the dialog; only an accepted decision closes it and hides the
+    receipt until the refreshed queue arrives.
   - Dashboard queries tightened for polling: `getAdminDashboardStats` runs concurrently and includes reviewed
     `PaymentSubmission` decisions + `pendingProfileChangesCount`; `getUserLedgerBalances` uses `groupBy`; member
     dashboard bounds `getUserTransactions(..., { limit: 5 })` and shows `getMemberRecentSubmissions(..., 5)`.

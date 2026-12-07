@@ -197,7 +197,7 @@ describe('Optimistic updates and error rollback (P4-06)', () => {
     cleanup()
   })
 
-  it('optimistically removes a confirmed receipt from PaymentReviewQueueClient and reverts with an alert on failure', async () => {
+  it('keeps the review dialog open until the server answers, shows a refusal there, and hides the receipt once confirmed', async () => {
     let resolveConfirm: ((value: { success: boolean; error?: string }) => void) | null = null
     mockConfirmReceipt.mockImplementation(
       () =>
@@ -226,30 +226,39 @@ describe('Optimistic updates and error rollback (P4-06)', () => {
       />,
     )
 
-    expect(screen.getByText('SUB-2026-0001')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Waiting \(1\)/ })).toBeInTheDocument()
 
-    // Open Review dialog and confirm
     fireEvent.click(screen.getByRole('button', { name: 'Review' }))
     fireEvent.click(screen.getByRole('button', { name: /Confirm ₦/i }))
 
-    // Immediately removed optimistically BEFORE the server action resolves
-    expect(screen.queryByText('SUB-2026-0001')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Waiting \(0\)/ })).toBeInTheDocument()
+    // While the server works: dialog still open, button disabled, receipt still counted.
+    await waitFor(() => expect(screen.getByRole('button', { name: /Confirm ₦/i })).toBeDisabled())
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    // (the modal hides the page behind it from the accessibility tree)
+    expect(screen.getByRole('button', { name: /Waiting \(1\)/, hidden: true })).toBeInTheDocument()
 
-    // Server rejects the confirmation -> optimistic state MUST revert and display the error
+    // Server refuses -> the error is shown inside the still-open dialog.
     await act(async () => {
       resolveConfirm?.({ success: false, error: 'Already reviewed by another administrator.' })
       await Promise.resolve()
     })
-
     await waitFor(() => {
-      expect(screen.getByText('SUB-2026-0001')).toBeInTheDocument()
+      expect(screen.getByRole('dialog')).toHaveTextContent('Already reviewed by another administrator.')
     })
-    expect(screen.getByRole('button', { name: /Waiting \(1\)/ })).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('Already reviewed by another administrator.')
+    expect(screen.getByRole('button', { name: /Confirm ₦/i })).not.toBeDisabled()
+    expect(mockRouterRefresh).not.toHaveBeenCalled()
 
-    // When a newly submitted receipt arrives on server refresh, it renders without manual reload
+    // Retry succeeds -> dialog closes, receipt hidden at once, page refreshed.
+    mockConfirmReceipt.mockResolvedValueOnce({ success: true })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Confirm ₦/i }))
+    })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.queryByText('SUB-2026-0001')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Waiting \(0\)/ })).toBeInTheDocument()
+    expect(mockRouterRefresh).toHaveBeenCalled()
+
+    // The refreshed server snapshot no longer lists it; a new receipt appears without reload.
     const newItem = makeQueueItem({ id: 'sub-2', submissionNumber: 'SUB-2026-0002' })
     rerender(
       <PaymentReviewQueueClient
@@ -257,20 +266,20 @@ describe('Optimistic updates and error rollback (P4-06)', () => {
         isOwner={true}
         confirmed={null}
         queue={{
-          items: [item, newItem],
+          items: [newItem],
           page: 1,
           totalPages: 1,
-          total: 2,
+          total: 1,
           slaHours: 48,
           overdueCount: 0,
-          totalWaiting: 2,
-          countsByProduct: { SAVINGS: 2 },
+          totalWaiting: 1,
+          countsByProduct: { SAVINGS: 1 },
           reviewableProducts: ['SAVINGS'],
         }}
       />,
     )
     expect(screen.getByText('SUB-2026-0002')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Waiting \(2\)/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Waiting \(1\)/ })).toBeInTheDocument()
   })
 
   it('optimistically marks notifications read and reverts with an alert when the server action fails', async () => {
