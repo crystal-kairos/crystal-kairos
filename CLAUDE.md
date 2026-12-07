@@ -567,6 +567,25 @@ performance work (P5-03) waits for it.
   - `runEAjoPenaltyJob` is intentionally **not** registered (the `penalties` job covers e-ajo through the lateness engine).
   - New settings `dueReminderLeadDays` (3), `jobStaleAlertHours` (36). OQ-37 resolved (owner, 2026-12-04): one combined reminder per member per day, no reminders for daily plans, wallet auto-apply before penalties.
 
+- **From P4-05 (custom & bulk notifications):**
+  - `NotificationCampaign` (`SCHEDULED → DISPATCHING → SENT | FAILED`, or `SCHEDULED → CANCELLED`) in
+    `features/notification/campaigns/{rules,audience,campaign.service}.ts`, actions `models/notifications/campaigns.ts`,
+    pages `/admin/notifications/broadcasts` and `/admin/notifications/broadcasts/[id]` (`NOTIFICATIONS_MANAGE`, sidebar
+    entry `broadcasts`). `Notification.campaignId` links every per-recipient row to its campaign; `ADMIN_BROADCAST`
+    catalogue audience is strictly `MEMBER` (D-15: staff and inactive accounts are never included).
+  - **Defined filters only:** `SPECIFIC_MEMBERS`, `APPROVED_MEMBERS`, `ACTIVE_EAJO_PARTICIPANTS` (optional group),
+    `MEMBERS_WITH_DUE_OBLIGATIONS` (write-off-aware, excludes items with a receipt in review), `ALL_ACTIVE_MEMBERS`.
+    Explicit confirmation (`confirmed: true`) and matching `expectedRecipientCount` are enforced on the server for
+    `ALL_ACTIVE_MEMBERS`, `APPROVED_MEMBERS`, and any send with ≥ 10 recipients (`LARGE_SEND_THRESHOLD`).
+  - **Send now vs Schedule:** separate actions (`sendCustomNotificationNowAction`, `scheduleCustomNotificationAction`,
+    `cancelScheduledCampaignAction`). Job `scheduled-campaigns` (`lib/jobs/scheduled-campaigns.job.ts`, `cadence: 'frequent'`)
+    is registered in `lib/jobs/registry.ts` right before `penalty-notices` so hourly runs dispatch due campaigns immediately
+    before `notification-dispatch`. Per-recipient deduplication uses `campaign:{id}` or `campaign-event:{eventDedupeKey}`.
+  - **P4-07:** reuse `sendBulkMemberNotification` (`features/notification/campaigns/campaign.service.ts`) with
+    `eventType: POLICY_UPDATE` and `eventDedupeKey: policy-update:<draftId>` — it uses the exact same batched,
+    per-recipient, idempotent pipeline and excludes staff.
+  - Audit codes `NOTIFICATION_CAMPAIGN.*`.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -587,7 +606,7 @@ performance work (P5-03) waits for it.
 | P3-11 | Done | Member settlement cases (`lib/services/settlement.service.ts`, `settlement-freeze.ts`, `lib/domain/settlement.ts`, `/admin/settlements`): freeze on opening, penalties stop at the event date (A-16), OWNER-approved waterfall, verified payees by percentage, evidence-backed payouts with dual control; OQ-32 … OQ-36 resolved; payout reversal and member/next-of-kin notices still to be added; see hand-over notes |
 | P4-03 | Done | Email-template block editor (owner: block editor, no Tiptap) at `/admin/notifications/templates` (`NOTIFICATIONS_MANAGE`): revisions, per-event assignment, system templates (standard + account emails), sample-data preview and test send; see hand-over notes |
 | P4-04 | Done | Registry/runner `lib/jobs/registry.ts` (`JobRun`/`JobLease`, cursors, leases, 3 attempts), endpoint `POST /api/cron/run` (`CRON_SECRET`), GitHub Actions scheduler (owner decision), new jobs `due-reminders`/`penalty-notices`, owner view `/admin/settings/jobs` + dashboard alert; OQ-37 resolved; see hand-over notes |
-| P4-05 | Not started | |
+| P4-05 | Done | Controlled custom & bulk notifications (`features/notification/campaigns/*`, `NotificationCampaign`, `/admin/notifications/broadcasts`, `NOTIFICATIONS_MANAGE`): 5 defined member filters, preview + large-send confirmation, separate send-now vs schedule + cancellation, `scheduled-campaigns` job, per-recipient delivery tracking/retry, `sendBulkMemberNotification` hook for P4-07; see hand-over notes |
 | P4-06 | Not started | |
 | P5-01 | Not started | |
 | P4-07 | Not started | |

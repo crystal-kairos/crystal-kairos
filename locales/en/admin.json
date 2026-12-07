@@ -20,7 +20,8 @@
         "payouts": "Payouts",
         "reconciliation": "Reconciliation",
         "settlements": "Settlements",
-        "email_templates": "Email templates"
+        "email_templates": "Email templates",
+        "broadcasts": "Broadcasts"
       }
     },
     "mobile-bottom-bar": {

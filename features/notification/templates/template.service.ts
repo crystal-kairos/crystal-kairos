@@ -104,6 +104,60 @@ export async function resolveEventTemplate(db: NotificationDb, event: Notificati
   return { ...codeDefault('standard'), scope: { kind: 'event', event } }
 }
 
+/**
+ * Resolves a specific template override if active and compatible with `event` (general or matching
+ * event scope), falling back to `resolveEventTemplate`. Used by P4-05 custom/bulk campaigns.
+ */
+export async function resolveTemplateForNotification(
+  db: NotificationDb,
+  event: NotificationEventType,
+  templateId?: string | null,
+): Promise<ResolvedTemplate> {
+  if (templateId) {
+    try {
+      const explicit = await currentVersionOf(db, { id: templateId })
+      if (
+        explicit &&
+        explicit.scope.kind !== 'account' &&
+        (explicit.scope.kind === 'general' || explicit.scope.event === event)
+      ) {
+        return { ...explicit, scope: { kind: 'event', event } }
+      }
+    } catch (error) {
+      console.error('Explicit email template lookup failed; falling back to event template', {
+        event,
+        templateId,
+        error: (error as Error)?.message,
+      })
+    }
+  }
+  return resolveEventTemplate(db, event)
+}
+
+/** Validates an admin-chosen template override for a campaign (throws AppError if missing/incompatible). */
+export async function assertCampaignTemplateCompatible(
+  db: NotificationDb,
+  event: NotificationEventType,
+  templateId: string,
+): Promise<{ id: string; name: string }> {
+  const template = await db.notificationTemplate.findFirst({
+    where: { id: templateId, archivedAt: null, currentVersion: { gt: 0 } },
+    select: { id: true, name: true, systemKey: true, eventType: true },
+  })
+  if (!template) {
+    throw new AppError('NOT_FOUND', 'The selected email template was not found.', { statusCode: 404 })
+  }
+  const scope = scopeOf(template)
+  if (scope.kind === 'account' || (scope.kind === 'event' && scope.event !== event)) {
+    throw new AppError(
+      'TEMPLATE_EVENT_MISMATCH',
+      'Only general templates or templates made for this announcement type can be used.',
+      { statusCode: 400 },
+    )
+  }
+  return { id: template.id, name: template.name }
+}
+
 export async function resolveAccountTemplate(db: NotificationDb, key: AccountEmailKey): Promise<ResolvedTemplate> {
   try {
     const stored = await currentVersionOf(db, { systemKey: key })

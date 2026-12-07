@@ -71,6 +71,15 @@ export interface NotificationInput {
    * `templates/variables.ts` (`EVENT_EXTRA_VARIABLES`) are accepted; values are escaped.
    */
   variables?: Record<string, string>
+  /**
+   * P4-05: optional template override (must be active and general or scoped to `event`).
+   * When omitted or invalid, falls back to the event's assigned template / standard default.
+   */
+  templateId?: string | null
+  /** P4-05: links created notification rows to their NotificationCampaign. */
+  campaignId?: string | null
+  /** P4-05: skip inline `after()` dispatch (leave EMAIL rows PENDING for `runNotificationDispatchJob`). */
+  deferEmailDispatch?: boolean
 }
 
 export interface EnqueueResult {
