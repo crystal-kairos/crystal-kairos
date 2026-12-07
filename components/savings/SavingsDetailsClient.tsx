@@ -56,13 +56,30 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
   const [isPending, startTransition] = useTransition()
   const [actionError, setActionError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const [optimisticSubmissions, setOptimisticSubmissions] = useState<SavingsPlanDetails['submissions']>([])
+  const [syncedSubmissions, setSyncedSubmissions] = useState(plan.submissions)
+
+  if (syncedSubmissions !== plan.submissions) {
+    setSyncedSubmissions(plan.submissions)
+    const serverIds = new Set(plan.submissions.map((s) => s.id))
+    const serverNumbers = new Set(plan.submissions.map((s) => s.submissionNumber))
+    setOptimisticSubmissions((prev) =>
+      prev.filter((o) => !serverIds.has(o.id) && !serverNumbers.has(o.submissionNumber)),
+    )
+  }
+
+  const visibleSubmissions = useMemo(() => {
+    const serverIds = new Set(plan.submissions.map((s) => s.id))
+    const extras = optimisticSubmissions.filter((o) => !serverIds.has(o.id))
+    return [...extras, ...plan.submissions]
+  }, [optimisticSubmissions, plan.submissions])
 
   const openPeriods = plan.periods.filter((p) => p.outstanding > 0)
   const isEarly = plan.maturityDate ? plan.today < plan.maturityDate : true
   const canDeposit =
     canAct &&
     (plan.status === 'PENDING' || plan.status === 'ACTIVE') &&
-    !(plan.status === 'PENDING' && plan.submissions.some((s) => s.status === 'SUBMITTED')) &&
+    !(plan.status === 'PENDING' && visibleSubmissions.some((s) => s.status === 'SUBMITTED')) &&
     !(plan.savingsType === 'FIXED' && plan.status === 'ACTIVE' && plan.targetAmount !== null && plan.currentBalance >= plan.targetAmount) &&
     !(plan.savingsType === 'REGULAR' && plan.status === 'ACTIVE' && openPeriods.length === 0)
   const canWithdraw = canAct && (plan.status === 'ACTIVE' || plan.status === 'MATURED') && plan.currentBalance > 0
@@ -196,7 +213,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
 
       {plan.status === 'PENDING' ? (
         <div className='bg-warning-container/20 rounded-md p-4 text-sm'>
-          {plan.submissions.some((s) => s.status === 'SUBMITTED') ? (
+          {visibleSubmissions.some((s) => s.status === 'SUBMITTED') ? (
             canAct ? (
               <p>Your first deposit is being reviewed. The plan starts on the date the money reached our account.</p>
             ) : (
@@ -349,13 +366,13 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
 
       <section className='flex flex-col gap-2'>
         <h3 className='font-bold text-sm text-primary uppercase tracking-wide'>Receipts</h3>
-        {plan.submissions.length === 0 ? (
+        {visibleSubmissions.length === 0 ? (
           <p className='text-xs text-muted-foreground border border-dashed border-outline-variant/30 rounded-md p-6 text-center'>
             No receipts uploaded yet.
           </p>
         ) : (
           <ul className='flex flex-col gap-2'>
-            {plan.submissions.map((s) => (
+            {visibleSubmissions.map((s) => (
               <li key={s.id} className='bg-surface-container rounded-md p-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
                 <div>
                   <span className='font-semibold text-primary'>{s.submissionNumber}</span> · {naira(s.claimedAmount)} paid on{' '}
@@ -431,6 +448,13 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
           userId={userId}
           plan={plan}
           resubmissionOfId={resubmissionOfId}
+          onOptimisticStart={(entry) => setOptimisticSubmissions((prev) => [entry, ...prev])}
+          onOptimisticConfirm={(tempId, confirmed) =>
+            setOptimisticSubmissions((prev) => prev.map((s) => (s.id === tempId ? confirmed : s)))
+          }
+          onOptimisticRevert={(tempId) =>
+            setOptimisticSubmissions((prev) => prev.filter((s) => s.id !== tempId))
+          }
         />
       ) : null}
 
@@ -511,12 +535,18 @@ function DepositDialog({
   userId,
   plan,
   resubmissionOfId,
+  onOptimisticStart,
+  onOptimisticConfirm,
+  onOptimisticRevert,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   userId: string
   plan: SavingsPlanDetails
   resubmissionOfId?: string
+  onOptimisticStart: (entry: SavingsPlanDetails['submissions'][number]) => void
+  onOptimisticConfirm: (tempId: string, confirmed: SavingsPlanDetails['submissions'][number]) => void
+  onOptimisticRevert: (tempId: string) => void
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -551,33 +581,72 @@ function DepositDialog({
       setError('Choose at least one period to pay.')
       return
     }
+
+    const tempId = `optimistic-${
+      typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
+    }`
+    const claimedAmount = Number(amount || suggested) || 0
+    const optimisticEntry: SavingsPlanDetails['submissions'][number] = {
+      id: tempId,
+      submissionNumber: 'Submitting…',
+      purpose: 'SAVINGS_DEPOSIT',
+      claimedAmount,
+      paidOn,
+      status: 'SUBMITTED',
+      rejectionReason: null,
+      submittedAt: new Date().toISOString(),
+      valueDate: null,
+      confirmedAmount: null,
+      bankReference: bankReference.trim() || null,
+      receiptFileId: null,
+      periodIds: isRegularActive ? [...selected] : [],
+    }
+    onOptimisticStart(optimisticEntry)
+
+    const revert = (message: string) => {
+      onOptimisticRevert(tempId)
+      setError(message)
+      toast.error(message)
+    }
+
     startTransition(async () => {
-      const fd = new FormData()
-      fd.append('file', file)
-      const up = await uploadReceiptAction(fd)
-      if (!up.success || !up.url) {
-        setError(up.error ?? 'The receipt could not be uploaded.')
-        return
-      }
-      const res = await submitSavingsDepositAction(userId, {
-        savingsId: plan.id,
-        amount: amount || String(suggested),
-        paidOn,
-        periodIds: isRegularActive ? selected : undefined,
-        receiptUrl: up.url,
-        bankReference: bankReference.trim() || undefined,
-        resubmissionOfId,
-      })
-      if (res.success) {
-        setDone(true)
-        setFile(null)
-        router.refresh()
-        setTimeout(() => {
-          setDone(false)
-          onOpenChange(false)
-        }, 1500)
-      } else {
-        setError(res.error ?? 'The receipt could not be submitted.')
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        const up = await uploadReceiptAction(fd)
+        if (!up.success || !up.url) {
+          revert(up.error ?? 'The receipt could not be uploaded.')
+          return
+        }
+        const res = await submitSavingsDepositAction(userId, {
+          savingsId: plan.id,
+          amount: amount || String(suggested),
+          paidOn,
+          periodIds: isRegularActive ? selected : undefined,
+          receiptUrl: up.url,
+          bankReference: bankReference.trim() || undefined,
+          resubmissionOfId,
+        })
+        if (res.success) {
+          onOptimisticConfirm(tempId, {
+            ...optimisticEntry,
+            id: res.data?.submissionId ?? tempId,
+            submissionNumber: res.data?.submissionNumber ?? 'Submitted',
+          })
+          setDone(true)
+          setFile(null)
+          router.refresh()
+          setTimeout(() => {
+            setDone(false)
+            onOpenChange(false)
+          }, 1500)
+        } else {
+          revert(res.error ?? 'The receipt could not be submitted.')
+        }
+      } catch {
+        revert('The receipt could not be submitted.')
       }
     })
   }

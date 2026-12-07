@@ -68,6 +68,23 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
   const [isPending, startTransition] = useTransition()
   const [uploadFor, setUploadFor] = useState<Membership | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [optimisticReviewPeriodIds, setOptimisticReviewPeriodIds] = useState<Set<string>>(() => new Set())
+  const [syncedMemberships, setSyncedMemberships] = useState(memberships)
+
+  if (syncedMemberships !== memberships) {
+    setSyncedMemberships(memberships)
+    const serverInReview = new Set(
+      memberships.flatMap((m) => m.periods.filter((p) => p.inReview).map((p) => p.id)),
+    )
+    setOptimisticReviewPeriodIds((prev) => {
+      if (prev.size === 0) return prev
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (!serverInReview.has(id)) next.add(id)
+      }
+      return next
+    })
+  }
 
   const joined = new Set(memberships.map((m) => m.group.id))
   const available = openGroups.filter((g) => !joined.has(g.id))
@@ -232,9 +249,11 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                             <td className="py-1.5 pr-3 font-mono">{p.penaltyOutstanding > 0 ? naira(p.penaltyOutstanding) : '—'}</td>
                             <td className="py-1.5 pr-3">
                               <div className="flex flex-col gap-0.5">
-                                <Pill status={p.status} />
-                                {p.inReview && (
-                                  <span className="text-[10px] text-amber-700">Shielded while receipt is under review</span>
+                                <Pill status={optimisticReviewPeriodIds.has(p.id) && !p.inReview ? 'IN_REVIEW' : p.status} />
+                                {(p.inReview || optimisticReviewPeriodIds.has(p.id)) && (
+                                  <span className="text-[10px] text-amber-700">
+                                    {p.inReview ? 'Shielded while receipt is under review' : 'Submitting receipt — shielded while under review'}
+                                  </span>
                                 )}
                               </div>
                             </td>
@@ -334,8 +353,22 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
             dueDate: p.dueDate,
             totalOutstanding: p.totalOutstanding,
             penaltyOutstanding: p.penaltyOutstanding,
-            inReview: p.inReview,
+            inReview: p.inReview || optimisticReviewPeriodIds.has(p.id),
           }))}
+          onOptimisticStart={(periodIds) =>
+            setOptimisticReviewPeriodIds((prev) => {
+              const next = new Set(prev)
+              for (const id of periodIds) next.add(id)
+              return next
+            })
+          }
+          onOptimisticRevert={(periodIds) =>
+            setOptimisticReviewPeriodIds((prev) => {
+              const next = new Set(prev)
+              for (const id of periodIds) next.delete(id)
+              return next
+            })
+          }
         />
       )}
     </div>

@@ -94,6 +94,92 @@ export const PaymentReviewQueueClient = ({
   const [search, setSearch] = useState(params.get('q') ?? '')
   const [reviewing, setReviewing] = useState<ReviewQueueItem | null>(null)
   const [correcting, setCorrecting] = useState<ConfirmedRow | null>(null)
+  const [optimisticRemovedIds, setOptimisticRemovedIds] = useState<Set<string>>(() => new Set())
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [syncedQueue, setSyncedQueue] = useState(queue)
+
+  if (syncedQueue !== queue) {
+    setSyncedQueue(queue)
+    const serverIds = new Set(queue?.items.map((i) => i.id) ?? [])
+    setOptimisticRemovedIds((prev) => {
+      if (prev.size === 0) return prev
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (serverIds.has(id)) next.add(id)
+      }
+      return next
+    })
+  }
+
+  const visibleQueueItems = queue ? queue.items.filter((i) => !optimisticRemovedIds.has(i.id)) : []
+  const optimisticRemovedCount = queue ? queue.items.length - visibleQueueItems.length : 0
+  const displayedWaiting = queue ? Math.max(0, queue.totalWaiting - optimisticRemovedCount) : 0
+
+  const markOptimisticRemoved = (id: string) => {
+    setActionError(null)
+    setOptimisticRemovedIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+  }
+
+  const revertOptimisticRemoved = (id: string, message: string) => {
+    setOptimisticRemovedIds((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
+    setActionError(message)
+    toast.error(message)
+  }
+
+  const handleConfirmSubmission = (
+    item: ReviewQueueItem,
+    payload: {
+      confirmedAmount: string
+      valueDate: string
+      valueDateChangeReason?: string
+      allowDuplicateOverride?: boolean
+    },
+  ) => {
+    setReviewing(null)
+    markOptimisticRemoved(item.id)
+    startNav(async () => {
+      try {
+        const res = await confirmReceiptAction({
+          submissionId: item.id,
+          ...payload,
+        })
+        if (res.success) {
+          toast.success(`Receipt ${item.submissionNumber} confirmed.`)
+          router.refresh()
+        } else {
+          revertOptimisticRemoved(item.id, res.error ?? 'The receipt could not be confirmed.')
+        }
+      } catch {
+        revertOptimisticRemoved(item.id, 'The receipt could not be confirmed.')
+      }
+    })
+  }
+
+  const handleRejectSubmission = (item: ReviewQueueItem, reason: string) => {
+    setReviewing(null)
+    markOptimisticRemoved(item.id)
+    startNav(async () => {
+      try {
+        const res = await rejectReceiptAction({ submissionId: item.id, reason })
+        if (res.success) {
+          toast.success(`Receipt ${item.submissionNumber} rejected. The member can upload a new one.`)
+          router.refresh()
+        } else {
+          revertOptimisticRemoved(item.id, res.error ?? 'The receipt could not be rejected.')
+        }
+      } catch {
+        revertOptimisticRemoved(item.id, 'The receipt could not be rejected.')
+      }
+    })
+  }
 
   const setParams = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString())
@@ -117,17 +203,28 @@ export const PaymentReviewQueueClient = ({
           </h1>
           <p className='text-sm text-muted-foreground mt-1'>
             Every receipt members upload, oldest first. Check each against the bank statement before you confirm it.
+            The queue refreshes automatically every ~15 seconds while open.
           </p>
         </div>
         <div className='flex gap-2'>
           <Button variant={tab === 'queue' ? 'default' : 'outline'} size='sm' onClick={() => setParams({ tab: null })}>
-            Waiting {queue ? `(${queue.totalWaiting})` : ''}
+            Waiting {queue ? `(${displayedWaiting})` : ''}
           </Button>
           <Button variant={tab === 'confirmed' ? 'default' : 'outline'} size='sm' onClick={() => setParams({ tab: 'confirmed' })}>
             Recently confirmed
           </Button>
         </div>
       </header>
+
+      {actionError ? (
+        <div
+          role='alert'
+          className='flex items-start gap-2 rounded-md border border-error-container/30 bg-error-container/10 p-3 text-xs text-error'
+        >
+          <AlertTriangle className='w-4 h-4 shrink-0 mt-0.5' />
+          <span>{actionError}</span>
+        </div>
+      ) : null}
 
       <form
         className='flex flex-col sm:flex-row gap-2'
@@ -155,7 +252,7 @@ export const PaymentReviewQueueClient = ({
         <>
           <div className='flex flex-wrap gap-2 items-center'>
             <FilterChip active={product === 'ALL'} onClick={() => setParams({ product: null })}>
-              All ({queue.totalWaiting})
+              All ({displayedWaiting})
             </FilterChip>
             {queue.reviewableProducts.map((p) => (
               <FilterChip key={p} active={product === p} onClick={() => setParams({ product: p })}>
@@ -167,7 +264,7 @@ export const PaymentReviewQueueClient = ({
             </FilterChip>
           </div>
 
-          {queue.items.length === 0 ? (
+          {visibleQueueItems.length === 0 ? (
             <Card className='p-10 text-center text-sm text-muted-foreground border-dashed'>
               {params.get('q') || product !== 'ALL' || overdueOnly
                 ? 'No receipts match these filters.'
@@ -175,7 +272,7 @@ export const PaymentReviewQueueClient = ({
             </Card>
           ) : (
             <ul className='flex flex-col gap-3'>
-              {queue.items.map((item) => (
+              {visibleQueueItems.map((item) => (
                 <li key={item.id}>
                   <QueueCard item={item} slaHours={queue.slaHours} onReview={() => setReviewing(item)} />
                 </li>
@@ -249,10 +346,8 @@ export const PaymentReviewQueueClient = ({
           item={reviewing}
           isOwner={isOwner}
           onClose={() => setReviewing(null)}
-          onDone={() => {
-            setReviewing(null)
-            router.refresh()
-          }}
+          onSubmitConfirm={(payload) => handleConfirmSubmission(reviewing, payload)}
+          onSubmitReject={(reason) => handleRejectSubmission(reviewing, reason)}
         />
       ) : null}
       {correcting ? (
@@ -399,14 +494,20 @@ const ReviewDialog = ({
   item,
   isOwner,
   onClose,
-  onDone,
+  onSubmitConfirm,
+  onSubmitReject,
 }: {
   item: ReviewQueueItem
   isOwner: boolean
   onClose: () => void
-  onDone: () => void
+  onSubmitConfirm: (payload: {
+    confirmedAmount: string
+    valueDate: string
+    valueDateChangeReason?: string
+    allowDuplicateOverride?: boolean
+  }) => void
+  onSubmitReject: (reason: string) => void
 }) => {
-  const [isPending, startTransition] = useTransition()
   const [mode, setMode] = useState<'confirm' | 'reject'>('confirm')
   const [amount, setAmount] = useState(String(item.claimedAmount))
   const [valueDate, setValueDate] = useState(item.paidOn)
@@ -425,18 +526,11 @@ const ReviewDialog = ({
       setError('Say why the value date differs from the paid-on date.')
       return
     }
-    startTransition(async () => {
-      const res = await confirmReceiptAction({
-        submissionId: item.id,
-        confirmedAmount: amount,
-        valueDate,
-        valueDateChangeReason: dateChanged ? dateReason.trim() : undefined,
-        allowDuplicateOverride: override || undefined,
-      })
-      if (res.success) {
-        toast.success(`Receipt ${item.submissionNumber} confirmed.`)
-        onDone()
-      } else setError(res.error ?? 'The receipt could not be confirmed.')
+    onSubmitConfirm({
+      confirmedAmount: amount,
+      valueDate,
+      valueDateChangeReason: dateChanged ? dateReason.trim() : undefined,
+      allowDuplicateOverride: override || undefined,
     })
   }
   const reject = () => {
@@ -445,13 +539,7 @@ const ReviewDialog = ({
       setError('Give the member a clear reason (at least 5 characters).')
       return
     }
-    startTransition(async () => {
-      const res = await rejectReceiptAction({ submissionId: item.id, reason: rejectReason.trim() })
-      if (res.success) {
-        toast.success(`Receipt ${item.submissionNumber} rejected. The member can upload a new one.`)
-        onDone()
-      } else setError(res.error ?? 'The receipt could not be rejected.')
-    })
+    onSubmitReject(rejectReason.trim())
   }
 
   return (
@@ -513,8 +601,8 @@ const ReviewDialog = ({
               </label>
             ) : null}
             {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
-            <Button onClick={confirm} disabled={isPending}>
-              {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Confirm {amount ? naira(Number(amount) || 0) : ''}
+            <Button onClick={confirm}>
+              Confirm {amount ? naira(Number(amount) || 0) : ''}
             </Button>
           </div>
         ) : (
@@ -530,8 +618,8 @@ const ReviewDialog = ({
               />
             </div>
             {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
-            <Button variant='destructive' onClick={reject} disabled={isPending}>
-              {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Reject receipt
+            <Button variant='destructive' onClick={reject}>
+              Reject receipt
             </Button>
           </div>
         )}

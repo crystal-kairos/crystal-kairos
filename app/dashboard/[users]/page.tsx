@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { getMemberById, getEarningRecords } from '@/models/members/query'
+import { getMemberById, getEarningRecords, getMemberRecentSubmissions } from '@/models/members/query'
 import { getUserLedgerBalances, getUserTransactions } from '@/models/transactions/actions'
 import { MemberDashboardBento } from '@/components/members/MemberDashboardBento'
 import { ProfileCompletionCard } from '@/components/members/ProfileCompletionCard'
@@ -9,6 +9,8 @@ import { SocietyAccountBanner } from '@/components/payments/SocietyAccountBanner
 import { getProfileCompletion } from '@/lib/services/profile.service'
 import { getActiveSocietyBankAccountAction } from '@/models/members/actions'
 import { ShieldAlert } from 'lucide-react'
+
+export const dynamic = 'force-dynamic'
 
 interface PageProps {
   params: Promise<{ users: string }>
@@ -38,19 +40,21 @@ const UserPage = async ({ params }: PageProps) => {
     )
   }
 
-  // Fetch member info, earnings, ledger balances, transactions, profile completion, and active society bank account concurrently
+  // Fetch member info, earnings, ledger balances, recent transactions/receipts, profile completion, and society account concurrently
   const [
     memberResult,
     earningResult,
     balancesResult,
     transactionsResult,
+    recentReceiptsResult,
     profileCompletionReport,
     societyAccountResult,
   ] = await Promise.all([
     getMemberById(profileId),
     getEarningRecords(profileId),
     getUserLedgerBalances(profileId),
-    getUserTransactions(profileId),
+    getUserTransactions(profileId, { limit: 5 }),
+    getMemberRecentSubmissions(profileId, 5),
     getProfileCompletion(profileId),
     getActiveSocietyBankAccountAction(),
   ])
@@ -79,6 +83,7 @@ const UserPage = async ({ params }: PageProps) => {
 
   const balances = balancesResult.success && balancesResult.data ? balancesResult.data : defaultBalances
   const transactions = transactionsResult.success && transactionsResult.data ? transactionsResult.data : []
+  const recentReceipts = recentReceiptsResult.success && recentReceiptsResult.data ? recentReceiptsResult.data : []
 
   // Map earnings to Ajo records structure
   const ajoRecords = earningRecords.map((earning) => ({
@@ -107,6 +112,7 @@ const UserPage = async ({ params }: PageProps) => {
         heldBalance={balances.heldBalance}
         ajoRecords={ajoRecords}
         transactions={transactions}
+        recentReceipts={recentReceipts}
         hasBankAccounts={(member.bankAccounts || []).length > 0}
         hasNextOfKin={member.nextOfKin !== null}
       />

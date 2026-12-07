@@ -33,6 +33,8 @@ interface UploadAjoReceiptDialogProps {
   groupTitle: string
   periods: UploadPeriod[]
   today: string
+  onOptimisticStart?: (periodIds: string[]) => void
+  onOptimisticRevert?: (periodIds: string[]) => void
 }
 
 const naira = (v: number) =>
@@ -51,6 +53,8 @@ export const UploadAjoReceiptDialog = ({
   groupTitle,
   periods,
   today,
+  onOptimisticStart,
+  onOptimisticRevert,
 }: UploadAjoReceiptDialogProps) => {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -76,27 +80,36 @@ export const UploadAjoReceiptDialog = ({
     if (!(value > 0)) return setError('Enter the amount you paid.')
     if (!file) return setError('Attach your payment receipt.')
     setError(null)
+    const periodIdsSnapshot = [...selected]
+    onOptimisticStart?.(periodIdsSnapshot)
     startTransition(async () => {
-      const fd = new FormData()
-      fd.append('file', file)
-      const up = await uploadReceiptAction(fd)
-      if (!up.success || !('fileId' in up) || !up.fileId) {
-        setError(up.error ?? 'The receipt could not be uploaded.')
-        return
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        const up = await uploadReceiptAction(fd)
+        if (!up.success || !('fileId' in up) || !up.fileId) {
+          onOptimisticRevert?.(periodIdsSnapshot)
+          setError(up.error ?? 'The receipt could not be uploaded.')
+          return
+        }
+        const res = await submitEAjoContributionAction(userId, eAjoMemberId, {
+          amount: value,
+          paidOn,
+          receiptFileId: up.fileId,
+          periodIds: periodIdsSnapshot,
+          bankReference: reference || undefined,
+        })
+        if (!res.success) {
+          onOptimisticRevert?.(periodIdsSnapshot)
+          setError(res.error ?? 'Your receipt could not be submitted.')
+          return
+        }
+        setDone(`Receipt ${res.data?.submissionNumber ?? ''} submitted. It shows as “payment under review” until an administrator confirms it.`)
+        router.refresh()
+      } catch {
+        onOptimisticRevert?.(periodIdsSnapshot)
+        setError('Your receipt could not be submitted.')
       }
-      const res = await submitEAjoContributionAction(userId, eAjoMemberId, {
-        amount: value,
-        paidOn,
-        receiptFileId: up.fileId,
-        periodIds: selected,
-        bankReference: reference || undefined,
-      })
-      if (!res.success) {
-        setError(res.error ?? 'Your receipt could not be submitted.')
-        return
-      }
-      setDone(`Receipt ${res.data?.submissionNumber ?? ''} submitted. It shows as “payment under review” until an administrator confirms it.`)
-      router.refresh()
     })
   }
 

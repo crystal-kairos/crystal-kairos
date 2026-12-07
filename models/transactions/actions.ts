@@ -590,7 +590,9 @@ export const transitionTransaction = async (
 }
 
 /**
- * Returns user ledger balance summaries (unified wallet + products details)
+ * Returns user ledger balance summaries (unified wallet + products details).
+ * Uses SQL aggregation (`groupBy`) concurrently with `getWalletSummary` so near-live
+ * dashboard polling avoids loading full transaction histories into memory.
  */
 export const getUserLedgerBalances = async (userId: string) => {
   try {
@@ -600,19 +602,21 @@ export const getUserLedgerBalances = async (userId: string) => {
       AdminPermission.MEMBERS_READ,
     ])
 
-    // 1. Fetch confirmed/disbursed transactions
-    const txs = await prisma.transaction.findMany({
-      where: {
-        userId,
-        status: {
-          in: [TransactionStatus.CONFIRMED, TransactionStatus.DISBURSED],
-        },
-      },
-    })
-
     // The member wallet lives in the double-entry journal (P2-03/P3-06), not in legacy
     // WALLET_TOPUP/WALLET_WITHDRAWAL transactions, which are no longer written.
-    const wallet = await getWalletSummary(userId)
+    const [categoryTotals, wallet] = await Promise.all([
+      prisma.transaction.groupBy({
+        by: ['category'],
+        where: {
+          userId,
+          status: {
+            in: [TransactionStatus.CONFIRMED, TransactionStatus.DISBURSED],
+          },
+        },
+        _sum: { amount: true },
+      }),
+      getWalletSummary(userId),
+    ])
 
     let totalAjoContributed = new Prisma.Decimal(0)
     let totalSavingsDeposited = new Prisma.Decimal(0)
@@ -620,18 +624,18 @@ export const getUserLedgerBalances = async (userId: string) => {
     let totalLoansDisbursed = new Prisma.Decimal(0)
     let totalLoansRepaid = new Prisma.Decimal(0)
 
-    for (const tx of txs) {
-      // Sub-ledgers breakdown (legacy transactions)
-      if (tx.category === TransactionCategory.AJO_CONTRIBUTION) {
-        totalAjoContributed = totalAjoContributed.plus(tx.amount)
-      } else if (tx.category === TransactionCategory.SAVINGS_DEPOSIT) {
-        totalSavingsDeposited = totalSavingsDeposited.plus(tx.amount)
-      } else if (tx.category === TransactionCategory.SAVINGS_WITHDRAWAL) {
-        totalSavingsWithdrawn = totalSavingsWithdrawn.plus(tx.amount)
-      } else if (tx.category === TransactionCategory.LOAN_DISBURSEMENT) {
-        totalLoansDisbursed = totalLoansDisbursed.plus(tx.amount)
-      } else if (tx.category === TransactionCategory.LOAN_REPAYMENT) {
-        totalLoansRepaid = totalLoansRepaid.plus(tx.amount)
+    for (const row of categoryTotals) {
+      const sum = row._sum.amount ?? new Prisma.Decimal(0)
+      if (row.category === TransactionCategory.AJO_CONTRIBUTION) {
+        totalAjoContributed = totalAjoContributed.plus(sum)
+      } else if (row.category === TransactionCategory.SAVINGS_DEPOSIT) {
+        totalSavingsDeposited = totalSavingsDeposited.plus(sum)
+      } else if (row.category === TransactionCategory.SAVINGS_WITHDRAWAL) {
+        totalSavingsWithdrawn = totalSavingsWithdrawn.plus(sum)
+      } else if (row.category === TransactionCategory.LOAN_DISBURSEMENT) {
+        totalLoansDisbursed = totalLoansDisbursed.plus(sum)
+      } else if (row.category === TransactionCategory.LOAN_REPAYMENT) {
+        totalLoansRepaid = totalLoansRepaid.plus(sum)
       }
     }
 
@@ -680,7 +684,7 @@ export const getUserLedgerBalances = async (userId: string) => {
   }
 }
 
-export const getUserTransactions = async (userId: string) => {
+export const getUserTransactions = async (userId: string, options?: { limit?: number }) => {
   try {
     await requireMemberOrStaffWithPermission(userId, [
       AdminPermission.TRANSACTIONS_READ,
@@ -688,9 +692,15 @@ export const getUserTransactions = async (userId: string) => {
       AdminPermission.MEMBERS_READ,
     ])
 
+    const take =
+      options?.limit && Number.isFinite(options.limit)
+        ? Math.min(Math.max(Math.floor(options.limit), 1), 200)
+        : undefined
+
     const transactions = await prisma.transaction.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
+      ...(take ? { take } : {}),
     })
 
     return { success: true, data: transactions }
