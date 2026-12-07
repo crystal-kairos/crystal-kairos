@@ -587,6 +587,7 @@ performance work (P5-03) waits for it.
     `cancelScheduledCampaignAction`). Job `scheduled-campaigns` (`lib/jobs/scheduled-campaigns.job.ts`, `cadence: 'frequent'`)
     is registered in `lib/jobs/registry.ts` right before `penalty-notices` so hourly runs dispatch due campaigns immediately
     before `notification-dispatch`. Per-recipient deduplication uses `campaign:{id}` or `campaign-event:{eventDedupeKey}`.
+    A campaign stuck in `DISPATCHING` for over 30 minutes (`STALE_DISPATCH_MINUTES`) is resumed by that job.
   - **P4-07:** reuse `sendBulkMemberNotification` (`features/notification/campaigns/campaign.service.ts`) with
     `eventType: POLICY_UPDATE` and `eventDedupeKey: policy-update:<draftId>` — it uses the exact same batched,
     per-recipient, idempotent pipeline and excludes staff.

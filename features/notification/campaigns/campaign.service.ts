@@ -704,6 +704,19 @@ export async function cancelScheduledCampaign(params: {
   return { campaignId: params.campaignId, cancelledAt }
 }
 
+/** Minutes a campaign may sit in DISPATCHING before the job treats the attempt as interrupted and resumes it. */
+export const STALE_DISPATCH_MINUTES = 30
+
+async function countCampaignRows(campaignId: string): Promise<{ inApp: number; email: number }> {
+  const grouped = await prisma.notification.groupBy({
+    by: ['channel'],
+    where: { campaignId },
+    _count: { _all: true },
+  })
+  const of = (channel: NotificationChannel) => grouped.find((g) => g.channel === channel)?._count._all ?? 0
+  return { inApp: of(NotificationChannel.IN_APP), email: of(NotificationChannel.EMAIL) }
+}
+
 export interface DispatchDueCampaignsSummary extends JobBatchResult {
   dispatched: number
   failed: number
@@ -711,7 +724,8 @@ export interface DispatchDueCampaignsSummary extends JobBatchResult {
 }
 
 /**
- * Claims and dispatches `SCHEDULED` campaigns whose `scheduledFor <= now`.
+ * Claims and dispatches `SCHEDULED` campaigns whose `scheduledFor <= now`, and resumes campaigns
+ * (scheduled or send-now) stuck in `DISPATCHING` for more than `STALE_DISPATCH_MINUTES`.
  * Idempotent & concurrency-safe: each campaign is atomically claimed (`SCHEDULED` → `DISPATCHING`)
  * and per-recipient rows use the campaign deduplication key.
  */
@@ -732,21 +746,38 @@ export async function dispatchDueCampaigns(
     take: limit,
   })
 
+  // A campaign left in DISPATCHING (request/job timed out or crashed mid-send) is resumed once it has
+  // been untouched for STALE_DISPATCH_MINUTES. Safe because per-recipient rows are deduplicated.
+  const stale = options.afterId
+    ? []
+    : await prisma.notificationCampaign.findMany({
+        where: {
+          status: NotificationCampaignStatus.DISPATCHING,
+          updatedAt: { lt: new Date(now.getTime() - STALE_DISPATCH_MINUTES * 60_000) },
+        },
+        orderBy: { id: 'asc' },
+        take: limit,
+      })
+
   let dispatched = 0
   let failed = 0
   let notificationsEnqueued = 0
   let lastId: string | null = null
 
-  for (const campaign of due) {
-    lastId = campaign.id
+  const work = [
+    ...stale.map((campaign) => ({ campaign, resumed: true })),
+    ...due.map((campaign) => ({ campaign, resumed: false })),
+  ]
+
+  for (const { campaign, resumed } of work) {
+    if (!resumed) lastId = campaign.id
     // Atomic claim: prevents double-dispatch across overlapping cron triggers or simultaneous cancellation.
+    // Resuming re-claims on the observed `updatedAt` (bumped by the claim itself).
     const claimed = await prisma.notificationCampaign.updateMany({
-      where: {
-        id: campaign.id,
-        status: NotificationCampaignStatus.SCHEDULED,
-        scheduledFor: { lte: now },
-      },
-      data: { status: NotificationCampaignStatus.DISPATCHING },
+      where: resumed
+        ? { id: campaign.id, status: NotificationCampaignStatus.DISPATCHING, updatedAt: campaign.updatedAt }
+        : { id: campaign.id, status: NotificationCampaignStatus.SCHEDULED, scheduledFor: { lte: now } },
+      data: { status: NotificationCampaignStatus.DISPATCHING, updatedAt: new Date() },
     })
     if (claimed.count !== 1) continue
 
@@ -756,6 +787,8 @@ export async function dispatchDueCampaigns(
       const enqueued = await enqueueCampaignRecipients(campaign, expansion.recipients, {
         deferEmailDispatch: true,
       })
+      // Count from the table: a resumed campaign already has rows from the interrupted attempt.
+      const totals = await countCampaignRows(campaign.id)
 
       await prisma.$transaction(async (tx) => {
         await tx.notificationCampaign.update({
@@ -764,8 +797,8 @@ export async function dispatchDueCampaigns(
             status: NotificationCampaignStatus.SENT,
             dispatchedAt: now,
             recipientCount: expansion.recipients.length,
-            enqueuedInAppCount: enqueued.inAppIds.length,
-            enqueuedEmailCount: enqueued.emailIds.length,
+            enqueuedInAppCount: totals.inApp,
+            enqueuedEmailCount: totals.email,
             errorMsg: null,
           },
         })
@@ -777,10 +810,11 @@ export async function dispatchDueCampaigns(
             entityId: campaign.id,
             metadata: {
               triggeredByJob: true,
+              resumedStaleDispatch: resumed,
               scheduledFor: campaign.scheduledFor?.toISOString() ?? null,
               recipientCount: expansion.recipients.length,
-              enqueuedInAppCount: enqueued.inAppIds.length,
-              enqueuedEmailCount: enqueued.emailIds.length,
+              enqueuedInAppCount: totals.inApp,
+              enqueuedEmailCount: totals.email,
             },
           },
           tx,

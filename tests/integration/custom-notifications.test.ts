@@ -558,6 +558,50 @@ describe('P4-05 controlled custom and bulk notifications', () => {
     expect(!cancelSent.success && cancelSent.code).toBe('CANNOT_CANCEL_CAMPAIGN')
   })
 
+  it('resumes a campaign left in DISPATCHING by an interrupted send without duplicating rows', async () => {
+    const campaign = await prisma.notificationCampaign.create({
+      data: {
+        status: NotificationCampaignStatus.DISPATCHING,
+        audienceType: NotificationAudienceType.SPECIFIC_MEMBERS,
+        audienceParams: { memberIds: [memberBId, memberCId] },
+        channels: [NotificationChannel.IN_APP],
+        title: 'Interrupted announcement',
+        message: 'This send was interrupted half-way through.',
+        recipientCount: 2,
+        createdById: adminWithId,
+      },
+    })
+    createdCampaignIds.push(campaign.id)
+    // The interrupted attempt had already written memberB's row.
+    await prisma.notification.create({
+      data: {
+        type: NotificationEventType.ADMIN_BROADCAST,
+        channel: NotificationChannel.IN_APP,
+        status: NotificationStatus.DELIVERED,
+        recipientId: memberBId,
+        title: campaign.title,
+        body: campaign.message,
+        dedupeKey: `campaign:${campaign.id}`,
+        campaignId: campaign.id,
+      },
+    })
+
+    // Fresh DISPATCHING (another request is still working on it) is left alone.
+    await runScheduledCampaignsJob({ now: new Date() })
+    expect((await prisma.notificationCampaign.findUniqueOrThrow({ where: { id: campaign.id } })).status).toBe(
+      NotificationCampaignStatus.DISPATCHING,
+    )
+
+    await prisma.$executeRaw`UPDATE notification_campaigns SET "updatedAt" = now() - interval '2 hours' WHERE id = ${campaign.id}`
+    await runScheduledCampaignsJob({ now: new Date() })
+
+    const after = await prisma.notificationCampaign.findUniqueOrThrow({ where: { id: campaign.id } })
+    expect(after.status).toBe(NotificationCampaignStatus.SENT)
+    expect(after.enqueuedInAppCount).toBe(2)
+    const rows = await prisma.notification.findMany({ where: { campaignId: campaign.id } })
+    expect(rows.map((r) => r.recipientId).sort()).toEqual([memberBId, memberCId].sort())
+  })
+
   it('sends a test email to the acting admin and supports reusable POLICY_UPDATE bulk pipeline for P4-07', async () => {
     sessionFor(adminWithId, UserRole.ADMIN)
     const sendMock = vi.fn(async (payload: { subject: string }) => {

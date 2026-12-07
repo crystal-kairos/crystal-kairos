@@ -405,9 +405,11 @@ stateDiagram-v2
     SCHEDULED --> DISPATCHING: scheduled-campaigns job claims due campaign (scheduledFor <= now, count === 1)
     DISPATCHING --> SENT: Batched per-recipient Notification rows enqueued (dedupeKey per recipient/channel)
     DISPATCHING --> FAILED: Unrecoverable dispatch error (redacted errorMsg)
+    DISPATCHING --> DISPATCHING: scheduled-campaigns job resumes an interrupted dispatch (untouched > 30 min, claim on updatedAt)
 ```
 
 - **Send now vs Schedule:** separate actions (`sendCustomNotificationNowAction`, `scheduleCustomNotificationAction`, `cancelScheduledCampaignAction`).
+- **Interrupted dispatch:** a request or job that dies mid-send (timeout, crash) leaves the campaign in `DISPATCHING`; the next `scheduled-campaigns` run after `STALE_DISPATCH_MINUTES` (30) re-expands the audience and enqueues only the missing rows (per-recipient `dedupeKey`), then sets `SENT` with counts read from the `notifications` table.
 - **Per-recipient isolation:** campaign status `SENT` means every matched recipient's `Notification` row(s) were enqueued; individual email rows then transition independently through §2.9C (`PENDING → SENT → DELIVERED / FAILED`) and failed emails can be retried individually.
 
 ### 2.9D Bank charges and interest (`BankStatementPostingStatus`) — P3-10B, owner decision OQ-30
