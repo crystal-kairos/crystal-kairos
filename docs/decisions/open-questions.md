@@ -291,4 +291,8 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
      built yet; `pnpm reconcile:ledger` shows the `OPENING_BALANCE_EQUITY` balance it must cover.
 - **Action Required:** Owner (and accountant): confirm 2–4, or say which other balances must be imported and how the
   opening cash entry should be recorded.
+- **Deferred (owner, 2026-12-07):** the owner will put this question to the society's owners **after all delivery waves
+  are complete and before go-live** (before real members use the app and before any real import is applied). Until
+  then the conservative implementation above stays. This decision is a **go-live blocker**: it is on the pre-launch
+  checklist (CLAUDE.md "Wave 9" owner gate, P5-05 launch readiness).
 

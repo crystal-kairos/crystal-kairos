@@ -222,6 +222,9 @@ performance work (P5-03) waits for it.
 - **Wave 7:** P5-04 — re-baseline vs forward migrations (OQ-09) and whether existing members will be
   imported (import file format).
 - **Wave 9:** backups/restore drill, accountant and counsel sign-offs listed in P5-05.
+- **Before go-live (after all waves):** the owner asks the society's owners **OQ-38** (which opening balances the
+  member import brings in and how the opening cash entry is recorded; deferred by the owner on 2026-12-07). P5-05's
+  launch checklist must list it as a blocker for applying a real import.
 
 ### Hand-over notes between steps
 
@@ -651,7 +654,7 @@ performance work (P5-03) waits for it.
     `sendImportActivationEmails`), pure rules `lib/domain/member-import.ts`, CSV reader `lib/import/csv.ts` (no package),
     CLIs `scripts/import-members.ts`, `scripts/reconcile-ledger.ts`. Tables `ImportBatch`, `ImportedRecord` (unique
     `[sourceSystem, sourceKind, sourceRowId]`). Opening balances: key `opening-balance:{source}:{row}`, `sourceType`
-    `OPENING_BALANCE`, Dr `OPENING_BALANCE_EQUITY` / Cr member wallet. Audit `IMPORT.*`. **OQ-38 open** (only members +
+    `OPENING_BALANCE`, Dr `OPENING_BALANCE_EQUITY` / Cr member wallet. Audit `IMPORT.*`. **OQ-38 open, deferred until after all waves, before go-live** (only members +
     wallet balances; no opening cash entry yet).
   - **P5-01 library:** add a rule when OQ-38 is decided (e.g. `OPENING_BALANCE` entries only touch
     `OPENING_BALANCE_EQUITY` and member wallets; each `ImportedRecord` points at an existing row).

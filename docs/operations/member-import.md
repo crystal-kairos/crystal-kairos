@@ -4,7 +4,8 @@ Use this once, before launch, to bring the cooperative's existing members (and t
 them) into the app. The import is **dry-run by default**, only the **OWNER** can apply it, it applies
 **exactly the files that were reviewed**, and running it again never creates anything twice.
 
-What it brings in (owner decision pending, ASSUMPTION OQ-38 in `docs/decisions/open-questions.md`):
+What it brings in (owner decision pending, ASSUMPTION OQ-38 in `docs/decisions/open-questions.md`; the owners
+decide it after all development waves and **before go-live** — do not apply a real import until they have):
 
 - **Members**: name, email, phone, optional date of birth, gender, address, occupation, membership
   number and join date. They are created as **approved members without a password**; nobody is
