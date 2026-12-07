@@ -38,6 +38,12 @@ Crystal Kairos uses **Resend** for transactional email delivery.
 - See [`docs/operations/resend-domain-setup.md`](docs/operations/resend-domain-setup.md) for full DNS and domain verification instructions.
 - Manual smoke testing can be executed with `pnpm tsx scripts/smoke-resend-email.ts <recipient>`.
 
+### Scheduled jobs (P4-04)
+
+- Penalties, interest, reminders and other daily work run through `POST /api/cron/run`, protected by `CRON_SECRET`.
+- A GitHub Actions workflow (`.github/workflows/scheduler.yml`) calls it daily and hourly. Setup, job order and
+  monitoring: [`docs/operations/scheduler.md`](docs/operations/scheduler.md).
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

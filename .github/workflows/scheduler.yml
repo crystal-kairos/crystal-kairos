@@ -1,0 +1,96 @@
+# P4-04 — calls the protected scheduler endpoint (POST /api/cron/run) of the production app.
+# Setup (repository → Settings → Secrets and variables → Actions → Secrets):
+#   SCHEDULER_APP_URL  production base URL, e.g. https://www.crystalkairos.com (no trailing slash)
+#   CRON_SECRET        the same value as the CRON_SECRET environment variable of the app
+# See docs/operations/scheduler.md.
+name: Scheduled jobs
+
+on:
+  schedule:
+    - cron: '17 23 * * *' # daily run, 00:17 in Lagos (UTC+1)
+    - cron: '47 5 * * *' # safety re-run, 06:47 in Lagos: finishes anything left; a no-op when the first run succeeded
+    - cron: '7 * * * *' # hourly email dispatch (queued and retried emails)
+  workflow_dispatch:
+    inputs:
+      set:
+        description: Which set to run
+        type: choice
+        options: [daily, frequent]
+        default: daily
+      job:
+        description: One job only (optional, e.g. penalties)
+        type: string
+        required: false
+      force:
+        description: Run again even if already finished today (jobs are idempotent)
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: scheduler-${{ github.event.schedule == '7 * * * *' && 'frequent' || 'daily' }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Call the scheduler endpoint until it has nothing more to do
+        env:
+          APP_URL: ${{ secrets.SCHEDULER_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_SET: ${{ inputs.set }}
+          INPUT_JOB: ${{ inputs.job }}
+          INPUT_FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APP_URL:-}" ] || [ -z "${CRON_SECRET:-}" ]; then
+            echo "::error::Set the SCHEDULER_APP_URL and CRON_SECRET repository secrets."
+            exit 1
+          fi
+
+          if [ "${SCHEDULE:-}" = "7 * * * *" ]; then SET=frequent; else SET="${INPUT_SET:-daily}"; fi
+          BODY=$(jq -cn --arg set "$SET" --arg job "${INPUT_JOB:-}" --arg force "${INPUT_FORCE:-false}" \
+            '{set: $set} + (if $job != "" then {job: $job} else {} end) + (if $force == "true" then {force: true} else {} end)')
+          echo "Request: $BODY"
+
+          failed_jobs=""
+          for call in $(seq 1 40); do
+            attempt=0
+            while :; do
+              attempt=$((attempt + 1))
+              code=$(curl -sS -o response.json -w '%{http_code}' --max-time 120 \
+                -X POST "${APP_URL%/}/api/cron/run" \
+                -H "Authorization: Bearer ${CRON_SECRET}" \
+                -H 'Content-Type: application/json' \
+                --data "$BODY" || echo 000)
+              if [ "$code" = "200" ]; then break; fi
+              echo "Call $call attempt $attempt: HTTP $code"
+              cat response.json 2>/dev/null || true
+              case "$code" in
+                400|401|403|503) echo "::error::The endpoint refused the call (HTTP $code)."; exit 1 ;;
+              esac
+              if [ "$attempt" -ge 3 ]; then echo "::error::Giving up after $attempt attempts."; exit 1; fi
+              sleep $((attempt * 15))
+            done
+
+            jq -r '"processed=\(.processed) failed=\(.failed) hasMore=\(.hasMore) busy=\(.busy|join(","))",
+                   (.jobs[] | select(.status != "NOT_REACHED") | "  \(.job) [\(.runKey)]: \(.status) processed=\(.processed)\(if .error then " error=" + .error else "" end)")' response.json
+            failed_jobs="$failed_jobs $(jq -r '[.jobs[] | select(.status == "FAILED") | .job] | join(" ")' response.json)"
+
+            if [ "$(jq -r '.busy | length' response.json)" != "0" ]; then
+              echo "Another run holds the lease; it will finish the work."
+              break
+            fi
+            if [ "$(jq -r '.hasMore' response.json)" != "true" ]; then break; fi
+            if [ "$call" = "40" ]; then echo "::warning::Still more to do after 40 calls; the 06:47 run continues it."; fi
+            sleep 2
+          done
+
+          if [ -n "$(echo "$failed_jobs" | tr -d ' ')" ]; then
+            echo "::error::Jobs failed:$failed_jobs (see Admin → Settings → Scheduled jobs)."
+            exit 1
+          fi

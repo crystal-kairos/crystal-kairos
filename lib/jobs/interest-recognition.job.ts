@@ -5,14 +5,15 @@ import { roundMoney, toDecimal } from '@/lib/domain/money'
 import { postLoanInterestDue } from '@/lib/services/ledger.service'
 import { lockMembers } from '@/lib/db/concurrency'
 import { AuditAction, recordAuditEvent } from '@/lib/services/audit.service'
+import { forEachInBatches, idAfter, type JobBatchOptions, type JobBatchResult } from '@/lib/jobs/batch'
 
-export interface InterestRecognitionJobOptions {
+export interface InterestRecognitionJobOptions extends JobBatchOptions {
   asOf?: Date | string
   batchSize?: number
   actorId?: string | null
 }
 
-export interface InterestRecognitionJobSummary {
+export interface InterestRecognitionJobSummary extends JobBatchResult {
   asOf: string
   instalmentsChecked: number
   instalmentsRecognised: number
@@ -41,40 +42,40 @@ export async function runInterestRecognitionJob(
   let instalmentsRecognised = 0
   let totalInterestRecognised = 0
 
-  let cursor: string | undefined
-  while (true) {
-    const dueInstalments = await prisma.loanInstalment.findMany({
-      where: {
-        dueDate: { lte: asOfDate },
-        interestRecognisedAt: null,
-        loan: {
-          status: {
-            in: [
-              LoanStatus.DISBURSED,
-              LoanStatus.ACTIVE,
-              LoanStatus.OVERDUE,
-              LoanStatus.COMPLETED,
-              LoanStatus.DEFAULTED,
-            ],
+  const members = options.memberIds ? { in: options.memberIds } : undefined
+  const { nextCursor } = await forEachInBatches(
+    { afterId: options.afterId, limit: options.limit, pageSize: batchSize },
+    (after, take) =>
+      prisma.loanInstalment.findMany({
+        where: {
+          dueDate: { lte: asOfDate },
+          interestRecognisedAt: null,
+          loan: {
+            status: {
+              in: [
+                LoanStatus.DISBURSED,
+                LoanStatus.ACTIVE,
+                LoanStatus.OVERDUE,
+                LoanStatus.COMPLETED,
+                LoanStatus.DEFAULTED,
+              ],
+            },
+            ...(members ? { userId: members } : {}),
+          },
+          ...idAfter(after),
+        },
+        include: {
+          loan: {
+            select: {
+              id: true,
+              userId: true,
+            },
           },
         },
-      },
-      include: {
-        loan: {
-          select: {
-            id: true,
-            userId: true,
-          },
-        },
-      },
-      orderBy: { id: 'asc' },
-      take: batchSize,
-      ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-    })
-
-    if (dueInstalments.length === 0) break
-
-    for (const inst of dueInstalments) {
+        orderBy: { id: 'asc' },
+        take,
+      }),
+    async (inst) => {
       instalmentsChecked++
       const interestAmt = roundMoney(toDecimal(inst.interestDue))
 
@@ -130,11 +131,8 @@ export async function runInterestRecognitionJob(
           roundMoney(totalInterestRecognised + Number(interestAmt)),
         )
       })
-    }
-
-    cursor = dueInstalments[dueInstalments.length - 1].id
-    if (dueInstalments.length < batchSize) break
-  }
+    },
+  )
 
   return {
     asOf: asOfStr,
@@ -142,5 +140,6 @@ export async function runInterestRecognitionJob(
     instalmentsRecognised,
     recognisedInstalments: instalmentsRecognised,
     totalInterestRecognised,
+    nextCursor,
   }
 }
