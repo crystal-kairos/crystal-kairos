@@ -55,6 +55,8 @@ let adminA: StaffActor
 let adminB: StaffActor
 const products: Record<'FIXED' | 'REGULAR' | 'STAGGERED', string> = {} as never
 let memberSeq = 0
+// The suite runs its jobs at future dates: scope them to its own members so they never touch other suites' plans (P5-01).
+const suiteMemberIds: string[] = []
 
 async function createMember(withBank = true) {
   memberSeq += 1
@@ -66,6 +68,7 @@ async function createMember(withBank = true) {
       isActive: true,
     },
   })
+  suiteMemberIds.push(user.id)
   if (withBank) {
     await prisma.bankAccount.create({
       data: {
@@ -217,18 +220,18 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
     const createdAt = new Date('2027-01-01T09:00:00Z')
     await prisma.savings.updateMany({ where: { id: { in: [idle.id, reviewed.id] } }, data: { createdAt } })
 
-    await runSavingsExpiryJob({ asOf: '2027-01-15', notify: noNotify }) // day 14: still inside the window
+    await runSavingsExpiryJob({ memberIds: suiteMemberIds, asOf: '2027-01-15', notify: noNotify }) // day 14: still inside the window
     expect((await plan(idle.id)).status).toBe(SavingsStatus.PENDING)
 
     const notices: unknown[] = []
-    await runSavingsExpiryJob({ asOf: '2027-01-16', notify: async (n) => void notices.push(n) })
+    await runSavingsExpiryJob({ memberIds: suiteMemberIds, asOf: '2027-01-16', notify: async (n) => void notices.push(n) })
     expect((await plan(idle.id)).status).toBe(SavingsStatus.CANCELLED)
     expect((await plan(reviewed.id)).status).toBe(SavingsStatus.PENDING)
     expect(notices.some((n) => (n as { memberId: string }).memberId === memberId)).toBe(true)
 
     // Idempotent: a second run changes nothing and sends nothing for this plan.
     const again: unknown[] = []
-    await runSavingsExpiryJob({ asOf: '2027-01-20', notify: async (n) => void again.push(n) })
+    await runSavingsExpiryJob({ memberIds: suiteMemberIds, asOf: '2027-01-20', notify: async (n) => void again.push(n) })
     expect(again.filter((n) => (n as { memberId: string }).memberId === memberId)).toHaveLength(0)
   })
 
@@ -255,7 +258,7 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
     expect(Number(p.currentBalance)).toBe(150000)
     expect(p.lots).toHaveLength(2)
 
-    await runSavingsAccrualJob({ asOf: '2027-02-28' })
+    await runSavingsAccrualJob({ memberIds: suiteMemberIds, asOf: '2027-02-28' })
     const lotA = p.lots.find((l) => Number(l.principal) === 100000)!
     const rows = await prisma.savingsInterestAccrual.findMany({ where: { lotId: lotA.id }, orderBy: { accrualDate: 'asc' } })
     expect(rows.map((r) => [formatDateOnly(r.accrualDate), r.amount.toFixed(2)])).toEqual([
@@ -264,17 +267,17 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
     ])
 
     // Missed months are back-filled once; a re-run posts nothing more.
-    await runSavingsAccrualJob({ asOf: '2027-07-01' })
-    const second = await runSavingsAccrualJob({ asOf: '2027-07-01' })
+    await runSavingsAccrualJob({ memberIds: suiteMemberIds, asOf: '2027-07-01' })
+    const second = await runSavingsAccrualJob({ memberIds: suiteMemberIds, asOf: '2027-07-01' })
     expect(await getAccruedInterest(prisma, s.id)).toEqual(new Prisma.Decimal('15016.57'))
     expect((await payableFor(s.id)).toFixed(2)).toBe('15016.57')
     const lotRows = await prisma.savingsInterestAccrual.findMany({ where: { lot: { savingsId: s.id } } })
     expect(new Set(lotRows.map((r) => `${r.lotId}:${formatDateOnly(r.accrualDate)}`)).size).toBe(lotRows.length)
     expect(second.postings).toBeGreaterThanOrEqual(0)
 
-    await runSavingsMaturityJob({ asOf: '2027-06-30', notify: noNotify })
+    await runSavingsMaturityJob({ memberIds: suiteMemberIds, asOf: '2027-06-30', notify: noNotify })
     expect((await plan(s.id)).status).toBe(SavingsStatus.ACTIVE)
-    await runSavingsMaturityJob({ asOf: '2027-07-01', notify: noNotify })
+    await runSavingsMaturityJob({ memberIds: suiteMemberIds, asOf: '2027-07-01', notify: noNotify })
     expect((await plan(s.id)).status).toBe(SavingsStatus.MATURED)
 
     const req = await requestSavingsWithdrawal({ memberId, savingsId: s.id, asOf: '2027-07-02' })
@@ -350,16 +353,16 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
       expect(formatDateOnly(periods[2].dueDate)).toBe('2027-03-01')
       const { payment } = await deposit(memberId, s.id, 20000, valueDate, [periods[2].id])
 
-      await runSavingsForfeitureJob({ asOf: '2027-03-20' })
+      await runSavingsForfeitureJob({ memberIds: suiteMemberIds, asOf: '2027-03-20' })
       const p3 = await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: periods[2].id }, include: { lots: true } })
       expect(p3.status).toBe(PaymentPeriodStatus.COMPLETED)
       results[valueDate] = String(p3.interestForfeited)
 
       // Unpaid period 2 (due 1 Feb) is overdue and forfeited from day +8 (9 Feb), not on day +7.
       const p2 = periods[1]
-      await runSavingsForfeitureJob({ asOf: '2027-02-08' })
+      await runSavingsForfeitureJob({ memberIds: suiteMemberIds, asOf: '2027-02-08' })
       expect((await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: p2.id } })).status).toBe(PaymentPeriodStatus.OVERDUE)
-      await runSavingsForfeitureJob({ asOf: '2027-03-20' })
+      await runSavingsForfeitureJob({ memberIds: suiteMemberIds, asOf: '2027-03-20' })
       expect((await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: p2.id } })).interestForfeited).toBe(true)
 
       if (valueDate === '2027-03-09') {
@@ -371,7 +374,7 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
         const restored = await prisma.savingsLot.findUniqueOrThrow({ where: { id: p3.lots[0].id } })
         expect(restored.interestBearing).toBe(true)
       }
-      await runSavingsAccrualJob({ asOf: '2027-07-01' })
+      await runSavingsAccrualJob({ memberIds: suiteMemberIds, asOf: '2027-07-01' })
       const lot = await prisma.savingsLot.findFirstOrThrow({ where: { savingsPeriodId: p3.id }, include: { accruals: true } })
       const earned = lot.accruals.filter((a) => !a.reversedAt).reduce((sum, a) => sum.plus(a.amount), new Prisma.Decimal(0))
       expect(earned.toFixed(2)).toBe('1524.86')
@@ -385,13 +388,13 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
     await deposit(memberId, s.id, 20000, '2027-01-01')
     const periods = (await plan(s.id)).periods
     await deposit(memberId, s.id, 10000, '2027-02-02', [periods[1].id]) // part-paid on time
-    await runSavingsAccrualJob({ asOf: '2027-01-31' })
+    await runSavingsAccrualJob({ memberIds: suiteMemberIds, asOf: '2027-01-31' })
     const lot = await prisma.savingsLot.findFirstOrThrow({ where: { savingsPeriodId: periods[1].id } })
     // Accrue before the forfeiture boundary is evaluated (job ordering does not matter).
     await prisma.$transaction((tx) => accrueSavingsPlanInterest(tx, s.id, '2027-02-28'))
     const before = await prisma.savingsInterestAccrual.findMany({ where: { lotId: lot.id, reversedAt: null } })
     expect(before.length).toBe(1)
-    await runSavingsForfeitureJob({ asOf: '2027-03-01' })
+    await runSavingsForfeitureJob({ memberIds: suiteMemberIds, asOf: '2027-03-01' })
     const after = await prisma.savingsInterestAccrual.findMany({ where: { lotId: lot.id } })
     expect(after.every((a) => a.reversedAt)).toBe(true)
     expect((await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: periods[1].id } })).status).toBe(PaymentPeriodStatus.OVERDUE)
@@ -443,13 +446,13 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
       memberId, savingsId: s.id, amount: 20000, paidOn: lagosToday(), periodIds: [p2.id], receiptFileId: await storedFile(memberId),
     })
     expect((await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: p2.id } })).status).toBe(PaymentPeriodStatus.IN_REVIEW)
-    await runSavingsForfeitureJob({ asOf: '2027-02-20' })
+    await runSavingsForfeitureJob({ memberIds: suiteMemberIds, asOf: '2027-02-20' })
     let row = await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: p2.id } })
     expect(row.interestForfeited).toBe(false)
     expect(row.status).toBe(PaymentPeriodStatus.IN_REVIEW)
 
     await rejectPaymentSubmission({ submissionId: submission.id, reviewerId: ownerId, rejectionReason: 'Unreadable receipt' })
-    await runSavingsForfeitureJob({ asOf: '2027-02-20' })
+    await runSavingsForfeitureJob({ memberIds: suiteMemberIds, asOf: '2027-02-20' })
     row = await prisma.savingsPeriod.findUniqueOrThrow({ where: { id: p2.id } })
     expect(row.interestForfeited).toBe(true)
     expect(row.status).toBe(PaymentPeriodStatus.OVERDUE)
@@ -487,7 +490,7 @@ describe('P3-03 savings workflows', { timeout: 30_000 }, () => {
     const memberId = await createMember()
     const s = await subscribeToSavingsPlan({ memberId, productId: products.STAGGERED, durationMonths: 6 })
     await deposit(memberId, s.id, 100000, '2026-10-01')
-    await runSavingsAccrualJob({ asOf: '2026-11-30' })
+    await runSavingsAccrualJob({ memberIds: suiteMemberIds, asOf: '2026-11-30' })
     expect((await getAccruedInterest(prisma, s.id)).gt(0)).toBe(true)
 
     // Own-loan lock (D-02).

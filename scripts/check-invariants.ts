@@ -117,7 +117,14 @@ export const checkDatabaseInvariants = checkSystemInvariants
 
 async function runCli() {
   console.log('🔍 Running Crystal Kairos invariant checks...')
-  const result = await checkDatabaseInvariants()
+  const system = await checkDatabaseInvariants()
+  // P5-01: the financial invariants over the whole database (read-only).
+  const { checkFinancialInvariants } = await import('../lib/invariants/financial-invariants')
+  const financial = await checkFinancialInvariants()
+  const result = {
+    passed: system.passed && financial.passed,
+    violations: [...system.violations, ...financial.violations.map((v) => `${v.code}: ${v.message}`)],
+  }
   if (result.passed) {
     console.log('✅ All invariants verified successfully. 0 violations detected.')
     process.exit(0)
