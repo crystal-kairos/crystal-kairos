@@ -14,16 +14,22 @@
 import { after } from 'next/server'
 import type { Prisma } from '@/generated/prisma/client'
 import { prisma } from '@/lib/prisma'
-import { NotificationChannel, NotificationEventType, NotificationStatus } from '@/generated/prisma/enums'
+import { NotificationChannel, NotificationStatus } from '@/generated/prisma/enums'
 import { getCatalogueEntry } from './catalogue'
 import { recipientMatchesAudience, resolveRecipientLink, isEmailRetryDue, MAX_EMAIL_ATTEMPTS } from './rules'
 import { renderNotificationEmail } from './templates/notification-email'
-import { type ResolvedTemplate, getAppBaseUrl, renderResolvedTemplate, resolveEventTemplate } from './templates/template.service'
+import {
+  type ResolvedTemplate,
+  getAppBaseUrl,
+  renderResolvedTemplate,
+  resolveTemplateForNotification,
+} from './templates/template.service'
 import { deliverEmailNotification } from './channels/email.channel'
 import type { EnqueueResult, NotificationDb, NotificationInput } from './types'
 
 const MAX_TITLE = 200
 const MAX_MESSAGE = 4000
+const MAX_INLINE_EMAIL_DISPATCH = 25
 const IN_APP_NOTICE = 'You can also see this message under Notifications when you sign in.'
 
 interface RenderedEmailRow {
@@ -123,15 +129,17 @@ export async function enqueueNotifications(
     dedupeKey: string | null
     templateId: string | null
     templateVersionId: string | null
+    campaignId: string | null
     variables: Prisma.InputJsonValue | undefined
   }> = []
 
-  // One template lookup per event in this call (P4-03); only events delivered by email need one.
-  const templates = new Map<NotificationEventType, ResolvedTemplate>()
+  // One template lookup per (event, templateId) in this call (P4-03 / P4-05); only EMAIL needs one.
+  const templates = new Map<string, ResolvedTemplate>()
   for (const input of list) {
     const channels = input.channels ?? getCatalogueEntry(input.event).channels
-    if (channels.includes(NotificationChannel.EMAIL) && !templates.has(input.event)) {
-      templates.set(input.event, await resolveEventTemplate(db, input.event))
+    const cacheKey = `${input.event}:${input.templateId ?? ''}`
+    if (channels.includes(NotificationChannel.EMAIL) && !templates.has(cacheKey)) {
+      templates.set(cacheKey, await resolveTemplateForNotification(db, input.event, input.templateId))
     }
   }
 
@@ -140,6 +148,7 @@ export async function enqueueNotifications(
     const channels = input.channels ?? entry.channels
     const title = clip(input.title, MAX_TITLE)
     const message = clip(input.message, MAX_MESSAGE)
+    const cacheKey = `${input.event}:${input.templateId ?? ''}`
     for (const recipientId of new Set(input.recipientIds)) {
       const user = byId.get(recipientId)
       if (
@@ -155,7 +164,7 @@ export async function enqueueNotifications(
         if (channel !== NotificationChannel.IN_APP && channel !== NotificationChannel.EMAIL) continue
         const isEmail = channel === NotificationChannel.EMAIL
         const email = isEmail
-          ? renderEmailRow(templates.get(input.event)!, input, {
+          ? renderEmailRow(templates.get(cacheKey)!, input, {
               recipientName: user.name,
               title,
               message,
@@ -177,6 +186,7 @@ export async function enqueueNotifications(
           dedupeKey: input.dedupeKey ?? null,
           templateId: email?.templateId ?? null,
           templateVersionId: email?.templateVersionId ?? null,
+          campaignId: input.campaignId ?? null,
           variables: email?.variables,
         })
       }
@@ -201,7 +211,11 @@ export async function enqueueNotifications(
     else result.inAppIds.push(row.id)
   }
 
-  scheduleEmailDispatch(result.emailIds)
+  const shouldDefer = list.every((i) => i.deferEmailDispatch === true)
+  if (!shouldDefer && result.emailIds.length > 0) {
+    // Dispatch small batches inline via `after()`; larger batches leave the rest PENDING for `runNotificationDispatchJob`.
+    scheduleEmailDispatch(result.emailIds.slice(0, MAX_INLINE_EMAIL_DISPATCH))
+  }
   return result
 }
 

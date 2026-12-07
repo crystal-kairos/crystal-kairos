@@ -34,6 +34,7 @@ This document defines every stateful lifecycle enum, its allowed state transitio
 | `BankStatementPosting` | `status` | `REJECTED`, `CANCELLED`, `REVERSED` (`POSTED` can only become `REVERSED`) | Advisory lock on the posting id + conditional `transition()` (P3-10B) |
 | `MemberSettlementCase` | `status` | `CLOSED`, `CANCELLED` | Advisory lock on `memberId` (`lockMembers`) + conditional `transition()`; one non-cancelled case per member (partial unique index) |
 | `PolicyUpdateDraft` | `status` | `SENT`, `DISCARDED` | Conditional update (`count === 1`) |
+| `NotificationCampaign` | `status` | `SENT`, `CANCELLED`, `FAILED` | Conditional update (`count === 1`) + per-recipient `dedupeKey` (P4-05) |
 | `JobRun` | `status` | `SUCCEEDED`, `FAILED` | Advisory lease lock |
 
 ---
@@ -393,6 +394,23 @@ stateDiagram-v2
 - A call for a run key that is `SUCCEEDED`/`FAILED` does nothing unless forced.
 - Only the lease holder advances a run; the cursor is written after every batch, so a crash loses at most one batch
   of progress, and that batch is idempotent.
+
+### 2.9F Custom and bulk notification campaigns (`NotificationCampaignStatus`, P4-05)
+
+```mermaid
+stateDiagram-v2
+    [*] --> DISPATCHING: Send now (NOTIFICATIONS_MANAGE; explicit confirmation for large/broad audiences)
+    [*] --> SCHEDULED: Schedule campaign (scheduledFor strictly in the future; 0 Notification rows created)
+    SCHEDULED --> CANCELLED: Authorised staff cancels before dispatch (conditional update count === 1)
+    SCHEDULED --> DISPATCHING: scheduled-campaigns job claims due campaign (scheduledFor <= now, count === 1)
+    DISPATCHING --> SENT: Batched per-recipient Notification rows enqueued (dedupeKey per recipient/channel)
+    DISPATCHING --> FAILED: Unrecoverable dispatch error (redacted errorMsg)
+    DISPATCHING --> DISPATCHING: scheduled-campaigns job resumes an interrupted dispatch (untouched > 30 min, claim on updatedAt)
+```
+
+- **Send now vs Schedule:** separate actions (`sendCustomNotificationNowAction`, `scheduleCustomNotificationAction`, `cancelScheduledCampaignAction`).
+- **Interrupted dispatch:** a request or job that dies mid-send (timeout, crash) leaves the campaign in `DISPATCHING`; the next `scheduled-campaigns` run after `STALE_DISPATCH_MINUTES` (30) re-expands the audience and enqueues only the missing rows (per-recipient `dedupeKey`), then sets `SENT` with counts read from the `notifications` table.
+- **Per-recipient isolation:** campaign status `SENT` means every matched recipient's `Notification` row(s) were enqueued; individual email rows then transition independently through §2.9C (`PENDING → SENT → DELIVERED / FAILED`) and failed emails can be retried individually.
 
 ### 2.9D Bank charges and interest (`BankStatementPostingStatus`) — P3-10B, owner decision OQ-30
 
