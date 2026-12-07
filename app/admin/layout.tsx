@@ -29,7 +29,7 @@ const Layout = async ({ children }: { children: ReactNode }) => {
         permissions={Array.from(actor.permissions)}
       />
       <div className='flex-1 flex flex-col overflow-auto'>
-        <Header notificationsHref='/admin/notifications' unreadCount={unreadCount} />
+        <Header notificationsHref='/admin/notifications' unreadCount={unreadCount} refreshScope='admin' />
         <div className='flex-1 p-3 mb-20'>{children}</div>
         <MobileBottomBar
           role={actor.role}

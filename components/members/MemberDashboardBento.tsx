@@ -24,6 +24,7 @@ import { ReceiptLightbox } from '../ui/ReceiptLightbox'
 import { TransactionType } from '@/generated/prisma/enums'
 import Link from 'next/link'
 import { cn } from '@/lib/utils'
+import type { MemberRecentReceiptSummary } from '@/models/members/query'
 
 interface AjoRecord {
   id: string
@@ -55,6 +56,8 @@ interface MemberDashboardBentoProps {
   heldBalance?: number
   ajoRecords: AjoRecord[]
   transactions: Transaction[]
+  /** Recent payment receipt submissions (P4-06: updates near-live as staff confirm/reject). */
+  recentReceipts?: MemberRecentReceiptSummary[]
   hasBankAccounts: boolean
   hasNextOfKin: boolean
 }
@@ -66,6 +69,7 @@ export const MemberDashboardBento = ({
   heldBalance = 0,
   ajoRecords,
   transactions,
+  recentReceipts = [],
   hasBankAccounts,
   hasNextOfKin,
 }: MemberDashboardBentoProps) => {
@@ -408,61 +412,89 @@ export const MemberDashboardBento = ({
                 </tr>
               </thead>
               <tbody className='divide-y divide-outline-variant/15 bg-surface-container-lowest'>
-                {transactions.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={3}
-                      className='py-12 text-center text-muted-foreground font-medium'
-                    >
-                      No recent activity.
-                    </td>
-                  </tr>
-                ) : (
-                  transactions.slice(0, 3).map((tx) => {
-                    const isDeposit = tx.type === TransactionType.DEPOSIT
+                {(() => {
+                  const activityRows = [
+                    ...recentReceipts.map((r) => ({
+                      key: `receipt-${r.id}`,
+                      label: r.categoryLabel,
+                      sublabel: `${r.submissionNumber} · ${new Date(r.submittedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`,
+                      amount: r.claimedAmount,
+                      isDeposit: true,
+                      status: r.status,
+                      rejectionReason: r.rejectionReason,
+                      ts: new Date(r.submittedAt).getTime(),
+                    })),
+                    ...transactions.map((tx) => ({
+                      key: `tx-${tx.id}`,
+                      label: formatCategory(tx.category),
+                      sublabel: new Date(tx.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+                      amount: Number(tx.amount),
+                      isDeposit: tx.type === TransactionType.DEPOSIT,
+                      status: tx.status,
+                      rejectionReason: null as string | null,
+                      ts: new Date(tx.createdAt).getTime(),
+                    })),
+                  ]
+                    .sort((a, b) => b.ts - a.ts)
+                    .slice(0, 5)
+
+                  if (activityRows.length === 0) {
                     return (
-                      <tr
-                        key={tx.id}
-                        className='hover:bg-surface-container-low transition-colors group'
-                      >
-                        <td className='px-4 py-3'>
-                          <div className='flex items-center gap-2'>
-                            <div className='w-7 h-7 rounded bg-surface-container flex items-center justify-center text-outline group-hover:bg-primary/10 group-hover:text-primary transition-colors'>
-                              {isDeposit ? (
-                                <ArrowDownLeft className='w-4 h-4' />
-                              ) : (
-                                <ArrowUpRight className='w-4 h-4' />
-                              )}
-                            </div>
-                            <div>
-                              <div className='font-semibold text-primary capitalize'>
-                                {formatCategory(tx.category)}
-                              </div>
-                              <div className='text-[10px] text-muted-foreground'>
-                                {new Date(tx.createdAt).toLocaleDateString(
-                                  undefined,
-                                  { month: 'short', day: 'numeric' },
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
+                      <tr>
                         <td
-                          className={`px-4 py-3 text-right font-mono font-bold ${isDeposit ? 'text-on-success' : 'text-on-error'}`}
+                          colSpan={3}
+                          className='py-12 text-center text-muted-foreground font-medium'
                         >
-                          {isDeposit ? '+' : '-'}
-                          {formatCurrency(tx.amount)}
-                        </td>
-                        <td className='px-4 py-3 text-right'>
-                          <StatusPill
-                            status={tx.status}
-                            className='h-5 text-[9px] px-2 py-0'
-                          />
+                          No recent activity.
                         </td>
                       </tr>
                     )
-                  })
-                )}
+                  }
+
+                  return activityRows.map((row) => (
+                    <tr
+                      key={row.key}
+                      className='hover:bg-surface-container-low transition-colors group'
+                    >
+                      <td className='px-4 py-3'>
+                        <div className='flex items-center gap-2'>
+                          <div className='w-7 h-7 rounded bg-surface-container flex items-center justify-center text-outline group-hover:bg-primary/10 group-hover:text-primary transition-colors'>
+                            {row.isDeposit ? (
+                              <ArrowDownLeft className='w-4 h-4' />
+                            ) : (
+                              <ArrowUpRight className='w-4 h-4' />
+                            )}
+                          </div>
+                          <div>
+                            <div className='font-semibold text-primary capitalize'>
+                              {row.label}
+                            </div>
+                            <div className='text-[10px] text-muted-foreground'>
+                              {row.sublabel}
+                            </div>
+                            {row.status === 'REJECTED' && row.rejectionReason ? (
+                              <div className='text-[10px] text-error mt-0.5'>
+                                {row.rejectionReason}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right font-mono font-bold ${row.isDeposit ? 'text-on-success' : 'text-on-error'}`}
+                      >
+                        {row.isDeposit ? '+' : '-'}
+                        {formatCurrency(row.amount)}
+                      </td>
+                      <td className='px-4 py-3 text-right'>
+                        <StatusPill
+                          status={row.status}
+                          className='h-5 text-[9px] px-2 py-0'
+                        />
+                      </td>
+                    </tr>
+                  ))
+                })()}
               </tbody>
             </table>
           </div>

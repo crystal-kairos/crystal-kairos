@@ -10,6 +10,7 @@ import {
   markAllInAppNotificationsRead,
   markInAppNotificationRead,
 } from '@/features/notification'
+import { countUnreadInApp } from '@/features/notification/channels/in-app.channel'
 
 /*
  * In-app notification actions (P4-02). Every action works on the signed-in user's own
@@ -30,6 +31,27 @@ const listSchema = z.object({
   page: z.number().int().min(1).max(10_000).optional(),
   unreadOnly: z.boolean().optional(),
 })
+
+/** Lightweight unread count for the authenticated user's header bell (P4-06 badge-only polling). */
+export const getMyUnreadNotificationCountAction = async () => {
+  try {
+    const actor = await requireAuthenticatedSession()
+    const unreadCount = await countUnreadInApp(actor.id)
+    return { success: true as const, data: { unreadCount } }
+  } catch (error) {
+    const err = toActionErrorResult(error, {
+      actionName: 'getMyUnreadNotificationCountAction',
+      fallbackMessage: 'Failed to load unread notification count.',
+    })
+    return {
+      success: false as const,
+      error: err.error,
+      code: err.code,
+      fieldErrors: err.fieldErrors,
+      correlationId: err.correlationId,
+    }
+  }
+}
 
 export const getMyNotificationsAction = async (input: { page?: number; unreadOnly?: boolean } = {}) => {
   try {

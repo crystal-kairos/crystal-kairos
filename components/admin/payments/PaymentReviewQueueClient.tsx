@@ -94,6 +94,71 @@ export const PaymentReviewQueueClient = ({
   const [search, setSearch] = useState(params.get('q') ?? '')
   const [reviewing, setReviewing] = useState<ReviewQueueItem | null>(null)
   const [correcting, setCorrecting] = useState<ConfirmedRow | null>(null)
+  const [optimisticRemovedIds, setOptimisticRemovedIds] = useState<Set<string>>(() => new Set())
+  const [syncedQueue, setSyncedQueue] = useState(queue)
+
+  if (syncedQueue !== queue) {
+    setSyncedQueue(queue)
+    const serverIds = new Set(queue?.items.map((i) => i.id) ?? [])
+    setOptimisticRemovedIds((prev) => {
+      if (prev.size === 0) return prev
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (serverIds.has(id)) next.add(id)
+      }
+      return next
+    })
+  }
+
+  const visibleQueueItems = queue ? queue.items.filter((i) => !optimisticRemovedIds.has(i.id)) : []
+  const optimisticRemovedCount = queue ? queue.items.length - visibleQueueItems.length : 0
+  const displayedWaiting = queue ? Math.max(0, queue.totalWaiting - optimisticRemovedCount) : 0
+
+  /**
+   * Hides a reviewed receipt at once after the server accepted the decision, until the next
+   * server snapshot (router.refresh / live refresh) no longer lists it.
+   */
+  const hideReviewed = (id: string) => {
+    setOptimisticRemovedIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
+  }
+
+  // The review dialog stays open (with a spinner) until the server answers, so a refusal
+  // (duplicate needing the owner's override, already reviewed, step-up…) is shown in the dialog
+  // where the reviewer can act on it. Only an accepted decision closes it.
+  const handleConfirmSubmission = async (
+    item: ReviewQueueItem,
+    payload: ReviewConfirmPayload,
+  ): Promise<string | null> => {
+    try {
+      const res = await confirmReceiptAction({ submissionId: item.id, ...payload })
+      if (!res.success) return res.error ?? 'The receipt could not be confirmed.'
+    } catch {
+      return 'The receipt could not be confirmed.'
+    }
+    hideReviewed(item.id)
+    setReviewing(null)
+    toast.success(`Receipt ${item.submissionNumber} confirmed.`)
+    router.refresh()
+    return null
+  }
+
+  const handleRejectSubmission = async (item: ReviewQueueItem, reason: string): Promise<string | null> => {
+    try {
+      const res = await rejectReceiptAction({ submissionId: item.id, reason })
+      if (!res.success) return res.error ?? 'The receipt could not be rejected.'
+    } catch {
+      return 'The receipt could not be rejected.'
+    }
+    hideReviewed(item.id)
+    setReviewing(null)
+    toast.success(`Receipt ${item.submissionNumber} rejected. The member can upload a new one.`)
+    router.refresh()
+    return null
+  }
 
   const setParams = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params.toString())
@@ -117,11 +182,12 @@ export const PaymentReviewQueueClient = ({
           </h1>
           <p className='text-sm text-muted-foreground mt-1'>
             Every receipt members upload, oldest first. Check each against the bank statement before you confirm it.
+            The queue refreshes automatically every ~15 seconds while open.
           </p>
         </div>
         <div className='flex gap-2'>
           <Button variant={tab === 'queue' ? 'default' : 'outline'} size='sm' onClick={() => setParams({ tab: null })}>
-            Waiting {queue ? `(${queue.totalWaiting})` : ''}
+            Waiting {queue ? `(${displayedWaiting})` : ''}
           </Button>
           <Button variant={tab === 'confirmed' ? 'default' : 'outline'} size='sm' onClick={() => setParams({ tab: 'confirmed' })}>
             Recently confirmed
@@ -155,7 +221,7 @@ export const PaymentReviewQueueClient = ({
         <>
           <div className='flex flex-wrap gap-2 items-center'>
             <FilterChip active={product === 'ALL'} onClick={() => setParams({ product: null })}>
-              All ({queue.totalWaiting})
+              All ({displayedWaiting})
             </FilterChip>
             {queue.reviewableProducts.map((p) => (
               <FilterChip key={p} active={product === p} onClick={() => setParams({ product: p })}>
@@ -167,7 +233,7 @@ export const PaymentReviewQueueClient = ({
             </FilterChip>
           </div>
 
-          {queue.items.length === 0 ? (
+          {visibleQueueItems.length === 0 ? (
             <Card className='p-10 text-center text-sm text-muted-foreground border-dashed'>
               {params.get('q') || product !== 'ALL' || overdueOnly
                 ? 'No receipts match these filters.'
@@ -175,7 +241,7 @@ export const PaymentReviewQueueClient = ({
             </Card>
           ) : (
             <ul className='flex flex-col gap-3'>
-              {queue.items.map((item) => (
+              {visibleQueueItems.map((item) => (
                 <li key={item.id}>
                   <QueueCard item={item} slaHours={queue.slaHours} onReview={() => setReviewing(item)} />
                 </li>
@@ -249,10 +315,8 @@ export const PaymentReviewQueueClient = ({
           item={reviewing}
           isOwner={isOwner}
           onClose={() => setReviewing(null)}
-          onDone={() => {
-            setReviewing(null)
-            router.refresh()
-          }}
+          onSubmitConfirm={(payload) => handleConfirmSubmission(reviewing, payload)}
+          onSubmitReject={(reason) => handleRejectSubmission(reviewing, reason)}
         />
       ) : null}
       {correcting ? (
@@ -395,16 +459,26 @@ const QueueCard = ({ item, slaHours, onReview }: { item: ReviewQueueItem; slaHou
   )
 }
 
+type ReviewConfirmPayload = {
+  confirmedAmount: string
+  valueDate: string
+  valueDateChangeReason?: string
+  allowDuplicateOverride?: boolean
+}
+
 const ReviewDialog = ({
   item,
   isOwner,
   onClose,
-  onDone,
+  onSubmitConfirm,
+  onSubmitReject,
 }: {
   item: ReviewQueueItem
   isOwner: boolean
   onClose: () => void
-  onDone: () => void
+  /** Resolves with an error message to show in the dialog, or null when the decision was accepted. */
+  onSubmitConfirm: (payload: ReviewConfirmPayload) => Promise<string | null>
+  onSubmitReject: (reason: string) => Promise<string | null>
 }) => {
   const [isPending, startTransition] = useTransition()
   const [mode, setMode] = useState<'confirm' | 'reject'>('confirm')
@@ -426,17 +500,13 @@ const ReviewDialog = ({
       return
     }
     startTransition(async () => {
-      const res = await confirmReceiptAction({
-        submissionId: item.id,
+      const failure = await onSubmitConfirm({
         confirmedAmount: amount,
         valueDate,
         valueDateChangeReason: dateChanged ? dateReason.trim() : undefined,
         allowDuplicateOverride: override || undefined,
       })
-      if (res.success) {
-        toast.success(`Receipt ${item.submissionNumber} confirmed.`)
-        onDone()
-      } else setError(res.error ?? 'The receipt could not be confirmed.')
+      if (failure) setError(failure)
     })
   }
   const reject = () => {
@@ -446,16 +516,13 @@ const ReviewDialog = ({
       return
     }
     startTransition(async () => {
-      const res = await rejectReceiptAction({ submissionId: item.id, reason: rejectReason.trim() })
-      if (res.success) {
-        toast.success(`Receipt ${item.submissionNumber} rejected. The member can upload a new one.`)
-        onDone()
-      } else setError(res.error ?? 'The receipt could not be rejected.')
+      const failure = await onSubmitReject(rejectReason.trim())
+      if (failure) setError(failure)
     })
   }
 
   return (
-    <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
+    <Dialog open onOpenChange={(o) => (!o && !isPending ? onClose() : undefined)}>
       <DialogContent className='max-w-lg max-h-[90vh] overflow-y-auto'>
         <DialogHeader>
           <DialogTitle>
@@ -479,10 +546,10 @@ const ReviewDialog = ({
         ) : null}
 
         <div className='flex gap-2'>
-          <Button size='sm' variant={mode === 'confirm' ? 'default' : 'outline'} onClick={() => setMode('confirm')}>
+          <Button size='sm' variant={mode === 'confirm' ? 'default' : 'outline'} onClick={() => setMode('confirm')} disabled={isPending}>
             Confirm
           </Button>
-          <Button size='sm' variant={mode === 'reject' ? 'destructive' : 'outline'} onClick={() => setMode('reject')}>
+          <Button size='sm' variant={mode === 'reject' ? 'destructive' : 'outline'} onClick={() => setMode('reject')} disabled={isPending}>
             Reject
           </Button>
         </div>

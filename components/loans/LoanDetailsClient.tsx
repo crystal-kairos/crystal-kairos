@@ -66,6 +66,23 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
   const [receiptFile, setReceiptFile] = useState<File | null>(null)
   const [payError, setPayError] = useState<string | null>(null)
   const [walletKey, setWalletKey] = useState(newKey)
+  const [optimisticSubmissions, setOptimisticSubmissions] = useState<LoanData['pendingSubmissions']>([])
+  const [syncedPending, setSyncedPending] = useState(loan.pendingSubmissions)
+
+  if (syncedPending !== loan.pendingSubmissions) {
+    setSyncedPending(loan.pendingSubmissions)
+    const serverIds = new Set(loan.pendingSubmissions.map((s) => s.id))
+    const serverNumbers = new Set(loan.pendingSubmissions.map((s) => s.submissionNumber))
+    setOptimisticSubmissions((prev) =>
+      prev.filter((o) => !serverIds.has(o.id) && !serverNumbers.has(o.submissionNumber)),
+    )
+  }
+
+  const visiblePendingSubmissions = useMemo(() => {
+    const serverIds = new Set(loan.pendingSubmissions.map((s) => s.id))
+    const pendingExtras = optimisticSubmissions.filter((o) => !serverIds.has(o.id))
+    return [...pendingExtras, ...loan.pendingSubmissions]
+  }, [loan.pendingSubmissions, optimisticSubmissions])
   const [walletConfirmOpen, setWalletConfirmOpen] = useState(false)
 
   const instalments = loan.instalments
@@ -104,38 +121,81 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
     if (!payMode) return
     if (!receiptFile) return setPayError('Upload your payment receipt.')
     setPayError(null)
-    startTransition(async () => {
-      const fd = new FormData()
-      fd.append('file', receiptFile)
-      const up = await uploadReceiptAction(fd)
-      if (!up.success || !('fileId' in up) || !up.fileId) {
-        setPayError(up.error || 'Receipt upload failed.')
-        return
-      }
-      const res =
+    const tempId = `optimistic-${newKey()}`
+    const claimed = payMode.kind === 'fee' ? payMode.amount : Number(payAmount) || payMode.amount
+    const optimisticEntry: LoanData['pendingSubmissions'][number] = {
+      id: tempId,
+      submissionNumber: 'Submitting…',
+      claimedAmount: claimed,
+      paidOn: new Date(`${paidOn}T00:00:00Z`),
+      submittedAt: new Date(),
+      purpose:
         payMode.kind === 'fee'
-          ? await submitLoanFeeReceiptAction(userId, {
-              loanId: loan.id,
-              paidOn,
-              receiptFileId: up.fileId,
-              bankReference,
-            })
-          : await submitLoanRepaymentAction(userId, {
-              loanId: loan.id,
-              amount: Number(payAmount),
-              paidOn,
-              receiptFileId: up.fileId,
-              bankReference,
-              instalmentId: payMode.kind === 'instalment' ? payMode.instalmentId : undefined,
-              settle: payMode.kind === 'settle',
-            })
-      if (!res.success) {
-        setPayError(res.error || 'Failed to submit the receipt.')
-        return
+          ? 'FEE'
+          : payMode.kind === 'settle'
+            ? 'LOAN_SETTLEMENT'
+            : 'LOAN_REPAYMENT',
+    }
+    setOptimisticSubmissions((prev) => [optimisticEntry, ...prev])
+
+    const revert = (message: string) => {
+      setOptimisticSubmissions((prev) => prev.filter((item) => item.id !== tempId))
+      setPayError(message)
+      toast.error(message)
+    }
+
+    startTransition(async () => {
+      try {
+        const fd = new FormData()
+        fd.append('file', receiptFile)
+        const up = await uploadReceiptAction(fd)
+        if (!up.success || !('fileId' in up) || !up.fileId) {
+          revert(up.error || 'Receipt upload failed.')
+          return
+        }
+        const res =
+          payMode.kind === 'fee'
+            ? await submitLoanFeeReceiptAction(userId, {
+                loanId: loan.id,
+                paidOn,
+                receiptFileId: up.fileId,
+                bankReference,
+              })
+            : await submitLoanRepaymentAction(userId, {
+                loanId: loan.id,
+                amount: Number(payAmount),
+                paidOn,
+                receiptFileId: up.fileId,
+                bankReference,
+                instalmentId: payMode.kind === 'instalment' ? payMode.instalmentId : undefined,
+                settle: payMode.kind === 'settle',
+              })
+        if (!res.success) {
+          revert(res.error || 'Failed to submit the receipt.')
+          return
+        }
+        const created = 'data' in res ? res.data : undefined
+        const createdNumber =
+          created && 'submissionNumber' in created && typeof created.submissionNumber === 'string'
+            ? created.submissionNumber
+            : 'Submitted'
+        setOptimisticSubmissions((prev) =>
+          prev.map((item) =>
+            item.id === tempId
+              ? {
+                  ...item,
+                  id: created?.submissionId ?? tempId,
+                  submissionNumber: createdNumber,
+                }
+              : item,
+          ),
+        )
+        toast.success('Receipt submitted. It will be applied once staff confirm the payment.')
+        setPayMode(null)
+        router.refresh()
+      } catch {
+        revert('Failed to submit the receipt.')
       }
-      toast.success('Receipt submitted. It will be applied once staff confirm the payment.')
-      setPayMode(null)
-      router.refresh()
     })
   }
 
@@ -372,11 +432,11 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
         </div>
       )}
 
-      {loan.pendingSubmissions.length > 0 && (
+      {visiblePendingSubmissions.length > 0 && (
         <Card>
           <CardContent className="pt-6 text-sm space-y-1">
             <p className="font-semibold">Payments under review</p>
-            {loan.pendingSubmissions.map((s) => (
+            {visiblePendingSubmissions.map((s) => (
               <p key={s.id} className="text-muted-foreground">
                 {s.submissionNumber}: {formatNGN(s.claimedAmount)} paid {formatDay(s.paidOn)}
               </p>
@@ -533,7 +593,7 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
                 {isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Submit receipt
               </Button>
             </div>
-            {payError && <p className="text-xs text-error">{payError}</p>}
+            {payError && <p role="alert" className="text-xs text-error">{payError}</p>}
           </div>
         </DialogContent>
       </Dialog>

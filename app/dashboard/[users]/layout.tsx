@@ -30,7 +30,11 @@ const Layout = async ({ children, params }: MemberDashboardLayoutProps) => {
     <div className='flex h-screen'>
       <UserSidebar />
       <div className='flex-1 flex flex-col overflow-auto'>
-        <Header notificationsHref={`/dashboard/${memberId}/notifications`} unreadCount={unreadCount} />
+        <Header
+          notificationsHref={`/dashboard/${memberId}/notifications`}
+          unreadCount={unreadCount}
+          refreshScope='member'
+        />
         <div className='flex-1 p-3 mb-20'>{children}</div>
         <MobileBottomBar />
       </div>

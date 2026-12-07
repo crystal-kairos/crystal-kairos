@@ -2,6 +2,7 @@ import { cn } from '@/lib/utils'
 
 export type StatusPillStatus =
   | 'PENDING'
+  | 'SUBMITTED'
   | 'APPROVED'
   | 'CONFIRMED'
   | 'REJECTED'
@@ -21,6 +22,11 @@ const statusMap: Record<
 > = {
   PENDING: {
     label: 'Pending',
+    bgClass: 'bg-warning-container/30 dark:bg-warning-container/20',
+    textClass: 'text-on-warning',
+  },
+  SUBMITTED: {
+    label: 'In Review',
     bgClass: 'bg-warning-container/30 dark:bg-warning-container/20',
     textClass: 'text-on-warning',
   },

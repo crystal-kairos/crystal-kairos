@@ -9,6 +9,7 @@ import {
   LoanStatus,
   DisbursementStatus,
   PaymentSubmissionStatus,
+  ProfileChangeStatus,
   EAjoStatus,
   TransactionStatus,
   TransactionCategory,
@@ -26,77 +27,121 @@ import { getLoanReviewContext } from '@/lib/services/loans.service'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
 
 /**
- * Fetches comprehensive aggregate statistics and activity feeds for the Admin Dashboard
+ * Fetches aggregate statistics and recent activity for the Admin Dashboard.
+ * All queries run concurrently with explicit selects so near-live polling stays lightweight.
  */
 export const getAdminDashboardStats = async () => {
   try {
     await requireStaffSession()
 
-    // 1. Receipts waiting for review (P3-07: member PaymentSubmissions, not legacy transactions)
-    const pendingReceiptsCount = await prisma.paymentSubmission.count({
-      where: { status: PaymentSubmissionStatus.SUBMITTED },
-    })
-
-    // 2. Money waiting to go out: loans accepted but unpaid + disbursements requested/approved
-    const [acceptedLoans, openDisbursements] = await Promise.all([
+    const [
+      pendingReceiptsCount,
+      acceptedLoans,
+      openDisbursements,
+      activeMembersCount,
+      activeGroupsCount,
+      pendingKycCount,
+      pendingProfileChangesCount,
+      recentSubmissions,
+      recentTransactions,
+    ] = await Promise.all([
+      // 1. Receipts waiting for review (P3-07: member PaymentSubmissions, not legacy transactions)
+      prisma.paymentSubmission.count({
+        where: { status: PaymentSubmissionStatus.SUBMITTED },
+      }),
+      // 2. Money waiting to go out: loans accepted but unpaid + disbursements requested/approved
       prisma.loan.count({ where: { status: LoanStatus.ACCEPTED } }),
       prisma.disbursement.count({
         where: { status: { in: [DisbursementStatus.REQUESTED, DisbursementStatus.APPROVED] } },
       }),
+      // 3. Active Members (approved KYC users)
+      prisma.user.count({
+        where: {
+          role: 'USER',
+          membership: { status: MembershipStatus.APPROVED },
+        },
+      }),
+      // 4. Active Ajo Groups
+      prisma.eAjo.count({
+        where: { status: EAjoStatus.ACTIVE },
+      }),
+      // 5. Pending KYC Documents (Memberships awaiting approval)
+      prisma.membership.count({
+        where: { status: MembershipStatus.PENDING },
+      }),
+      // 6. Pending profile-change requests
+      prisma.profileChangeRequest.count({
+        where: { status: ProfileChangeStatus.PENDING },
+      }),
+      // 7. Recent reviewed payment submissions (modern P2-07/P3-07 receipt decisions)
+      prisma.paymentSubmission.findMany({
+        where: {
+          status: { in: [PaymentSubmissionStatus.CONFIRMED, PaymentSubmissionStatus.REJECTED] },
+        },
+        orderBy: [{ confirmedAt: { sort: 'desc', nulls: 'last' } }, { submittedAt: 'desc' }],
+        take: 5,
+        select: {
+          id: true,
+          submissionNumber: true,
+          status: true,
+          confirmedAt: true,
+          submittedAt: true,
+          confirmedBy: { select: { name: true } },
+          targets: { select: { targetType: true }, take: 1 },
+        },
+      }),
+      // 8. Recent legacy processed transactions
+      prisma.transaction.findMany({
+        where: {
+          status: {
+            in: [
+              TransactionStatus.CONFIRMED,
+              TransactionStatus.DISBURSED,
+              TransactionStatus.REJECTED,
+            ],
+          },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          status: true,
+          category: true,
+          savingsId: true,
+          loanId: true,
+          eAjoId: true,
+          processedAt: true,
+          updatedAt: true,
+          processor: { select: { name: true } },
+        },
+      }),
     ])
+
     const disbursementsDueCount = acceptedLoans + openDisbursements
 
-    // 3. Active Members (approved KYC users)
-    const activeMembersCount = await prisma.user.count({
-      where: {
-        role: 'USER',
-        membership: {
-          status: MembershipStatus.APPROVED,
-        },
-      },
+    const submissionActions = recentSubmissions.map((sub) => {
+      const targetType = sub.targets[0]?.targetType
+      const targetPrefix =
+        targetType === 'SAVINGS'
+          ? 'Savings'
+          : targetType === 'LOAN'
+            ? 'Loan'
+            : targetType === 'EAJO'
+              ? 'Ajo'
+              : targetType === 'FEE'
+                ? 'Fee'
+                : 'Wallet'
+      return {
+        id: sub.id,
+        timestamp: sub.confirmedAt || sub.submittedAt,
+        adminName: sub.confirmedBy?.name || 'Admin',
+        action: sub.status === PaymentSubmissionStatus.CONFIRMED ? 'Confirmed Receipt' : 'Rejected Receipt',
+        target: `${targetPrefix}: ${sub.submissionNumber}`,
+        status: sub.status,
+      }
     })
 
-    // 4. Active Ajo Groups
-    const activeGroupsCount = await prisma.eAjo.count({
-      where: {
-        status: EAjoStatus.ACTIVE,
-      },
-    })
-
-    // 5. Pending KYC Documents (Memberships awaiting approval)
-    const pendingKycCount = await prisma.membership.count({
-      where: {
-        status: MembershipStatus.PENDING,
-      },
-    })
-
-    // 6. Recent Admin Actions (last 5 processed or verified transactions)
-    const recentTransactions = await prisma.transaction.findMany({
-      where: {
-        status: {
-          in: [
-            TransactionStatus.CONFIRMED,
-            TransactionStatus.DISBURSED,
-            TransactionStatus.REJECTED,
-          ],
-        },
-      },
-      orderBy: {
-        updatedAt: 'desc',
-      },
-      take: 5,
-      include: {
-        user: {
-          select: { name: true },
-        },
-        processor: {
-          select: { name: true },
-        },
-      },
-    })
-
-    // Map recent actions to a clean UI format
-    const recentActions = recentTransactions.map((tx) => {
+    const transactionActions = recentTransactions.map((tx) => {
       let actionLabel = ''
       if (tx.status === TransactionStatus.CONFIRMED) {
         actionLabel = 'Approved Receipt'
@@ -134,6 +179,10 @@ export const getAdminDashboardStats = async () => {
       }
     })
 
+    const recentActions = [...submissionActions, ...transactionActions]
+      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+      .slice(0, 5)
+
     return {
       success: true,
       data: {
@@ -142,6 +191,7 @@ export const getAdminDashboardStats = async () => {
         activeMembersCount,
         activeGroupsCount,
         pendingKycCount,
+        pendingProfileChangesCount,
         recentActions,
       },
     }

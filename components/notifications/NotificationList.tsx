@@ -34,36 +34,108 @@ function pageHref(basePath: string, page: number, unreadOnly: boolean) {
   return qs ? `${basePath}?${qs}` : basePath
 }
 
-/** In-app notification list with mark-as-read (P4-02). */
+/** In-app notification list with optimistic mark-as-read and error rollback (P4-02, P4-06). */
 export function NotificationList({ items, unread, page, totalPages, unreadOnly, basePath }: NotificationListProps) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [readIds, setReadIds] = useState<Set<string>>(new Set())
+  const [allReadOptimistic, setAllReadOptimistic] = useState(false)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [syncedItems, setSyncedItems] = useState(items)
+  const [markAllInFlight, setMarkAllInFlight] = useState(false)
 
-  const isRead = (n: InAppNotificationItem) => Boolean(n.readAt) || readIds.has(n.id)
+  if (syncedItems !== items) {
+    setSyncedItems(items)
+    const serverRead = new Set(items.filter((i) => Boolean(i.readAt)).map((i) => i.id))
+    setReadIds((prev) => {
+      if (prev.size === 0) return prev
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (!serverRead.has(id)) next.add(id)
+      }
+      return next
+    })
+    // The server snapshot is the truth once "mark all" has finished: later notifications that
+    // arrive through live refresh must show as unread again.
+    if (!markAllInFlight) {
+      setAllReadOptimistic(false)
+    }
+  }
+
+  const isRead = (n: InAppNotificationItem) => Boolean(n.readAt) || allReadOptimistic || readIds.has(n.id)
+
+  const optimisticMarkedOnPage = items.filter((i) => !i.readAt && readIds.has(i.id)).length
+  const displayedUnread = allReadOptimistic ? 0 : Math.max(0, unread - optimisticMarkedOnPage)
 
   const markRead = (id: string, then?: () => void) => {
+    const alreadyOptimistic = readIds.has(id)
+    setActionError(null)
+    if (!alreadyOptimistic) {
+      setReadIds((prev) => {
+        const next = new Set(prev)
+        next.add(id)
+        return next
+      })
+    }
+
     startTransition(async () => {
-      const res = await markNotificationReadAction(id)
-      if (!res.success) {
-        toast.error(res.error)
-        return
+      try {
+        const res = await markNotificationReadAction(id)
+        if (!res.success) {
+          const message = res.error ?? 'Failed to update the notification.'
+          if (!alreadyOptimistic) {
+            setReadIds((prev) => {
+              const next = new Set(prev)
+              next.delete(id)
+              return next
+            })
+          }
+          setActionError(message)
+          toast.error(message)
+          return
+        }
+        if (then) then()
+        else router.refresh()
+      } catch {
+        const message = 'Failed to update the notification.'
+        if (!alreadyOptimistic) {
+          setReadIds((prev) => {
+            const next = new Set(prev)
+            next.delete(id)
+            return next
+          })
+        }
+        setActionError(message)
+        toast.error(message)
       }
-      setReadIds((prev) => new Set(prev).add(id))
-      if (then) then()
-      else router.refresh()
     })
   }
 
   const markAll = () => {
+    const prevAllRead = allReadOptimistic
+    setActionError(null)
+    setAllReadOptimistic(true)
+    setMarkAllInFlight(true)
+
     startTransition(async () => {
-      const res = await markAllNotificationsReadAction()
-      if (!res.success) {
-        toast.error(res.error)
-        return
+      try {
+        const res = await markAllNotificationsReadAction()
+        if (!res.success) {
+          const message = res.error ?? 'Failed to update notifications.'
+          setAllReadOptimistic(prevAllRead)
+          setActionError(message)
+          toast.error(message)
+          return
+        }
+        router.refresh()
+      } catch {
+        const message = 'Failed to update notifications.'
+        setAllReadOptimistic(prevAllRead)
+        setActionError(message)
+        toast.error(message)
+      } finally {
+        setMarkAllInFlight(false)
       }
-      setReadIds(new Set(items.map((i) => i.id)))
-      router.refresh()
     })
   }
 
@@ -75,13 +147,19 @@ export function NotificationList({ items, unread, page, totalPages, unreadOnly, 
             <Link href={pageHref(basePath, 1, false)}>All</Link>
           </Button>
           <Button asChild size='sm' variant={unreadOnly ? 'default' : 'outline'}>
-            <Link href={pageHref(basePath, 1, true)}>Unread ({unread})</Link>
+            <Link href={pageHref(basePath, 1, true)}>Unread ({displayedUnread})</Link>
           </Button>
         </div>
-        <Button size='sm' variant='outline' onClick={markAll} disabled={pending || unread === 0}>
+        <Button size='sm' variant='outline' onClick={markAll} disabled={pending || displayedUnread === 0}>
           <CheckCheck className='w-4 h-4' /> Mark all as read
         </Button>
       </div>
+
+      {actionError ? (
+        <p role='alert' className='text-xs text-error bg-error-container/10 border border-error-container/30 rounded-md px-3 py-2'>
+          {actionError}
+        </p>
+      ) : null}
 
       {items.length === 0 ? (
         <p className='text-sm text-muted-foreground py-10 text-center'>

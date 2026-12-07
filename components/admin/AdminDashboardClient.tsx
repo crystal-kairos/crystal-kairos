@@ -32,6 +32,7 @@ interface AdminStats {
   activeMembersCount: number
   activeGroupsCount: number
   pendingKycCount: number
+  pendingProfileChangesCount?: number
   recentActions: RecentAction[]
 }
 
@@ -74,7 +75,7 @@ export const AdminDashboardClient = ({ stats, membersChange }: AdminDashboardCli
           System Overview
         </h2>
         <p className="text-muted-foreground text-xs mt-1">
-          Real-time metrics and activity for the cooperative network.
+          Near-live metrics and activity for the cooperative network (refreshes automatically while this tab is open).
         </p>
       </div>
 
@@ -236,9 +237,14 @@ export const AdminDashboardClient = ({ stats, membersChange }: AdminDashboardCli
               </div>
               <div className="flex justify-between items-center bg-white/5 p-2.5 rounded border border-white/10 backdrop-blur-sm">
                 <span className="text-[11px] font-semibold text-on-primary-container/80">Profile Changes</span>
-                <Link href="/admin/profile-changes" className="text-xs font-bold text-secondary hover:underline">
-                  Review &rarr;
-                </Link>
+                <div className="flex items-center gap-2">
+                  {typeof stats.pendingProfileChangesCount === 'number' ? (
+                    <span className="text-sm font-bold text-on-primary font-mono">{stats.pendingProfileChangesCount}</span>
+                  ) : null}
+                  <Link href="/admin/profile-changes" className="text-xs font-bold text-secondary hover:underline">
+                    Review &rarr;
+                  </Link>
+                </div>
               </div>
             </div>
 

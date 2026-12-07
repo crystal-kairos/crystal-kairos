@@ -526,3 +526,74 @@ export const getMemberAuditEventsQuery = async (
     return { success: false, data: null, error: error as Error }
   }
 }
+
+export interface MemberRecentReceiptSummary {
+  id: string
+  submissionNumber: string
+  claimedAmount: number
+  status: string
+  categoryLabel: string
+  submittedAt: string
+  rejectionReason: string | null
+}
+
+/**
+ * Lightweight recent receipt submissions for a member's dashboard (P4-06).
+ * Enforces member self-access or staff read/review permission and uses minimal selects.
+ */
+export const getMemberRecentSubmissions = async (userId: string, limit = 5) => {
+  try {
+    await requireMemberOrStaffWithPermission(userId, [
+      AdminPermission.TRANSACTIONS_READ,
+      AdminPermission.TRANSACTIONS_REVIEW,
+      AdminPermission.MEMBERS_READ,
+    ])
+
+    const take = Math.min(Math.max(Math.floor(limit), 1), 20)
+    const rows = await prisma.paymentSubmission.findMany({
+      where: { memberId: userId },
+      orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+      take,
+      select: {
+        id: true,
+        submissionNumber: true,
+        claimedAmount: true,
+        status: true,
+        submittedAt: true,
+        rejectionReason: true,
+        targets: { select: { targetType: true }, take: 1 },
+      },
+    })
+
+    const data: MemberRecentReceiptSummary[] = rows.map((row) => {
+      const targetType = row.targets[0]?.targetType
+      const categoryLabel =
+        targetType === 'SAVINGS'
+          ? 'Savings deposit'
+          : targetType === 'LOAN'
+            ? 'Loan repayment'
+            : targetType === 'EAJO'
+              ? 'E-ajo contribution'
+              : targetType === 'FEE'
+                ? 'Loan fee'
+                : 'Wallet top-up'
+      return {
+        id: row.id,
+        submissionNumber: row.submissionNumber,
+        claimedAmount: Number(row.claimedAmount),
+        status: row.status,
+        categoryLabel,
+        submittedAt: row.submittedAt.toISOString(),
+        rejectionReason: row.rejectionReason,
+      }
+    })
+
+    return { success: true as const, data }
+  } catch (error) {
+    return {
+      success: false as const,
+      data: [] as MemberRecentReceiptSummary[],
+      error: error instanceof Error ? error.message : 'Failed to load recent receipts.',
+    }
+  }
+}

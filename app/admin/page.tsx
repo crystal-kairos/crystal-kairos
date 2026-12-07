@@ -9,6 +9,8 @@ import { PendingBankPostingsAlert } from '@/components/admin/reconciliation/Pend
 import { getSchedulerAlert } from '@/models/admin/scheduler'
 import { SchedulerAlert } from '@/components/admin/SchedulerAlert'
 
+export const dynamic = 'force-dynamic'
+
 const AdminDashboardPage = async () => {
   const [statsRes, lastMonthMembersRes, depositAlertRes, bankPostingAlertRes, schedulerAlertRes] = await Promise.all([
     getAdminDashboardStats(),

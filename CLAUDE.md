@@ -615,6 +615,25 @@ performance work (P5-03) waits for it.
     and after each release/migration (read-only; exit code 1 on any violation). **P5-04:** keep the library in step with removed
     legacy models and the import workflow (run it after an import).
 
+- **From P4-06 (near-live dashboard refresh):**
+  - Visibility-aware, single-flight polling lives in `hooks/useRefreshWhenVisible.ts` + route policies in
+    `features/realtime/refresh-policy.ts` (`getRefreshPolicy`, `computeNextRefreshDelay`, `RealtimeRefreshAdapter`),
+    mounted exclusively inside authenticated layouts (`app/admin/layout.tsx`, `app/dashboard/[users]/layout.tsx`) via
+    `components/layout/LiveRefreshController.tsx` in `Header`.
+  - Live operational views poll `router.refresh()` every 15–20 s while visible and online (pauses when hidden, offline,
+    while a `[role="dialog"]` is open, or after 60 min idle; backs off at 5 min and 15 min). Form/editor/archive routes
+    use `badge-only` mode (polls only `getMyUnreadNotificationCountAction()` every 30 s, never refreshes the page).
+  - Optimistic updates with error rollback + `role="alert"` feedback are wired in `NotificationList`,
+    `SavingsDetailsClient`, `LoanDetailsClient`, and `EAjoDashboardClient`/`UploadAjoReceiptDialog`. The receipt review
+    dialog in `PaymentReviewQueueClient` is **not** optimistic (owner decision 2026-12-07): it stays open with a spinner
+    until the server answers and shows a refusal inside the dialog; only an accepted decision closes it and hides the
+    receipt until the refreshed queue arrives.
+  - Dashboard queries tightened for polling: `getAdminDashboardStats` runs concurrently and includes reviewed
+    `PaymentSubmission` decisions + `pendingProfileChangesCount`; `getUserLedgerBalances` uses `groupBy`; member
+    dashboard bounds `getUserTransactions(..., { limit: 5 })` and shows `getMemberRecentSubmissions(..., 5)`.
+  - **P5-02 / P5-03:** ops doc `docs/operations/live-refresh.md` notes near-live (not instantaneous) semantics and the
+    private-channel adapter boundary for any future realtime provider.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -636,7 +655,7 @@ performance work (P5-03) waits for it.
 | P4-03 | Done | Email-template block editor (owner: block editor, no Tiptap) at `/admin/notifications/templates` (`NOTIFICATIONS_MANAGE`): revisions, per-event assignment, system templates (standard + account emails), sample-data preview and test send; see hand-over notes |
 | P4-04 | Done | Registry/runner `lib/jobs/registry.ts` (`JobRun`/`JobLease`, cursors, leases, 3 attempts), endpoint `POST /api/cron/run` (`CRON_SECRET`), GitHub Actions scheduler (owner decision), new jobs `due-reminders`/`penalty-notices`, owner view `/admin/settings/jobs` + dashboard alert; OQ-37 resolved; see hand-over notes |
 | P4-05 | Done | Controlled custom & bulk notifications (`features/notification/campaigns/*`, `NotificationCampaign`, `/admin/notifications/broadcasts`, `NOTIFICATIONS_MANAGE`): 5 defined member filters, preview + large-send confirmation, separate send-now vs schedule + cancellation, `scheduled-campaigns` job, per-recipient delivery tracking/retry, `sendBulkMemberNotification` hook for P4-07; see hand-over notes |
-| P4-06 | Not started | |
+| P4-06 | Done | Near-live visibility-aware polling (`hooks/useRefreshWhenVisible.ts`, `features/realtime/refresh-policy.ts`, `LiveRefreshController`), badge-only polling on form/archive pages, optimistic updates with error rollback in queues/notifications/receipt uploads, tightened dashboard queries, ops doc `docs/operations/live-refresh.md`; see hand-over notes |
 | P5-01 | Done | Financial-invariant library `lib/invariants/financial-invariants.ts` (`checkFinancialInvariants`, scoped by `memberIds` or whole DB), `pnpm invariants:check`, suites in `tests/integration/{ledger,wallet,savings,loans,eajo,guarantees,members,recovery,property}/` (`pnpm test:invariants`), builders/mocks/DB guard in `tests/support/`; see hand-over notes |
 | P4-07 | Not started | |
 | P5-04 | Not started | |
