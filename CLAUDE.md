@@ -582,8 +582,9 @@ performance work (P5-03) waits for it.
     `savings-workflows.test.ts` now scopes its jobs). The whole-DB check reports violations on this local test DB that come from
     older suites building rows by hand (p303 RELEASED reservation still holding 1,000; p306 loan paid amounts set directly; p306b
     payments/payouts without journals; p309 savings without lots) — test fixtures, not product bugs.
-  - `applyWallet` with a target's `allocatedAmount` but no `requestedAmount` spends the whole available wallet (the action always
-    passes `requestedAmount`); tests pass `requestedAmount`. Owner to decide whether the service should cap it.
+  - `applyWallet` with a target's `allocatedAmount` but no `requestedAmount` spent the whole available wallet (the actions always
+    pass `requestedAmount`; tests pass it too). Owner decision 2026-12-07: cap it and confirm every member wallet payment —
+    done in `fix/wallet-apply-confirmation`.
   - **P5-02 / P5-05:** run `pnpm invariants:check` against a fresh e2e DB after the browser suite, and in the launch runbook before
     and after each release/migration (read-only; exit code 1 on any violation). **P5-04:** keep the library in step with removed
     legacy models and the import workflow (run it after an import).
