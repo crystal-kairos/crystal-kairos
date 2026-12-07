@@ -123,6 +123,8 @@ const ADMIN_SECONDARY_EXACT_PATHS = new Set([
 const ADMIN_SECONDARY_PATTERNS: RegExp[] = [
   /^\/admin\/recovery\/[^/]+$/,
   /^\/admin\/settlements\/[^/]+$/,
+  // P4-05 campaign detail: delivery progress while a broadcast is dispatching
+  /^\/admin\/notifications\/broadcasts\/[^/]+$/,
   /^\/admin\/savings\/accounts\/[^/]+$/,
   // Detail views for loans and e-ajo (exclude creation / settings routes)
   /^\/admin\/loans\/(?!new$|settings$)[^/]+$/,

@@ -42,6 +42,7 @@ export function NotificationList({ items, unread, page, totalPages, unreadOnly, 
   const [allReadOptimistic, setAllReadOptimistic] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [syncedItems, setSyncedItems] = useState(items)
+  const [markAllInFlight, setMarkAllInFlight] = useState(false)
 
   if (syncedItems !== items) {
     setSyncedItems(items)
@@ -54,7 +55,9 @@ export function NotificationList({ items, unread, page, totalPages, unreadOnly, 
       }
       return next
     })
-    if (unread === 0) {
+    // The server snapshot is the truth once "mark all" has finished: later notifications that
+    // arrive through live refresh must show as unread again.
+    if (!markAllInFlight) {
       setAllReadOptimistic(false)
     }
   }
@@ -112,6 +115,7 @@ export function NotificationList({ items, unread, page, totalPages, unreadOnly, 
     const prevAllRead = allReadOptimistic
     setActionError(null)
     setAllReadOptimistic(true)
+    setMarkAllInFlight(true)
 
     startTransition(async () => {
       try {
@@ -129,6 +133,8 @@ export function NotificationList({ items, unread, page, totalPages, unreadOnly, 
         setAllReadOptimistic(prevAllRead)
         setActionError(message)
         toast.error(message)
+      } finally {
+        setMarkAllInFlight(false)
       }
     })
   }

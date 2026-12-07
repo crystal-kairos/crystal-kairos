@@ -327,6 +327,39 @@ describe('Optimistic updates and error rollback (P4-06)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Database unavailable.')
   })
 
+  it('shows notifications that arrive by live refresh after "mark all as read" as unread', async () => {
+    mockMarkAllNotificationsRead.mockResolvedValue({ success: true })
+    const base: InAppNotificationItem = {
+      id: 'notif-1',
+      event: 'PAYMENT_CONFIRMED',
+      label: 'Payment confirmed',
+      title: 'Receipt confirmed',
+      message: 'Your savings deposit was confirmed.',
+      linkPath: null,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      readAt: null,
+    }
+    const props = { page: 1, totalPages: 1, unreadOnly: false, basePath: '/dashboard/mem-1/notifications' }
+    const { rerender } = render(<NotificationList {...props} items={[base]} unread={1} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Mark all as read/ }))
+    expect(screen.getByText('Unread (0)')).toBeInTheDocument()
+    await waitFor(() => expect(mockRouterRefresh).toHaveBeenCalled())
+
+    // Server snapshot after the action: the first one is read, a new one arrived meanwhile.
+    const fresh: InAppNotificationItem = { ...base, id: 'notif-2', title: 'Loan offer ready', readAt: null }
+    rerender(
+      <NotificationList
+        {...props}
+        items={[fresh, { ...base, readAt: '2026-12-01T10:05:00.000Z' }]}
+        unread={1}
+      />,
+    )
+
+    expect(screen.getByText('Unread (1)')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Mark as read' })).toHaveLength(1)
+  })
+
   it('optimistically shows a submitted loan receipt and reverts on upload/submission error, and reflects admin confirmation on refresh', async () => {
     let resolveUpload: ((value: { success: boolean; fileId?: string; error?: string }) => void) | null = null
     mockUploadReceipt.mockImplementation(

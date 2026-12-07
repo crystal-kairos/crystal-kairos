@@ -78,7 +78,7 @@ export const getAdminDashboardStats = async () => {
         where: {
           status: { in: [PaymentSubmissionStatus.CONFIRMED, PaymentSubmissionStatus.REJECTED] },
         },
-        orderBy: [{ confirmedAt: 'desc' }, { submittedAt: 'desc' }],
+        orderBy: [{ confirmedAt: { sort: 'desc', nulls: 'last' } }, { submittedAt: 'desc' }],
         take: 5,
         select: {
           id: true,
