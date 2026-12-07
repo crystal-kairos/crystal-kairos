@@ -145,6 +145,28 @@ enum NotificationEventType {
   ADMIN_BROADCAST
 }
 
+// P4-05: Custom and bulk notification campaigns
+enum NotificationAudienceType {
+  SPECIFIC_MEMBERS
+  APPROVED_MEMBERS
+  ACTIVE_EAJO_PARTICIPANTS
+  MEMBERS_WITH_DUE_OBLIGATIONS
+  ALL_ACTIVE_MEMBERS
+}
+
+enum NotificationCampaignCategory {
+  ANNOUNCEMENT // General cooperative announcement (respects member preferences if introduced)
+  ESSENTIAL    // Essential financial, policy, or account/security notice
+}
+
+enum NotificationCampaignStatus {
+  SCHEDULED   // Queued for a future scheduledFor; cancellable before dispatch
+  DISPATCHING // Audience expansion & per-recipient row creation in progress
+  SENT        // Per-recipient Notification rows created (delivery status tracked per row)
+  CANCELLED   // Cancelled by authorised staff before dispatch
+  FAILED      // Unrecoverable error during dispatch
+}
+
 // E-AJO ENUMS
 enum EAjoDuration {
   FOUR_MONTHS
@@ -374,8 +396,10 @@ model User {
   deactivationReason     UserDeactivationReason?
   createdAt              DateTime                @default(now())
   updatedAt              DateTime                @updatedAt
-  receivedNotifications  Notification[]          @relation("ReceivedNotifications")
-  triggeredNotifications Notification[]          @relation("TriggeredNotifications")
+  receivedNotifications          Notification[]          @relation("ReceivedNotifications")
+  triggeredNotifications         Notification[]          @relation("TriggeredNotifications")
+  createdNotificationCampaigns   NotificationCampaign[]  @relation("NotificationCampaignsCreated")
+  cancelledNotificationCampaigns NotificationCampaign[]  @relation("NotificationCampaignsCancelled")
 
   // Relations
   deactivatedBy                User?                     @relation("UserDeactivations", fields: [deactivatedById], references: [id], onDelete: Restrict)
@@ -724,6 +748,7 @@ model NotificationTemplate {
   notifications Notification[]
   versions      NotificationTemplateVersion[]
   assignments   NotificationTemplateAssignment[]
+  campaigns     NotificationCampaign[]
 
   @@map("notification_templates")
 }
@@ -760,6 +785,48 @@ model NotificationTemplateAssignment {
 
   @@index([templateId])
   @@map("notification_template_assignments")
+}
+
+/// P4-05: controlled custom and bulk notification campaign (send now or scheduled).
+/// Each campaign expands a defined server-side audience filter into per-recipient Notification rows
+/// linked via `Notification.campaignId`, keeping one delivery status per recipient and channel.
+model NotificationCampaign {
+  id                 String                       @id @default(uuid())
+  eventType          NotificationEventType        @default(ADMIN_BROADCAST)
+  category           NotificationCampaignCategory @default(ANNOUNCEMENT)
+  status             NotificationCampaignStatus   @default(SCHEDULED)
+  audienceType       NotificationAudienceType
+  audienceParams     Json                         @default("{}")
+  channels           NotificationChannel[]
+  title              String
+  message            String
+  memberLinkPath     String?
+  templateId         String?
+  eventDedupeKey     String?
+  scheduledFor       DateTime?
+  dispatchedAt       DateTime?
+  recipientCount     Int                          @default(0)
+  enqueuedInAppCount Int                          @default(0)
+  enqueuedEmailCount Int                          @default(0)
+  errorMsg           String?
+  createdById        String
+  confirmedLargeSend Boolean                      @default(false)
+  cancelledById      String?
+  cancelledAt        DateTime?
+  cancellationReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  createdBy     User                  @relation("NotificationCampaignsCreated", fields: [createdById], references: [id], onDelete: Restrict)
+  cancelledBy   User?                 @relation("NotificationCampaignsCancelled", fields: [cancelledById], references: [id], onDelete: Restrict)
+  template      NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  notifications Notification[]
+
+  @@index([status, scheduledFor])
+  @@index([createdAt])
+  @@index([createdById])
+  @@map("notification_campaigns")
 }
 
 model Notification {
@@ -814,10 +881,14 @@ model Notification {
   // P4-03: the template revision the email body was rendered from (null = built-in layout)
   templateVersionId String?
   templateVersion   NotificationTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  // P4-05: custom/bulk campaign that generated this notification (null for system events)
+  campaignId        String?
+  campaign          NotificationCampaign?        @relation(fields: [campaignId], references: [id], onDelete: Restrict)
 
   @@unique([dedupeKey, recipientId, channel])
   @@index([recipientId, channel, readAt])
   @@index([channel, status])
+  @@index([campaignId, channel, status])
   @@map("notifications")
 }
 

@@ -57,6 +57,12 @@ session, then the relevant section of the implementation guide.
     `.pdf`); the admin loan page shows "Pay the loan to" (primary, else oldest account; full number only with
     `LOANS_DISBURSE`) and the member's application/offer screens name the payout account (`getLoanPayoutAccount`);
     unauthorized page buttons stacked; staff-creation form opts out of password-manager autofill.
+  - Fix `fix/wallet-apply-confirmation` (owner decision 2026-12-07, from the P5-01 review): every member wallet payment
+    (loan, loan fee, e-ajo month, savings) asks for confirmation in `WalletApplyConfirmDialog`
+    (`components/wallet/`) — when the amount needed is ≥ the available wallet the whole wallet is applied, otherwise only
+    the amount needed (`describeWalletApplication`, `lib/domain/wallet-apply.ts`). `applyWallet` in `MEMBER` mode with
+    per-target amounts but no total is now capped at those amounts (a smaller wallet is applied in full) instead of
+    spending the whole wallet.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 
@@ -567,6 +573,48 @@ performance work (P5-03) waits for it.
   - `runEAjoPenaltyJob` is intentionally **not** registered (the `penalties` job covers e-ajo through the lateness engine).
   - New settings `dueReminderLeadDays` (3), `jobStaleAlertHours` (36). OQ-37 resolved (owner, 2026-12-04): one combined reminder per member per day, no reminders for daily plans, wallet auto-apply before penalties.
 
+- **From P4-05 (custom & bulk notifications):**
+  - `NotificationCampaign` (`SCHEDULED → DISPATCHING → SENT | FAILED`, or `SCHEDULED → CANCELLED`) in
+    `features/notification/campaigns/{rules,audience,campaign.service}.ts`, actions `models/notifications/campaigns.ts`,
+    pages `/admin/notifications/broadcasts` and `/admin/notifications/broadcasts/[id]` (`NOTIFICATIONS_MANAGE`, sidebar
+    entry `broadcasts`). `Notification.campaignId` links every per-recipient row to its campaign; `ADMIN_BROADCAST`
+    catalogue audience is strictly `MEMBER` (D-15: staff and inactive accounts are never included).
+  - **Defined filters only:** `SPECIFIC_MEMBERS`, `APPROVED_MEMBERS`, `ACTIVE_EAJO_PARTICIPANTS` (optional group),
+    `MEMBERS_WITH_DUE_OBLIGATIONS` (write-off-aware, excludes items with a receipt in review), `ALL_ACTIVE_MEMBERS`.
+    Explicit confirmation (`confirmed: true`) and matching `expectedRecipientCount` are enforced on the server for
+    `ALL_ACTIVE_MEMBERS`, `APPROVED_MEMBERS`, and any send with ≥ 10 recipients (`LARGE_SEND_THRESHOLD`).
+  - **Send now vs Schedule:** separate actions (`sendCustomNotificationNowAction`, `scheduleCustomNotificationAction`,
+    `cancelScheduledCampaignAction`). Job `scheduled-campaigns` (`lib/jobs/scheduled-campaigns.job.ts`, `cadence: 'frequent'`)
+    is registered in `lib/jobs/registry.ts` right before `penalty-notices` so hourly runs dispatch due campaigns immediately
+    before `notification-dispatch`. Per-recipient deduplication uses `campaign:{id}` or `campaign-event:{eventDedupeKey}`.
+    A campaign stuck in `DISPATCHING` for over 30 minutes (`STALE_DISPATCH_MINUTES`) is resumed by that job.
+  - **P4-07:** reuse `sendBulkMemberNotification` (`features/notification/campaigns/campaign.service.ts`) with
+    `eventType: POLICY_UPDATE` and `eventDedupeKey: policy-update:<draftId>` — it uses the exact same batched,
+    per-recipient, idempotent pipeline and excludes staff.
+  - Audit codes `NOTIFICATION_CAMPAIGN.*`.
+
+- **From P5-01 (financial invariants):**
+  - `checkFinancialInvariants(scope?, db?)` (`lib/invariants/financial-invariants.ts`) runs read-only checks (journal balance and
+    reversals, payment ↔ journal ↔ allocations, wallets, savings lots/accruals, loan and e-ajo schedules/penalties/caps/receivables,
+    e-ajo payout formula/eligibility, guarantee capacity and lien, recovery notice/readiness/dual control, settlement, suspense,
+    bank postings, staff records, calendar-date columns). `{ memberIds }` checks only those members; no scope = whole DB.
+    `pnpm invariants:check` (`scripts/check-invariants.ts`) runs the old system checks plus these over the whole database.
+  - **Tests:** use the factories in `tests/support/builders.ts` (real services: members, staff, savings, receipts, wallet top-ups,
+    disbursed loans, active e-ajo groups), `tests/support/mocks.ts` (loan rate policy, profile gate, loan fee),
+    `assertIsolatedTestDatabase()` (`tests/support/test-db.ts`, refuses a non-local or non-"test" DB) and, in `afterAll`,
+    `expectInvariantsHold({ memberIds: fx.memberIds })`; compare `financialFingerprint(memberIds)` for replays. New money flows
+    should add a case to these suites and, if they add a ledger account or table, a rule to the library.
+  - **Shared test DB:** jobs in tests must pass `memberIds` (whole-DB jobs at future dates touch other suites' plans;
+    `savings-workflows.test.ts` now scopes its jobs). The whole-DB check reports violations on this local test DB that come from
+    older suites building rows by hand (p303 RELEASED reservation still holding 1,000; p306 loan paid amounts set directly; p306b
+    payments/payouts without journals; p309 savings without lots) — test fixtures, not product bugs.
+  - `applyWallet` with a target's `allocatedAmount` but no `requestedAmount` spent the whole available wallet (the actions always
+    pass `requestedAmount`; tests pass it too). Owner decision 2026-12-07: cap it and confirm every member wallet payment —
+    done in `fix/wallet-apply-confirmation`.
+  - **P5-02 / P5-05:** run `pnpm invariants:check` against a fresh e2e DB after the browser suite, and in the launch runbook before
+    and after each release/migration (read-only; exit code 1 on any violation). **P5-04:** keep the library in step with removed
+    legacy models and the import workflow (run it after an import).
+
 - **From P4-06 (near-live dashboard refresh):**
   - Visibility-aware, single-flight polling lives in `hooks/useRefreshWhenVisible.ts` + route policies in
     `features/realtime/refresh-policy.ts` (`getRefreshPolicy`, `computeNextRefreshDelay`, `RealtimeRefreshAdapter`),
@@ -603,9 +651,9 @@ performance work (P5-03) waits for it.
 | P3-11 | Done | Member settlement cases (`lib/services/settlement.service.ts`, `settlement-freeze.ts`, `lib/domain/settlement.ts`, `/admin/settlements`): freeze on opening, penalties stop at the event date (A-16), OWNER-approved waterfall, verified payees by percentage, evidence-backed payouts with dual control; OQ-32 … OQ-36 resolved; payout reversal and member/next-of-kin notices still to be added; see hand-over notes |
 | P4-03 | Done | Email-template block editor (owner: block editor, no Tiptap) at `/admin/notifications/templates` (`NOTIFICATIONS_MANAGE`): revisions, per-event assignment, system templates (standard + account emails), sample-data preview and test send; see hand-over notes |
 | P4-04 | Done | Registry/runner `lib/jobs/registry.ts` (`JobRun`/`JobLease`, cursors, leases, 3 attempts), endpoint `POST /api/cron/run` (`CRON_SECRET`), GitHub Actions scheduler (owner decision), new jobs `due-reminders`/`penalty-notices`, owner view `/admin/settings/jobs` + dashboard alert; OQ-37 resolved; see hand-over notes |
-| P4-05 | Not started | |
+| P4-05 | Done | Controlled custom & bulk notifications (`features/notification/campaigns/*`, `NotificationCampaign`, `/admin/notifications/broadcasts`, `NOTIFICATIONS_MANAGE`): 5 defined member filters, preview + large-send confirmation, separate send-now vs schedule + cancellation, `scheduled-campaigns` job, per-recipient delivery tracking/retry, `sendBulkMemberNotification` hook for P4-07; see hand-over notes |
 | P4-06 | Done | Near-live visibility-aware polling (`hooks/useRefreshWhenVisible.ts`, `features/realtime/refresh-policy.ts`, `LiveRefreshController`), badge-only polling on form/archive pages, optimistic updates with error rollback in queues/notifications/receipt uploads, tightened dashboard queries, ops doc `docs/operations/live-refresh.md`; see hand-over notes |
-| P5-01 | Not started | |
+| P5-01 | Done | Financial-invariant library `lib/invariants/financial-invariants.ts` (`checkFinancialInvariants`, scoped by `memberIds` or whole DB), `pnpm invariants:check`, suites in `tests/integration/{ledger,wallet,savings,loans,eajo,guarantees,members,recovery,property}/` (`pnpm test:invariants`), builders/mocks/DB guard in `tests/support/`; see hand-over notes |
 | P4-07 | Not started | |
 | P5-04 | Not started | |
 | P5-02 | Not started | |

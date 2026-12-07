@@ -317,6 +317,8 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
   settlements: [AdminPermission.SETTLEMENTS_MANAGE],
   // P4-03
   'email-templates': [AdminPermission.NOTIFICATIONS_MANAGE],
+  // P4-05
+  broadcasts: [AdminPermission.NOTIFICATIONS_MANAGE],
 }
 
 export function hasPermissionInSet(
@@ -428,7 +430,10 @@ export function resolveRequiredPermissionsForAdminPath(
   if (pathname.startsWith('/admin/settlements')) {
     return [AdminPermission.SETTLEMENTS_MANAGE]
   }
-  if (pathname.startsWith('/admin/notifications/templates')) {
+  if (
+    pathname.startsWith('/admin/notifications/templates') ||
+    pathname.startsWith('/admin/notifications/broadcasts')
+  ) {
     return [AdminPermission.NOTIFICATIONS_MANAGE]
   }
   if (pathname.startsWith('/admin/activity')) {

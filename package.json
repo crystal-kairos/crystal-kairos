@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:invariants": "vitest run tests/integration/ledger/ tests/integration/wallet/ tests/integration/savings/ tests/integration/loans/ tests/integration/eajo/ tests/integration/guarantees/ tests/integration/members/ tests/integration/recovery/ tests/integration/property/ tests/unit/golden-fixtures.test.ts",
+    "invariants:check": "tsx scripts/check-invariants.ts",
     "typecheck": "tsc --noEmit",
     "postinstall": "prisma generate",
     "db:reset": "prisma migrate reset && prisma db seed",

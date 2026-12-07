@@ -23,6 +23,8 @@ import {
   submitLoanRepaymentAction,
 } from '@/models/loans/actions'
 import { uploadReceiptAction } from '@/models/eajo/actions'
+import { WalletApplyConfirmDialog } from '@/components/wallet/WalletApplyConfirmDialog'
+import { describeWalletApplication } from '@/lib/domain/wallet-apply'
 import type { getLoanPlanById } from '@/models/loans/query'
 import {
   formatDay,
@@ -81,6 +83,7 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
     const pendingExtras = optimisticSubmissions.filter((o) => !serverIds.has(o.id))
     return [...pendingExtras, ...loan.pendingSubmissions]
   }, [loan.pendingSubmissions, optimisticSubmissions])
+  const [walletConfirmOpen, setWalletConfirmOpen] = useState(false)
 
   const instalments = loan.instalments
   const nextDue = useMemo(
@@ -196,6 +199,9 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
     })
   }
 
+  // The whole wallet when it does not cover the amount, otherwise only the amount (confirmed in a popup first).
+  const walletPlan = describeWalletApplication(Number(payAmount) || 0, loan.availableWallet ?? 0)
+
   const payFromWallet = () => {
     if (!payMode) return
     setPayError(null)
@@ -205,14 +211,16 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
           ? await payLoanFeeFromWalletAction(userId, loan.id)
           : await payLoanFromWalletAction(userId, {
               loanId: loan.id,
-              amount: Number(payAmount),
+              amount: walletPlan.deducted,
               idempotencyKey: walletKey,
             })
       if (!res.success) {
         setPayError(res.error || 'Wallet payment failed.')
+        setWalletConfirmOpen(false)
         return
       }
-      toast.success('Paid from your wallet.')
+      toast.success(`${formatNGN(walletPlan.deducted)} paid from your wallet.`)
+      setWalletConfirmOpen(false)
       setPayMode(null)
       router.refresh()
     })
@@ -552,11 +560,19 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
                 <p>Wallet available: {formatNGN(loan.availableWallet)}</p>
                 <Button
                   size="sm"
-                  disabled={isPending || Number(payAmount) <= 0 || Number(payAmount) > loan.availableWallet}
-                  onClick={payFromWallet}
+                  disabled={
+                    isPending ||
+                    Number(payAmount) <= 0 ||
+                    // The application fee is paid in full only.
+                    (payMode?.kind === 'fee' && Number(payAmount) > loan.availableWallet)
+                  }
+                  onClick={() => setWalletConfirmOpen(true)}
                 >
-                  <Wallet className="w-4 h-4 mr-1" /> Pay {formatNGN(Number(payAmount))} from wallet
+                  <Wallet className="w-4 h-4 mr-1" /> Pay {formatNGN(walletPlan.deducted)} from wallet
                 </Button>
+                {payMode?.kind === 'fee' && Number(payAmount) > loan.availableWallet ? (
+                  <p className="text-xs text-muted-foreground">Your wallet does not cover the whole fee.</p>
+                ) : null}
               </div>
             )}
 
@@ -581,6 +597,21 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
           </div>
         </DialogContent>
       </Dialog>
+
+      <WalletApplyConfirmDialog
+        open={walletConfirmOpen}
+        onOpenChange={setWalletConfirmOpen}
+        needed={Number(payAmount) || 0}
+        available={loan.availableWallet ?? 0}
+        purpose={payMode?.kind === 'fee' ? 'your loan application fee' : 'your loan'}
+        shortfallNote={
+          payMode?.kind === 'settle'
+            ? 'That is not enough to settle the loan, so it pays your oldest instalment first.'
+            : undefined
+        }
+        pending={isPending}
+        onConfirm={payFromWallet}
+      />
     </div>
   )
 }

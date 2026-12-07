@@ -240,7 +240,6 @@ export async function applyWalletInTx(
   // 1. Acquire member-level advisory lock first to serialize concurrent wallet usage
   await lockMembers(tx, [params.memberId])
 
-  const effectiveRequestedAmount = params.requestedAmount ?? params.amount
   const effectiveTargets: WalletTargetInput[] | undefined =
     params.targets ??
     (params.targetType && params.targetId
@@ -249,10 +248,19 @@ export async function applyWalletInTx(
             targetType: params.targetType,
             targetId: params.targetId,
             targetPeriodId: params.periodId ?? null,
-            allocatedAmount: effectiveRequestedAmount,
+            allocatedAmount: params.requestedAmount ?? params.amount,
           },
         ]
       : undefined)
+  // A member payment never takes more than asked: with no overall amount, the targets' own amounts
+  // (when every target names one) are the limit, not the whole available wallet (P5-01 finding).
+  const targetAmountCap =
+    params.mode === 'MEMBER' &&
+    effectiveTargets?.length &&
+    effectiveTargets.every((t) => t.allocatedAmount !== undefined && t.allocatedAmount !== null)
+      ? effectiveTargets.reduce((sum, t) => sum.plus(roundMoney(t.allocatedAmount!)), new Prisma.Decimal(0))
+      : undefined
+  const effectiveRequestedAmount = params.requestedAmount ?? params.amount ?? targetAmountCap
 
   // 2. Idempotency check
   if (params.idempotencyKey) {
@@ -276,8 +284,11 @@ export async function applyWalletInTx(
   // 3. Check available wallet balance
   const summaryBefore = await getWalletSummary(params.memberId, tx)
 
-  if (params.mode === 'MEMBER' && effectiveRequestedAmount !== undefined) {
-    const reqDec = roundMoney(effectiveRequestedAmount)
+  // An explicit total must be covered (the member confirmed that amount); a cap derived from the targets
+  // only limits the payment, so a smaller wallet is applied in full (owner decision 2026-12-07).
+  const explicitRequestedAmount = params.requestedAmount ?? params.amount
+  if (params.mode === 'MEMBER' && explicitRequestedAmount !== undefined) {
+    const reqDec = roundMoney(explicitRequestedAmount)
     if (reqDec.lte(0)) {
       throw new AppError('VALIDATION_ERROR', 'Requested wallet payment amount must be greater than zero.')
     }

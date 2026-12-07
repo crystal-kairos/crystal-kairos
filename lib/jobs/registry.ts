@@ -34,6 +34,7 @@ import { runUnidentifiedDepositAgeingJob } from '@/lib/jobs/unidentified-deposit
 import { runPenaltyNoticesJob } from '@/lib/jobs/penalty-notices.job'
 import { runDueRemindersJob } from '@/lib/jobs/due-reminders.job'
 import { runNotificationDispatchJob } from '@/lib/jobs/notification-dispatch.job'
+import { runScheduledCampaignsJob } from '@/lib/jobs/scheduled-campaigns.job'
 import { safeErrorSummary } from '@/lib/jobs/error-summary'
 
 export { safeErrorSummary }
@@ -236,6 +237,22 @@ export const JOBS: readonly JobDefinition[] = [
     step: async (ctx) => {
       const r = await runUnidentifiedDepositAgeingJob({ today: ctx.asOf })
       return { processed: r.newlyFlagged, nextCursor: null, counts: { ageing: r.ageing, newlyFlagged: r.newlyFlagged } }
+    },
+  },
+  {
+    // P4-05: runs in the hourly frequent set right before notification-dispatch (and in the daily set).
+    name: 'scheduled-campaigns',
+    cadence: 'frequent',
+    description: 'Enqueues per-recipient notifications for scheduled custom/bulk campaigns whose send time has arrived.',
+    movesMoney: false,
+    step: async (ctx) => {
+      const r = await runScheduledCampaignsJob({ now: ctx.now, afterId: ctx.cursor, limit: ctx.limit })
+      return {
+        processed: r.dispatched,
+        failed: r.failed,
+        nextCursor: r.nextCursor,
+        counts: { dispatched: r.dispatched, notificationsEnqueued: r.notificationsEnqueued },
+      }
     },
   },
   {

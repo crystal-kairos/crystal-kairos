@@ -8,6 +8,8 @@ import { Button } from '../ui/button'
 import { UploadAjoReceiptDialog } from './UploadAjoReceiptDialog'
 import { decideGuarantorRequestAction } from '@/models/loans/actions'
 import { payEAjoFromWalletAction } from '@/models/eajo/actions'
+import { WalletApplyConfirmDialog } from '@/components/wallet/WalletApplyConfirmDialog'
+import { describeWalletApplication } from '@/lib/domain/wallet-apply'
 import type { getMyEAjoGuaranteeRequests, getOpenEAjoGroups, getUserEAjoMemberships } from '@/models/eajo/query'
 
 type Membership = NonNullable<Awaited<ReturnType<typeof getUserEAjoMemberships>>['data']>[number]
@@ -85,6 +87,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
       return next
     })
   }
+  const [walletConfirmFor, setWalletConfirmFor] = useState<Membership | null>(null)
 
   const joined = new Set(memberships.map((m) => m.group.id))
   const available = openGroups.filter((g) => !joined.has(g.id))
@@ -104,12 +107,14 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
     const openPeriods = m.periods.filter((p) => p.totalOutstanding > 0)
     const nextPeriod = openPeriods[0]
     if (!nextPeriod) return
-    const amt = Math.min(m.availableWallet, nextPeriod.totalOutstanding)
+    // The whole wallet when it does not cover the month, otherwise only what the month needs.
+    const amt = describeWalletApplication(nextPeriod.totalOutstanding, m.availableWallet).deducted
     startTransition(async () => {
       const res = await payEAjoFromWalletAction(userId, m.id, {
         amount: amt,
         periodIds: [nextPeriod.id],
       })
+      setWalletConfirmFor(null)
       if (!res.success) setError(res.error ?? 'Could not apply wallet to E-Ajo contribution.')
       else router.refresh()
     })
@@ -288,11 +293,11 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                           variant="outline"
                           disabled={isPending}
                           className="w-fit gap-1.5"
-                          onClick={() => payFromWallet(m)}
+                          onClick={() => setWalletConfirmFor(m)}
                         >
                           <Wallet className="w-4 h-4" />
                           Pay Month {nextOpenPeriod.periodNumber} from wallet (
-                          {naira(Math.min(m.availableWallet, nextOpenPeriod.totalOutstanding))})
+                          {naira(describeWalletApplication(nextOpenPeriod.totalOutstanding, m.availableWallet).deducted)})
                         </Button>
                       )}
                     </div>
@@ -369,6 +374,18 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
               return next
             })
           }
+        />
+      )}
+
+      {walletConfirmFor && (
+        <WalletApplyConfirmDialog
+          open
+          onOpenChange={(o) => !o && setWalletConfirmFor(null)}
+          needed={walletConfirmFor.periods.find((p) => p.totalOutstanding > 0)?.totalOutstanding ?? 0}
+          available={walletConfirmFor.availableWallet}
+          purpose={`Month ${walletConfirmFor.periods.find((p) => p.totalOutstanding > 0)?.periodNumber ?? ''} of ${walletConfirmFor.group.title}`}
+          pending={isPending}
+          onConfirm={() => payFromWallet(walletConfirmFor)}
         />
       )}
     </div>

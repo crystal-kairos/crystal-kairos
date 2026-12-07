@@ -1205,6 +1205,16 @@ and URLs must be http(s), mailto or an app path.
 - **Variable allowlist:** `features/notification/templates/variables.ts` (base variables for every event,
   `EVENT_EXTRA_VARIABLES` per event, `ACCOUNT_EMAIL_VARIABLES` per account email).
 
+#### 3.10.1C Custom and bulk notification campaigns (P4-05, migration `20261207125000_p4_05_custom_notifications`)
+Allows staff with `NOTIFICATIONS_MANAGE` to preview, send immediately, schedule, or cancel custom/bulk member notifications without arbitrary client filters or shared recipient lists.
+- **Enums:**
+  - `NotificationAudienceType`: `SPECIFIC_MEMBERS`, `APPROVED_MEMBERS`, `ACTIVE_EAJO_PARTICIPANTS`, `MEMBERS_WITH_DUE_OBLIGATIONS`, `ALL_ACTIVE_MEMBERS`.
+  - `NotificationCampaignCategory`: `ANNOUNCEMENT`, `ESSENTIAL`.
+  - `NotificationCampaignStatus`: `SCHEDULED`, `DISPATCHING`, `SENT`, `CANCELLED`, `FAILED`.
+- **`NotificationCampaign` (`notification_campaigns`):** `eventType` (default `ADMIN_BROADCAST`; `POLICY_UPDATE` supported for P4-07), `category`, `status`, `audienceType`, `audienceParams` (strictly validated JSON: `{ memberIds }` or `{ eajoGroupId }`), `channels` (non-empty `IN_APP` / `EMAIL`), `title`, `message`, `memberLinkPath` (allowlisted relative member dashboard path), `templateId` (FK `Restrict`, optional override), `eventDedupeKey` (optional cross-campaign deduplication key), `scheduledFor`, `dispatchedAt`, `recipientCount`, `enqueuedInAppCount`, `enqueuedEmailCount`, `errorMsg` (redacted), `createdById` (FK `Restrict`), `confirmedLargeSend`, `cancelledById` (FK `Restrict`), `cancelledAt`, `cancellationReason`.
+- **CHECK constraints:** non-negative counts (`notification_campaigns_counts_nonneg`), non-empty channels (`notification_campaigns_channels_nonempty`), and `scheduledFor IS NOT NULL` whenever `status = 'SCHEDULED'` (`notification_campaigns_scheduled_has_time`).
+- **`Notification.campaignId String?`** (FK `Restrict`, index `[campaignId, channel, status]`): links each per-recipient `Notification` row back to its originating campaign so individual delivery outcomes and retries are tracked independently.
+
 #### 3.10.2 `JobRun` (as implemented in P4-04)
 One run of one scheduled job for one **run key** — the Lagos calendar day for daily jobs, the UTC minute
 (`YYYY-MM-DDTHH:MM`) for the hourly email dispatch. Several cron calls can advance the same run in

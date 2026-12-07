@@ -7,6 +7,7 @@ import {
   History,
   LayoutDashboard,
   MailPlus,
+  Megaphone,
   ReceiptText,
   SendHorizontal,
   ShieldAlert,
@@ -196,6 +197,13 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.email_templates',
     href: '/notifications/templates',
     icon: MailPlus,
+  },
+  {
+    // P4-05: controlled custom and bulk notifications (NOTIFICATIONS_MANAGE)
+    id: 'broadcasts',
+    label: 'layout.sidebar.menu-items.broadcasts',
+    href: '/notifications/broadcasts',
+    icon: Megaphone,
   },
   {
     id: 'activity',

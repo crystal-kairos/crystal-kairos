@@ -63,7 +63,7 @@ async function createAdmin(tag: string, permissions: AdminPermission[]) {
 async function createMember() {
   seq += 1
   const u = await prisma.user.create({
-    data: { email: `${prefix}-m${seq}@example.test`, name: `P307 Member ${seq}`, role: UserRole.USER, isActive: true },
+    data: { email: `${prefix}-m${seq}@example.test`, name: `P307 Member ${prefix} ${seq}`, role: UserRole.USER, isActive: true },
   })
   return u.id
 }
@@ -133,7 +133,7 @@ describe('P3-07 payment review queue', { timeout: 60_000 }, () => {
       targets: [{ targetType: 'WALLET', targetId: m, requestedAmount: 5000 }],
     })
 
-    const search = `P307 Member ${seq}`
+    const search = `P307 Member ${prefix} ${seq}`
     const forSavings = await listPaymentReviewQueue(savingsReviewer, { search })
     expect(forSavings.items.map((i) => i.id)).toEqual([first.id])
     expect(forSavings.items[0].targets[0].productLabel).toContain('Savings')
