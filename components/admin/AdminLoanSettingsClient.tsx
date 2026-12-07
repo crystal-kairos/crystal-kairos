@@ -18,10 +18,8 @@ import {
   Loader2,
   Save,
   Percent,
-  AlertCircle,
   Clock,
   ShieldAlert,
-  Info,
 } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -30,6 +28,7 @@ import {
   saveLoanTermRateAction,
   LoanTermRateDto,
 } from '@/models/admin/loanSettingsActions'
+import { PendingPolicyDraftBanner } from '@/components/admin/PendingPolicyDraftBanner'
 
 interface AdminLoanSettingsClientProps {
   initialRates: LoanTermRateDto[]
@@ -38,11 +37,13 @@ interface AdminLoanSettingsClientProps {
     title: string
     changesCount: number
   } | null
+  canManagePolicyNotices?: boolean
 }
 
 export const AdminLoanSettingsClient = ({
   initialRates,
   openDraft,
+  canManagePolicyNotices = true,
 }: AdminLoanSettingsClientProps) => {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -134,21 +135,11 @@ export const AdminLoanSettingsClient = ({
         </p>
       </header>
 
-      {/* Policy Draft Notice Banner */}
-      {openDraft && openDraft.changesCount > 0 && (
-        <div className='bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 flex items-start gap-3'>
-          <AlertCircle className='w-5 h-5 text-amber-600 mt-0.5 shrink-0' />
-          <div className='text-xs text-amber-900 flex-1'>
-            <p className='font-bold'>Pending Policy Update Notice Draft</p>
-            <p className='mt-0.5'>
-              There are {openDraft.changesCount} unannounced rate changes in the
-              draft announcement. You can review and broadcast them from the
-              announcements dashboard. Existing active loan contracts remain
-              unaffected.
-            </p>
-          </div>
-        </div>
-      )}
+      {/* Policy Draft Notice Banner (P4-07) */}
+      <PendingPolicyDraftBanner
+        draft={openDraft}
+        canManagePolicyNotices={canManagePolicyNotices}
+      />
 
       {/* Duration Selector Tabs */}
       <div className='flex flex-wrap gap-1.5 p-1 bg-surface-container rounded-xl border border-outline-variant/30'>

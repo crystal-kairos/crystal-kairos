@@ -319,6 +319,8 @@ export const ADMIN_NAV_SECTION_PERMISSIONS: Record<
   'email-templates': [AdminPermission.NOTIFICATIONS_MANAGE],
   // P4-05
   broadcasts: [AdminPermission.NOTIFICATIONS_MANAGE],
+  // P4-07
+  'policy-updates': [AdminPermission.POLICY_NOTICES_MANAGE],
 }
 
 export function hasPermissionInSet(
@@ -435,6 +437,9 @@ export function resolveRequiredPermissionsForAdminPath(
     pathname.startsWith('/admin/notifications/broadcasts')
   ) {
     return [AdminPermission.NOTIFICATIONS_MANAGE]
+  }
+  if (pathname.startsWith('/admin/policy-updates')) {
+    return [AdminPermission.POLICY_NOTICES_MANAGE]
   }
   if (pathname.startsWith('/admin/activity')) {
     return [AdminPermission.AUDIT_READ]

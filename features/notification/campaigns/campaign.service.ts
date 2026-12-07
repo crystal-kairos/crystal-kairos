@@ -537,6 +537,8 @@ export async function sendBulkMemberNotification(params: {
   templateId?: string | null
   channels?: NotificationChannel[]
   audience?: AudienceSpec
+  expectedRecipientCount?: number
+  deferEmailDispatch?: boolean
 }): Promise<SendCampaignNowResult> {
   return sendCampaignNow({
     actor: params.actor,
@@ -552,6 +554,8 @@ export async function sendBulkMemberNotification(params: {
       eventDedupeKey: params.eventDedupeKey,
     },
     confirmed: true,
+    expectedRecipientCount: params.expectedRecipientCount,
+    deferEmailDispatch: params.deferEmailDispatch,
   })
 }
 

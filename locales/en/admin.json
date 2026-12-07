@@ -21,7 +21,8 @@
         "reconciliation": "Reconciliation",
         "settlements": "Settlements",
         "email_templates": "Email templates",
-        "broadcasts": "Broadcasts"
+        "broadcasts": "Broadcasts",
+        "policy_updates": "Policy updates"
       }
     },
     "mobile-bottom-bar": {

@@ -412,19 +412,23 @@ Slot-specific early collection discount/penalty configuration.
 - **Relations:** `group`: `EAjoGroup` (`onDelete: Restrict`)
 
 #### 3.3.8 `PolicyUpdateDraft`
-Audited draft communication for admin rate adjustments (§4.5, P4-07).
+Audited draft communication for admin rate and penalty adjustments (§4.5, D-09, P4-07). Multiple rate changes made before sending accumulate into one open `DRAFT` (serialized via `pg_advisory_xact_lock`). Nothing is ever sent automatically.
 - **Fields:**
   - `id`: `String @id @default(uuid())`
-  - `productType`: `String`
+  - `status`: `PolicyUpdateStatus` (`DRAFT`, `SENT`, `DISCARDED`)
   - `title`: `String`
-  - `summary`: `String`
-  - `content`: `String`
-  - `effectiveDate`: `DateTime @db.Date`
-  - `status`: `PolicyUpdateDraftStatus` (`DRAFT`, `SENT`, `DISCARDED`)
-  - `createdById`: `String`
-  - `sentAt`: `DateTime?`
-  - `createdAt`: `DateTime @default(now())`
-- **Relations:** `createdBy`: `User` (`onDelete: Restrict`)
+  - `bodyText`: `String @default("")` (editable plain-text copy used for email `{{message}}` and in-app notifications)
+  - `bodyHtml`: `String` (HTML-escaped rendering of `bodyText` for reference/preview)
+  - `changes`: `Json` (array of `{ kind, productOrTerm, oldSummary, newSummary, effectiveFrom, recordedAt }`)
+  - `templateId`: `String?` (optional `NotificationTemplate` override; defaults to the `policy-update` system template or `POLICY_UPDATE` event assignment)
+  - `campaignId`: `String? @unique` (links to the P4-05 `NotificationCampaign` created when sent, enabling per-recipient delivery tracking and retry)
+  - `createdById`: `String?`
+  - `editedById`: `String?`, `editedAt`: `DateTime?`
+  - `sentAt`: `DateTime?`, `sentById`: `String?`, `recipientCount`: `Int?`
+  - `discardedAt`: `DateTime?`, `discardedById`: `String?`, `discardReason`: `String?`
+  - `createdAt`: `DateTime @default(now())`, `updatedAt`: `DateTime @updatedAt`
+- **Indexes:** `@@index([status, updatedAt])`, unique `campaignId`
+- **Relations:** `createdBy`, `editedBy`, `sentBy`, `discardedBy` → `User` (`onDelete: SetNull`); `template` → `NotificationTemplate` (`onDelete: SetNull`); `campaign` → `NotificationCampaign` (`onDelete: SetNull`)
 
 ---
 

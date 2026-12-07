@@ -29,6 +29,7 @@ import {
 function revalidateAdminSavings(savingsId?: string, memberId?: string) {
   try {
     revalidatePath('/admin/savings')
+    revalidatePath('/admin/policy-updates')
     if (savingsId) revalidatePath(`/admin/savings/accounts/${savingsId}`)
     if (memberId) revalidatePath(`/dashboard/${memberId}/savings`)
     if (memberId && savingsId) revalidatePath(`/dashboard/${memberId}/savings/${savingsId}`)

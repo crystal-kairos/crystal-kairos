@@ -1,5 +1,6 @@
-import { auth } from '@/auth'
-import { redirect } from 'next/navigation'
+import { AdminPermission } from '@/generated/prisma/enums'
+import { requirePermission } from '@/lib/authz/guards'
+import { hasPermissionInSet } from '@/lib/authz/permissions'
 import { getLoanSettingsAction } from '@/models/admin/loanSettingsActions'
 import { AdminLoanSettingsClient } from '@/components/admin/AdminLoanSettingsClient'
 
@@ -8,21 +9,24 @@ export const metadata = {
 }
 
 const AdminLoanSettingsPage = async () => {
-  const session = await auth()
-  if (!session) {
-    redirect('/login')
-  }
-  if (session.user.role !== 'ADMIN' && session.user.role !== 'OWNER') {
-    redirect('/unauthorized')
-  }
+  const actor = await requirePermission(AdminPermission.LOAN_SETTINGS_MANAGE)
 
   const settingsRes = await getLoanSettingsAction()
   const initialRates = settingsRes.success && settingsRes.data?.rates ? settingsRes.data.rates : []
   const openDraft = settingsRes.success && settingsRes.data?.openDraft ? settingsRes.data.openDraft : null
+  const canManagePolicyNotices = hasPermissionInSet(
+    actor.role,
+    actor.permissions,
+    AdminPermission.POLICY_NOTICES_MANAGE,
+  )
 
   return (
     <div className='p-6 w-full'>
-      <AdminLoanSettingsClient initialRates={initialRates} openDraft={openDraft} />
+      <AdminLoanSettingsClient
+        initialRates={initialRates}
+        openDraft={openDraft}
+        canManagePolicyNotices={canManagePolicyNotices}
+      />
     </div>
   )
 }

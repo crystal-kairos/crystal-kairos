@@ -1,6 +1,9 @@
+import { AdminPermission } from '@/generated/prisma/enums'
+import { requirePermission } from '@/lib/authz/guards'
+import { hasPermissionInSet } from '@/lib/authz/permissions'
+import { getOpenPolicyUpdateDraftSummary } from '@/lib/services/policy-notice.service'
 import { EditSavingsProductClient } from '@/components/admin/EditSavingsProductClient'
-import { redirect } from 'next/navigation'
-import { auth } from '@/auth'
+import { PendingPolicyDraftBanner } from '@/components/admin/PendingPolicyDraftBanner'
 import { prisma } from '@/lib/prisma'
 
 const EditSavingsProductPage = async ({
@@ -8,33 +11,43 @@ const EditSavingsProductPage = async ({
 }: {
   params: Promise<{ id: string }>
 }) => {
-  const session = await auth()
-  if (!session) {
-    redirect('/login')
-  }
-  if (session.user.role !== 'ADMIN' && session.user.role !== 'OWNER') {
-    redirect('/unauthorized')
-  }
-
+  const actor = await requirePermission(AdminPermission.SAVINGS_MANAGE)
   const { id } = await params
 
-  const product = await prisma.savingsProduct.findUnique({
-    where: { id },
-    include: {
-      termRates: {
-        where: { isActive: true },
-        orderBy: { durationMonths: 'asc' },
-        select: { durationMonths: true, ratePercent: true },
+  const [product, openDraft] = await Promise.all([
+    prisma.savingsProduct.findUnique({
+      where: { id },
+      include: {
+        termRates: {
+          where: { isActive: true },
+          orderBy: { durationMonths: 'asc' },
+          select: { durationMonths: true, ratePercent: true },
+        },
       },
-    },
-  })
+    }),
+    getOpenPolicyUpdateDraftSummary(),
+  ])
 
   if (!product) {
     return <div className='p-12 text-center text-muted-foreground'>Savings Product not found.</div>
   }
 
+  const canManagePolicyNotices = hasPermissionInSet(
+    actor.role,
+    actor.permissions,
+    AdminPermission.POLICY_NOTICES_MANAGE,
+  )
+
   return (
-    <div className='p-6 w-full'>
+    <div className='p-6 w-full space-y-4'>
+      {openDraft && (
+        <div className='max-w-2xl mx-auto'>
+          <PendingPolicyDraftBanner
+            draft={openDraft}
+            canManagePolicyNotices={canManagePolicyNotices}
+          />
+        </div>
+      )}
       <EditSavingsProductClient
         product={{
           id: product.id,

@@ -124,6 +124,7 @@ export const saveLoanTermRateAction = async (data: {
     try {
       revalidatePath('/admin/loans')
       revalidatePath('/admin/loans/settings')
+      revalidatePath('/admin/policy-updates')
     } catch {}
 
     return {
@@ -197,6 +198,7 @@ export const updateLoanSettingsAction = async (interestRate: number) => {
     try {
       revalidatePath('/admin/loans')
       revalidatePath('/admin/loans/settings')
+      revalidatePath('/admin/policy-updates')
     } catch {}
 
     return { success: true, data: { interestRate } }

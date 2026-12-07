@@ -111,11 +111,13 @@ export function EmailTemplatesClient({
                   <td className='p-3 text-xs'>
                     {t.systemKey === 'standard'
                       ? 'Every event without its own template'
-                      : t.scope.kind === 'account'
-                        ? 'Sent directly'
-                        : t.assignedEvents.length
-                          ? t.assignedEvents.map(eventDisplayName).join(', ')
-                          : '—'}
+                      : t.systemKey === 'policy-update'
+                        ? 'Default for Policy update'
+                        : t.scope.kind === 'account'
+                          ? 'Sent directly'
+                          : t.assignedEvents.length
+                            ? t.assignedEvents.map(eventDisplayName).join(', ')
+                            : '—'}
                   </td>
                 </tr>
               ))}
@@ -129,8 +131,8 @@ export function EmailTemplatesClient({
           <Mail className='w-4 h-4' /> Template per event
         </h2>
         <p className='text-sm text-muted-foreground mb-3'>
-          Events without a choice use “{standard?.name ?? 'Standard notification'}”. Only templates made for the event
-          or general templates can be chosen.
+          Events without a choice use “{standard?.name ?? 'Standard notification'}” (or “Policy update announcement”
+          for policy updates). Only templates made for the event or general templates can be chosen.
         </p>
         <Card>
           <CardContent className='p-0 overflow-x-auto'>
@@ -147,9 +149,11 @@ export function EmailTemplatesClient({
                         disabled={isPending}
                         onChange={(e) => assign(event, e.target.value)}
                       >
-                        <option value=''>Standard (default)</option>
+                        <option value=''>
+                          {event === 'POLICY_UPDATE' ? 'Policy update (system default)' : 'Standard (default)'}
+                        </option>
                         {choicesFor(event)
-                          .filter((t) => t.systemKey !== 'standard')
+                          .filter((t) => t.systemKey !== 'standard' && t.systemKey !== 'policy-update')
                           .map((t) => (
                             <option key={t.id} value={t.id}>
                               {t.name}

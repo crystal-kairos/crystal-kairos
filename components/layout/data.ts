@@ -9,6 +9,7 @@ import {
   MailPlus,
   Megaphone,
   ReceiptText,
+  ScrollText,
   SendHorizontal,
   ShieldAlert,
   ShieldCheck,
@@ -204,6 +205,13 @@ export const adminNavItems = [
     label: 'layout.sidebar.menu-items.broadcasts',
     href: '/notifications/broadcasts',
     icon: Megaphone,
+  },
+  {
+    // P4-07: policy-update drafts and member announcements (POLICY_NOTICES_MANAGE)
+    id: 'policy-updates',
+    label: 'layout.sidebar.menu-items.policy_updates',
+    href: '/policy-updates',
+    icon: ScrollText,
   },
   {
     id: 'activity',

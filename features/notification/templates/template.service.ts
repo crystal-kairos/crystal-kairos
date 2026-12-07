@@ -84,6 +84,8 @@ function codeDefault(key: SystemTemplateKey): ResolvedTemplate {
 
 /** Template used for a catalogue event's emails. Falls back to the code default on any error. */
 export async function resolveEventTemplate(db: NotificationDb, event: NotificationEventType): Promise<ResolvedTemplate> {
+  const defaultSystemKey: SystemTemplateKey =
+    event === NotificationEventType.POLICY_UPDATE ? 'policy-update' : 'standard'
   try {
     const assignment = await db.notificationTemplateAssignment.findUnique({
       where: { eventType: event },
@@ -93,15 +95,19 @@ export async function resolveEventTemplate(db: NotificationDb, event: Notificati
       const assigned = await currentVersionOf(db, { id: assignment.templateId })
       if (assigned) return { ...assigned, scope: { kind: 'event', event } }
     }
+    if (defaultSystemKey !== 'standard') {
+      const eventDefault = await currentVersionOf(db, { systemKey: defaultSystemKey })
+      if (eventDefault) return { ...eventDefault, scope: { kind: 'event', event } }
+    }
     const standard = await currentVersionOf(db, { systemKey: 'standard' })
-    if (standard) return { ...standard, scope: { kind: 'event', event } }
+    if (standard && defaultSystemKey === 'standard') return { ...standard, scope: { kind: 'event', event } }
   } catch (error) {
     console.error('Email template lookup failed; using the built-in template', {
       event,
       error: (error as Error)?.message,
     })
   }
-  return { ...codeDefault('standard'), scope: { kind: 'event', event } }
+  return { ...codeDefault(defaultSystemKey), scope: { kind: 'event', event } }
 }
 
 /**
