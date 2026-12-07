@@ -6,9 +6,6 @@ import {
   SavingsFrequency,
   SavingsStatus,
   SavingsType,
-  TransactionCategory,
-  TransactionStatus,
-  TransactionType,
   UserRole,
 } from '@/generated/prisma/enums'
 import { Prisma } from '@/generated/prisma/client'
@@ -51,10 +48,8 @@ import {
 } from '@/models/members/actions'
 import { getAllMembers, getMemberById } from '@/models/members/query'
 import {
-  createTransaction,
-  transitionTransaction,
   getUserLedgerBalances,
-  getUserTransactions,
+  getMemberRecentMoneyActivity,
 } from '@/models/transactions/actions'
 import {
   createSavingsPlanAction,
@@ -75,7 +70,6 @@ import {
   uploadReceiptAction,
 } from '@/models/eajo/actions'
 import { getUserEAjoMemberships } from '@/models/eajo/query'
-import { createLoanForMemberAction } from '@/models/admin/loanActions'
 import { createSavingsForMemberAction } from '@/models/admin/savingsActions'
 import { addMemberToEAjoGroupAction } from '@/models/admin/eajoActions'
 import { auditServerActions } from '@/scripts/audit-server-actions'
@@ -301,211 +295,33 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
     }
   })
 
-  it('enforces authorization and prevents recordedBy/userId spoofing on createTransaction', async () => {
-    vi.spyOn(prisma.savings, 'findFirst').mockImplementation((async (args: {
-      where: { id: string; userId: string }
-    }) => {
-      if (
-        args.where.id === 'savings-a' &&
-        args.where.userId === 'member-a'
-      ) {
-        return { id: 'savings-a', userId: 'member-a' }
-      }
-      return null
-    }) as never)
-
-    const createSpy = vi
-      .spyOn(prisma.transaction, 'create')
-      .mockImplementation((async (args: { data: Record<string, unknown> }) => ({
-        id: 'tx-1',
-        ...args.data,
-      })) as never)
-
-    // 1. Anonymous rejected
-    signInAs(null)
-    const anonRes = await createTransaction({
-      userId: 'member-a',
-      amount: 5000,
-      category: TransactionCategory.SAVINGS_DEPOSIT,
-      type: TransactionType.DEPOSIT,
-      savingsId: 'savings-a',
-      recordedBy: 'spoofed-actor',
-    })
-    expect(anonRes.success).toBe(false)
-
-    // 2. Member A cannot create a transaction for Member B
-    signInAs('member-a')
-    const crossMemberRes = await createTransaction({
-      userId: 'member-b',
-      amount: 5000,
-      category: TransactionCategory.SAVINGS_DEPOSIT,
-      type: TransactionType.DEPOSIT,
-      recordedBy: 'member-a',
-    })
-    expect(crossMemberRes.success).toBe(false)
-    expect(crossMemberRes.error).toMatch(/not authorised/i)
-
-    // 3. Member A cannot link a savings plan owned by Member B
-    const foreignSavingsRes = await createTransaction({
-      userId: 'member-a',
-      amount: 5000,
-      category: TransactionCategory.SAVINGS_DEPOSIT,
-      type: TransactionType.DEPOSIT,
-      savingsId: 'savings-b',
-      recordedBy: 'member-a',
-    })
-    expect(foreignSavingsRes.success).toBe(false)
-    expect(foreignSavingsRes.error).toMatch(/Savings plan not found/i)
-
-    // 4. Legacy savings deposits are refused (P3-03: savings use PaymentSubmission + lots)
-    const legacySavingsRes = await createTransaction({
-      userId: 'member-a',
-      amount: 5000,
-      category: TransactionCategory.SAVINGS_DEPOSIT,
-      type: TransactionType.DEPOSIT,
-      savingsId: 'savings-a',
-      recordedBy: 'member-a',
-    })
-    expect(legacySavingsRes.success).toBe(false)
-
-    // 5. Member A creating own transaction ignores spoofed recordedBy
-    const ownRes = await createTransaction({
-      userId: 'member-a',
-      amount: 5000,
-      category: TransactionCategory.WALLET_TOPUP,
-      type: TransactionType.DEPOSIT,
-      recordedBy: 'spoofed-admin-id',
-    })
-    expect(ownRes.success).toBe(true)
-    expect(createSpy).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          userId: 'member-a',
-          recordedBy: 'member-a',
-        }),
-      }),
-    )
-  })
-
-  it('enforces staff permissions and ignores caller-supplied adminId on transitionTransaction', async () => {
-    vi.spyOn(prisma.transaction, 'findUnique').mockResolvedValue({
-      id: 'tx-pending-1',
-      userId: 'member-a',
-      amount: new Prisma.Decimal(10000),
-      category: TransactionCategory.SAVINGS_DEPOSIT,
-      type: TransactionType.DEPOSIT,
-      status: TransactionStatus.PENDING,
-      savingsId: 'savings-a',
-      savings: {
-        id: 'savings-a',
-        status: SavingsStatus.ACTIVE,
-        savingsType: SavingsType.REGULAR,
-        durationMonths: 6,
-      },
-    } as never)
-
-    const updateTxSpy = vi.fn(async (args: { data: Record<string, unknown> }) => ({
-      id: 'tx-pending-1',
-      userId: 'member-a',
-      ...args.data,
-    }))
-
-    vi.spyOn(prisma, '$transaction').mockImplementation((async (
-      cb: (tx: unknown) => Promise<unknown>,
-    ) => {
-      return cb({
-        transaction: {
-          findUnique: prisma.transaction.findUnique,
-          update: updateTxSpy,
-          updateMany: vi.fn(async (args) => {
-            await updateTxSpy(args)
-            return { count: 1 }
-          }),
-        },
-        savings: {
-          update: vi.fn(async () => ({})),
-        },
-      })
-    }) as never)
-
-    // 1. Anonymous rejected
-    signInAs(null)
-    expect(
-      (await transitionTransaction('tx-pending-1', 'CONFIRM', 'spoof-admin'))
-        .success,
-    ).toBe(false)
-
-    // 2. Regular member rejected
-    signInAs('member-a')
-    expect(
-      (await transitionTransaction('tx-pending-1', 'CONFIRM', 'member-a'))
-        .success,
-    ).toBe(false)
-
-    // 3. Admin without permission rejected
-    signInAs('admin-no-perms')
-    const unprivRes = await transitionTransaction(
-      'tx-pending-1',
-      'CONFIRM',
-      'admin-no-perms',
-    )
-    expect(unprivRes.success).toBe(false)
-    expect(unprivRes.error).toMatch(/permission/i)
-
-    // 4. Admin with SAVINGS_PAYMENTS_REVIEW can act, and actor.id is recorded instead of the
-    //    spoofed adminId. Legacy savings transactions can only be rejected since P3-03.
-    signInAs('admin-reviewer')
-    const legacyConfirm = await transitionTransaction(
-      'tx-pending-1',
-      'CONFIRM',
-      'spoofed-other-admin-id',
-    )
-    expect(legacyConfirm.success).toBe(false)
-    expect(legacyConfirm.code).toBe('LEGACY_SAVINGS_FLOW_DISABLED')
-
-    const privRes = await transitionTransaction(
-      'tx-pending-1',
-      'REJECT',
-      'spoofed-other-admin-id',
-      'Superseded by the savings receipt flow',
-    )
-    expect(privRes.success).toBe(true)
-    expect(updateTxSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          processedBy: 'admin-reviewer',
-          status: TransactionStatus.REJECTED,
-        }),
-      }),
-    )
-  })
-
-  it('enforces ownership and staff permissions on getUserLedgerBalances and getUserTransactions', async () => {
-    vi.spyOn(prisma.transaction, 'findMany').mockResolvedValue([] as never)
+  it('enforces ownership and staff permissions on getUserLedgerBalances and getMemberRecentMoneyActivity', async () => {
+    vi.spyOn(prisma.payment, 'findMany').mockResolvedValue([] as never)
+    vi.spyOn(prisma.disbursement, 'findMany').mockResolvedValue([] as never)
 
     // Anonymous rejected
     signInAs(null)
     expect((await getUserLedgerBalances('member-a')).success).toBe(false)
-    expect((await getUserTransactions('member-a')).success).toBe(false)
+    expect((await getMemberRecentMoneyActivity('member-a')).success).toBe(false)
 
     // Member A can read own balances/transactions
     signInAs('member-a')
     expect((await getUserLedgerBalances('member-a')).success).toBe(true)
-    expect((await getUserTransactions('member-a')).success).toBe(true)
+    expect((await getMemberRecentMoneyActivity('member-a')).success).toBe(true)
 
     // Member A cannot read Member B's balances/transactions
     expect((await getUserLedgerBalances('member-b')).success).toBe(false)
-    expect((await getUserTransactions('member-b')).success).toBe(false)
+    expect((await getMemberRecentMoneyActivity('member-b')).success).toBe(false)
 
     // Admin without permission cannot read Member A's balances/transactions
     signInAs('admin-no-perms')
     expect((await getUserLedgerBalances('member-a')).success).toBe(false)
-    expect((await getUserTransactions('member-a')).success).toBe(false)
+    expect((await getMemberRecentMoneyActivity('member-a')).success).toBe(false)
 
     // Admin with TRANSACTIONS_READ can read Member A's balances/transactions
     signInAs('admin-reviewer')
     expect((await getUserLedgerBalances('member-a')).success).toBe(true)
-    expect((await getUserTransactions('member-a')).success).toBe(true)
+    expect((await getMemberRecentMoneyActivity('member-a')).success).toBe(true)
   })
 
   it('enforces member ownership on savings actions and getSavingsPlanById', async () => {
@@ -743,34 +559,24 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
   })
 
   it('rejects deactivated users and stale sessionVersion tokens immediately', async () => {
-    vi.spyOn(prisma.transaction, 'findMany').mockResolvedValue([] as never)
+    vi.spyOn(prisma.payment, 'findMany').mockResolvedValue([] as never)
+    vi.spyOn(prisma.disbursement, 'findMany').mockResolvedValue([] as never)
 
     // Deactivated member rejected
     signInAs('deactivated-member')
-    const inactiveRes = await getUserTransactions('deactivated-member')
+    const inactiveRes = await getMemberRecentMoneyActivity('deactivated-member')
     expect(inactiveRes.success).toBe(false)
     expect(inactiveRes.error).toMatch(/deactivated/i)
 
     // Stale sessionVersion rejected
     signInAs('member-a', { sessionVersion: 0 })
-    const staleRes = await getUserTransactions('member-a')
+    const staleRes = await getMemberRecentMoneyActivity('member-a')
     expect(staleRes.success).toBe(false)
     expect(staleRes.error).toMatch(/session is no longer valid/i)
   })
 
-  it('prevents admin actions from creating loans, savings, or eAjo memberships for staff accounts (D-15)', async () => {
+  it('prevents admin actions from creating savings or eAjo memberships for staff accounts (D-15; direct loan creation no longer exists)', async () => {
     signInAs('owner-1')
-
-    const staffLoan = await createLoanForMemberAction({
-      userId: 'admin-reviewer',
-      purpose: 'Staff loan attempt',
-      requestedAmount: 50000,
-      duration: 6,
-      status: LoanStatus.APPROVED,
-    })
-    expect(staffLoan.success).toBe(false)
-    // P3-07: ad-hoc loan creation is disabled for every target (members included).
-    expect(staffLoan.code).toBe('AD_HOC_CREATION_DISABLED')
 
     const staffSavings = await createSavingsForMemberAction({
       userId: 'owner-1',
@@ -845,7 +651,6 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
             savings: [],
             loans: [],
             eAjoMembers: [],
-            eAjo: [],
           },
           {
             id: 'admin-1',
@@ -855,7 +660,6 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
             savings: [],
             loans: [],
             eAjoMembers: [],
-            eAjo: [],
           },
         ]),
       },
@@ -876,7 +680,6 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
             savings: [],
             loans: [{ id: 'bad-loan' }],
             eAjoMembers: [],
-            eAjo: [],
           },
         ]),
       },

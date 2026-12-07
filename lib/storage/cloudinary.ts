@@ -346,22 +346,9 @@ export async function authorizeAndResolveStoredFile(
     return { storedFile, signedUrl: generateSignedCloudinaryUrl(storedFile, 60) }
   }
 
-  let effectiveOwnerId = storedFile.ownerUserId
-  if (!effectiveOwnerId || effectiveOwnerId === storedFile.uploadedById) {
-    // Check if a transaction references this file so a member can view a disbursement receipt attached to their loan
-    const linkedTx = await db.transaction.findFirst({
-      where: {
-        OR: [
-          { receiptUrl: `/api/files/${storedFile.id}` },
-          { receiptUrl: storedFile.secureUrl },
-        ],
-      },
-      select: { userId: true },
-    })
-    if (linkedTx?.userId) {
-      effectiveOwnerId = linkedTx.userId
-    }
-  }
+  // Product flows set `ownerUserId` on payout evidence and receipts (P3-04 … P3-11); the legacy
+  // `Transaction.receiptUrl` lookup was removed with the Transaction table (P5-04).
+  const effectiveOwnerId = storedFile.ownerUserId
 
   if (actor.role === UserRole.USER) {
     const isOwner =

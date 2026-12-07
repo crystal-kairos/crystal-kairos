@@ -1,6 +1,6 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { getLoanSettingsAction } from '@/models/admin/loanSettingsActions'
+import { getLoanTermRatesAction } from '@/models/admin/loanSettingsActions'
 import { AdminLoanSettingsClient } from '@/components/admin/AdminLoanSettingsClient'
 
 export const metadata = {
@@ -16,7 +16,7 @@ const AdminLoanSettingsPage = async () => {
     redirect('/unauthorized')
   }
 
-  const settingsRes = await getLoanSettingsAction()
+  const settingsRes = await getLoanTermRatesAction()
   const initialRates = settingsRes.success && settingsRes.data?.rates ? settingsRes.data.rates : []
   const openDraft = settingsRes.success && settingsRes.data?.openDraft ? settingsRes.data.openDraft : null
 

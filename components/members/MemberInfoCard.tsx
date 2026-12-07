@@ -1,10 +1,9 @@
 'use client'
 
-import { MembershipTier } from '@/generated/prisma/enums'
 import { getMemberById } from '@/models/members/query'
 import { useEffect, useState } from 'react'
 import { Badge } from '../ui/badge'
-import { membershipTierData } from '../admin/members/data'
+import { UserIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '../ui/skeleton'
@@ -12,19 +11,12 @@ import { Skeleton } from '../ui/skeleton'
 const MemberInfoCard = ({ userId }: { userId: string }) => {
   const [memberInfo, setMemberInfo] = useState<{
     name: string
-    tier: MembershipTier
     membershipNumber: string
-  }>({ name: '', tier: MembershipTier.MEMBER, membershipNumber: '' })
+  }>({ name: '', membershipNumber: '' })
   const [isLoading, setIsLoading] = useState(false)
   const { t } = useTranslation('admin-members')
   const { t: tM } = useTranslation('members-dashboard')
 
-  const tierData = membershipTierData[memberInfo.tier] || {
-    label: 'Member',
-    icon: () => null,
-    bgColor: 'bg-gray-500',
-  }
-  const { label, icon: Icon, bgColor } = tierData
 
   useEffect(() => {
     let active = true
@@ -38,7 +30,6 @@ const MemberInfoCard = ({ userId }: { userId: string }) => {
       if (response.success && response.data) {
         setMemberInfo({
           name: response.data.name,
-          tier: response.data.membership?.tier || MembershipTier.MEMBER,
           membershipNumber: response.data.membership?.membershipNumber || '',
         })
       }
@@ -76,12 +67,12 @@ const MemberInfoCard = ({ userId }: { userId: string }) => {
             )}
           </section>
 
-          <Badge className={cn('p-3', bgColor)}>
+          <Badge className={cn('p-3', 'bg-primary/10')}>
             {isLoading ? (
               <Skeleton className='h-4 w-24' />
             ) : (
               <>
-                <Icon /> <span>{t(label)}</span>
+                <UserIcon /> <span>{t('details.member_badge')}</span>
               </>
             )}
           </Badge>

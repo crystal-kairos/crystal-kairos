@@ -22,8 +22,6 @@ import {
   LoanStatus,
   PaymentPeriodStatus,
   PenaltyCapType,
-  TransactionCategory,
-  TransactionType,
   UserRole,
   WalletWithdrawalStatus,
 } from '@/generated/prisma/enums'
@@ -47,7 +45,6 @@ import {
   requestWalletWithdrawalAction,
 } from '@/models/wallet/actions'
 import { getMemberWalletPage, getWalletWithdrawalQueue } from '@/models/wallet/query'
-import { createTransaction } from '@/models/transactions/actions'
 import { listMoneyOutQueue } from '@/lib/services/money-out-queue.service'
 
 const prefix = `p308_${Date.now()}`
@@ -587,17 +584,8 @@ describe('P3-08 — Wallet withdrawal flow (§2.11, A-15, A-19)', () => {
     expect(approved?.account?.accountNumber).toBe(snapshotNumber)
   })
 
-  it('the legacy transaction and generic disbursement paths cannot create wallet withdrawals', async () => {
+  it('the generic disbursement path cannot create wallet withdrawals (the legacy Transaction path was removed in P5-04)', async () => {
     const m = await createMember('legacy', { wallet: 5000 })
-    signInAs(m.id, UserRole.USER)
-    const res = await createTransaction({
-      userId: m.id,
-      amount: 2000,
-      category: TransactionCategory.WALLET_WITHDRAWAL,
-      type: TransactionType.WITHDRAWAL,
-    } as Parameters<typeof createTransaction>[0])
-    expect(res.success).toBe(false)
-    expect((res as { code?: string }).code).toBe('LEGACY_WALLET_WITHDRAWAL_DISABLED')
 
     await expect(
       requestDisbursement({

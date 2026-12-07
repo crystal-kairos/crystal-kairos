@@ -239,11 +239,6 @@ export async function joinEAjoGroup(tx: Tx, params: JoinEAjoGroupParams) {
     earlySlotPenaltyPercent: policy.earlySlotPenaltyPercent,
   })
 
-  const guarantor = await tx.user.findUnique({
-    where: { id: guarantorId },
-    select: { id: true, name: true, userInfo: { select: { phoneNumber: true } } },
-  })
-
   const participant = await tx.eAjoMember.create({
     data: {
       groupId,
@@ -255,8 +250,6 @@ export async function joinEAjoGroup(tx: Tx, params: JoinEAjoGroupParams) {
       totalExpectedPayout: preview.expectedPayout,
       netPayoutAmount: preview.netPayout,
       earlySlotPenaltyPercent: policy.earlySlotPenaltyPercent,
-      guarantorName: guarantor?.name ?? null,
-      guarantorPhoneNumber: guarantor?.userInfo?.phoneNumber ?? null,
       status: EAjoMemberStatus.PENDING,
     },
   })

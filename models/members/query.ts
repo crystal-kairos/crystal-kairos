@@ -7,6 +7,7 @@ import {
   MembershipStatus,
   PasswordSetupTokenPurpose,
   UserRole,
+  EAjoMemberStatus,
 } from '@/generated/prisma/enums'
 import { prisma } from '@/lib/prisma'
 import { AllMembersQueryParams } from '@/types/members.interface'
@@ -326,7 +327,6 @@ export const approveMember = async (
         await onMembershipApproved(
           userId,
           membershipNumber,
-          member.tier,
           issued.rawToken,
         )
       }
@@ -467,7 +467,11 @@ export const getSavingsRecords = async (userId: string) => {
   }
 }
 
-export const getEarningRecords = async (userId: string) => {
+/**
+ * The member's current e-ajo participations (pending, approved or active), for the dashboard card.
+ * Reads `EAjoMember`/`EAjoGroup`; the legacy single-user `EAjo` model was removed in P5-04.
+ */
+export const getMemberEAjoParticipations = async (userId: string) => {
   try {
     await requireMemberOrStaffWithPermission(userId, [
       AdminPermission.EAJO_READ,
@@ -475,29 +479,39 @@ export const getEarningRecords = async (userId: string) => {
       AdminPermission.EAJO_PAYMENTS_REVIEW,
       AdminPermission.MEMBERS_READ,
     ])
-    const earningRecords = await prisma.eAjo.findMany({
-      where: { userId },
+    const rows = await prisma.eAjoMember.findMany({
+      where: {
+        userId,
+        status: { in: [EAjoMemberStatus.PENDING, EAjoMemberStatus.APPROVED, EAjoMemberStatus.ACTIVE] },
+      },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        payoutPosition: true,
+        netPayoutAmount: true,
+        totalExpectedPayout: true,
+        status: true,
+        group: {
+          select: { id: true, title: true, contributionAmount: true, frequency: true, totalSlots: true },
+        },
+      },
     })
-    return { success: true, data: earningRecords }
+    return {
+      success: true,
+      data: rows.map((r) => ({
+        id: r.id,
+        groupId: r.group.id,
+        groupTitle: r.group.title,
+        contributionAmount: Number(r.group.contributionAmount),
+        frequency: r.group.frequency,
+        totalSlots: r.group.totalSlots,
+        payoutPosition: r.payoutPosition,
+        expectedPayout: Number(r.netPayoutAmount.gt(0) ? r.netPayoutAmount : r.totalExpectedPayout),
+        status: r.status,
+      })),
+    }
   } catch (error) {
     return { success: false, data: [], error: error as Error }
-  }
-}
-
-export const getEAjoRecordsCount = async (userId: string) => {
-  try {
-    await requireMemberOrStaffWithPermission(userId, [
-      AdminPermission.EAJO_READ,
-      AdminPermission.EAJO_MANAGE,
-      AdminPermission.EAJO_PAYMENTS_REVIEW,
-      AdminPermission.MEMBERS_READ,
-    ])
-    const eajoRecordsCount = await prisma.eAjo.count({
-      where: { userId },
-    })
-    return { success: true, data: eajoRecordsCount }
-  } catch (error) {
-    return { success: false, data: 0, error: error as Error }
   }
 }
 

@@ -205,7 +205,7 @@ export default async function ProfilePage({ params }: PageProps) {
             </CardContent>
           </Card>
 
-          {/* Membership Tier & Interests */}
+          {/* Membership details & interests */}
           {membership && (
             <Card className='border-0 bg-surface-container rounded-md shadow-none'>
               <CardHeader className='pb-3 border-b border-outline-variant/30'>
@@ -218,10 +218,10 @@ export default async function ProfilePage({ params }: PageProps) {
                 <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
                   <div className='flex flex-col gap-1'>
                     <span className='text-xs text-muted-foreground'>
-                      Membership Tier
+                      Membership Number
                     </span>
-                    <span className='font-semibold text-primary capitalize'>
-                      {membership.tier.toLowerCase()} Tier
+                    <span className='font-semibold text-primary'>
+                      {membership.membershipNumber || 'Not assigned yet'}
                     </span>
                   </div>
                   <div className='flex flex-col gap-1'>

@@ -42,3 +42,6 @@ yarn-error.log*
 next-env.d.ts
 
 /generated/prisma
+
+# member import files (P5-04): never commit financial exports
+/.import/

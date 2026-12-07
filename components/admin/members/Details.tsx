@@ -1,15 +1,12 @@
 import { MemberDetails } from '@/types/members.interface'
 import PersonalInfo from './PersonalInfo'
 import BankInfo from './BankInfo'
-import { MembershipTier } from '@/generated/prisma/enums'
-import TierInfo from './TierInfo'
 import NextOfKinInfo from './NextOfKinInfo'
 import Rejection from './Rejection'
 
 const Details = ({
   personalInfo,
   bankInfo,
-  tier,
   nextOfKinInfo,
   rejectionReason,
   isRejected,
@@ -18,7 +15,6 @@ const Details = ({
 }: {
   personalInfo: MemberDetails['personalInfo']
   bankInfo: MemberDetails['bankInfo'][]
-  tier: MembershipTier
   nextOfKinInfo: MemberDetails['nextOfKinInfo']
   rejectionReason: string
   isRejected: boolean
@@ -32,7 +28,6 @@ const Details = ({
         <BankInfo data={bankInfo} hasPendingChange={hasPendingBankChange} />
       </div>
       <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:flex-col'>
-        <TierInfo tier={tier} />
         <NextOfKinInfo
           data={nextOfKinInfo}
           hasPendingChange={hasPendingNokChange}

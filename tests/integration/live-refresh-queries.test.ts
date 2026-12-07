@@ -22,7 +22,7 @@ import {
 import { getAdminDashboardStats } from '@/models/admin/query'
 import { getMemberRecentSubmissions } from '@/models/members/query'
 import { getMyUnreadNotificationCountAction } from '@/models/notifications/actions'
-import { getUserTransactions } from '@/models/transactions/actions'
+import { getMemberRecentMoneyActivity } from '@/models/transactions/actions'
 
 describe('Near-live dashboard queries & authorization (P4-06)', () => {
   const prefix = `p406_${Date.now()}`
@@ -126,11 +126,11 @@ describe('Near-live dashboard queries & authorization (P4-06)', () => {
     const crossDenied = await getMemberRecentSubmissions(member.id, 5)
     expect(crossDenied.success).toBe(false)
 
-    // Bounded getUserTransactions respects limit
+    // Bounded getMemberRecentMoneyActivity respects limit
     mockSessionHolder.session = {
       user: { id: member.id, email: member.email, name: member.name, role: member.role, sessionVersion: 0 },
     }
-    const boundedTx = await getUserTransactions(member.id, { limit: 2 })
+    const boundedTx = await getMemberRecentMoneyActivity(member.id, { limit: 2 })
     expect(boundedTx.success).toBe(true)
     expect(boundedTx.data!.length).toBeLessThanOrEqual(2)
   })
