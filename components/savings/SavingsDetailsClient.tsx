@@ -30,6 +30,8 @@ import {
 } from '@/models/savings/actions'
 import { uploadReceiptAction } from '@/models/eajo/actions'
 import type { SavingsPlanDetails } from '@/models/savings/query'
+import { WalletApplyConfirmDialog } from '@/components/wallet/WalletApplyConfirmDialog'
+import { describeWalletApplication } from '@/lib/domain/wallet-apply'
 
 const naira = (v: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 }).format(v)
@@ -51,6 +53,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
   const [depositOpen, setDepositOpen] = useState(false)
   const [walletPayOpen, setWalletPayOpen] = useState(false)
   const [walletAmount, setWalletAmount] = useState('')
+  const [walletConfirmOpen, setWalletConfirmOpen] = useState(false)
   const [resubmissionOfId, setResubmissionOfId] = useState<string | undefined>()
   const [withdrawOpen, setWithdrawOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -105,19 +108,22 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
     })
   }
 
+  // What the member wants to pay: the amount typed, else what the next open period needs.
+  const walletNeeded = walletAmount.trim()
+    ? Number(walletAmount.trim()) || 0
+    : openPeriods[0]?.outstanding || plan.targetAmount || plan.availableWallet
+
   const payFromWallet = () => {
     setActionError(null)
-    const suggestedAmt =
-      openPeriods[0]?.outstanding ||
-      plan.targetAmount ||
-      plan.availableWallet
-    const amtToUse = walletAmount.trim() ? walletAmount.trim() : String(Math.min(plan.availableWallet, suggestedAmt))
+    // The whole wallet when it does not cover the amount, otherwise only the amount (confirmed in a popup first).
+    const amtToUse = describeWalletApplication(walletNeeded, plan.availableWallet).deducted
     startTransition(async () => {
       const res = await paySavingsFromWalletAction(userId, {
         savingsId: plan.id,
         amount: amtToUse,
         periodIds: openPeriods.map((p) => p.id),
       })
+      setWalletConfirmOpen(false)
       if (res.success) {
         setWalletPayOpen(false)
         setWalletAmount('')
@@ -457,7 +463,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
                 id='wallet-sav-amount'
                 inputMode='decimal'
                 value={walletAmount}
-                placeholder={String(Math.min(plan.availableWallet, openPeriods[0]?.outstanding || plan.targetAmount || plan.availableWallet))}
+                placeholder={String(openPeriods[0]?.outstanding || plan.targetAmount || plan.availableWallet)}
                 onChange={(e) => setWalletAmount(e.target.value)}
               />
             </div>
@@ -466,7 +472,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
               <Button variant='outline' onClick={() => setWalletPayOpen(false)} disabled={isPending}>
                 Cancel
               </Button>
-              <Button onClick={payFromWallet} disabled={isPending}>
+              <Button onClick={() => setWalletConfirmOpen(true)} disabled={isPending || walletNeeded <= 0}>
                 {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null}
                 Apply wallet
               </Button>
@@ -474,6 +480,16 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
           </div>
         </DialogContent>
       </Dialog>
+
+      <WalletApplyConfirmDialog
+        open={walletConfirmOpen}
+        onOpenChange={setWalletConfirmOpen}
+        needed={walletNeeded}
+        available={plan.availableWallet}
+        purpose='this savings plan'
+        pending={isPending}
+        onConfirm={payFromWallet}
+      />
 
       <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
         <DialogContent className='max-w-md bg-surface rounded-md p-6 border-0 shadow-lg'>

@@ -400,6 +400,63 @@ describe('P3-06 — Wallet Application, Value-Date Lateness Engine & Background 
     expect(walletSummary.availableBalance.toNumber()).toBe(3000)
   })
 
+  it('a member payment with per-target amounts but no total takes only those amounts, or the whole wallet when it is smaller (owner decision 2026-12-07)', async () => {
+    const member = await createTestMember('cap_member')
+    await creditMemberWallet(member.id, 15000, 'cap_init')
+    const savings = await prisma.savings.create({
+      data: {
+        userId: member.id,
+        savingsType: SavingsType.REGULAR,
+        targetAmount: 12000,
+        frequency: SavingsFrequency.MONTHLY,
+        durationMonths: 10,
+        ratePercentSnapshot: 6.0,
+        rateVersionSnapshot: 1,
+        startDate: parseDateOnly('2026-02-01'),
+        maturityDate: parseDateOnly('2026-11-30'),
+        status: SavingsStatus.ACTIVE,
+      },
+    })
+    const [p1, p2] = await Promise.all(
+      [1, 2].map((n) =>
+        prisma.savingsPeriod.create({
+          data: {
+            savingsId: savings.id,
+            periodNumber: n,
+            dueDate: parseDateOnly(n === 1 ? '2026-02-01' : '2026-03-01'),
+            amountDue: 12000,
+            status: PaymentPeriodStatus.PENDING,
+          },
+        }),
+      ),
+    )
+
+    // Needed (₦4,000) < wallet (₦15,000): only ₦4,000 is taken.
+    const small = await applyWallet({
+      memberId: member.id,
+      mode: 'MEMBER',
+      targets: [{ targetType: 'SAVINGS', targetId: savings.id, targetPeriodId: p1.id, allocatedAmount: 4000 }],
+      idempotencyKey: `cap-small-${Date.now()}`,
+      actorId: member.id,
+    })
+    expect(small.appliedAmount.toNumber()).toBe(4000)
+    expect((await getWalletSummary(member.id)).availableBalance.toNumber()).toBe(11000)
+
+    // Needed (₦8,000 + ₦12,000) ≥ wallet (₦11,000): the whole wallet is applied, nothing refused.
+    const all = await applyWallet({
+      memberId: member.id,
+      mode: 'MEMBER',
+      targets: [
+        { targetType: 'SAVINGS', targetId: savings.id, targetPeriodId: p1.id, allocatedAmount: 8000 },
+        { targetType: 'SAVINGS', targetId: savings.id, targetPeriodId: p2.id, allocatedAmount: 12000 },
+      ],
+      idempotencyKey: `cap-all-${Date.now()}`,
+      actorId: member.id,
+    })
+    expect(all.appliedAmount.toNumber()).toBe(11000)
+    expect((await getWalletSummary(member.id)).availableBalance.toNumber()).toBe(0)
+  })
+
   it('enforces Appendix C8 review shield, back-fills penalties on rejection, reverses penalties with VALUE_DATE_RECALC on backdated confirmation, and re-accrues on payment reversal', async () => {
     const member = await createTestMember('c8_member')
 
