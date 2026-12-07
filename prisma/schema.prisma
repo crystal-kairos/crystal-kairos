@@ -66,12 +66,6 @@ enum MembershipStatus {
   EXPIRED // For yearly renewal tracking
 }
 
-enum MembershipTier {
-  MEMBER // Loan only
-  SILVER_MEMBER // Ajo participant
-  GOLD_MEMBER // Savings participant
-}
-
 enum NotificationChannel {
   EMAIL
   IN_APP
@@ -156,15 +150,15 @@ enum NotificationAudienceType {
 
 enum NotificationCampaignCategory {
   ANNOUNCEMENT // General cooperative announcement (respects member preferences if introduced)
-  ESSENTIAL    // Essential financial, policy, or account/security notice
+  ESSENTIAL // Essential financial, policy, or account/security notice
 }
 
 enum NotificationCampaignStatus {
-  SCHEDULED   // Queued for a future scheduledFor; cancellable before dispatch
+  SCHEDULED // Queued for a future scheduledFor; cancellable before dispatch
   DISPATCHING // Audience expansion & per-recipient row creation in progress
-  SENT        // Per-recipient Notification rows created (delivery status tracked per row)
-  CANCELLED   // Cancelled by authorised staff before dispatch
-  FAILED      // Unrecoverable error during dispatch
+  SENT // Per-recipient Notification rows created (delivery status tracked per row)
+  CANCELLED // Cancelled by authorised staff before dispatch
+  FAILED // Unrecoverable error during dispatch
 }
 
 // E-AJO ENUMS
@@ -298,21 +292,6 @@ enum BorrowerOfferDecision {
   DECLINED
 }
 
-// enum LoanApplicantType {
-//   MEMBER_WITH_SAVINGS
-//   MEMBER_WITHOUT_SAVINGS
-//   NON_MEMBER
-// }
-
-enum TransactionType {
-  DEPOSIT
-  WITHDRAWAL
-  INTEREST_CREDIT
-  PENALTY
-  FEE_DEDUCTION
-  REFUND
-}
-
 enum ProfileChangeStatus {
   PENDING
   APPROVED
@@ -371,31 +350,31 @@ enum AdminPermission {
 }
 
 model User {
-  id                     String                  @id @default(uuid())
-  email                  String                  @unique
-  username               String                  @unique @default(uuid())
-  name                   String
-  passwordHash           String? // Optional: null until user sets password
-  photoUrl               String?
-  role                   UserRole                @default(USER)
-  emailVerified          DateTime? // For email verification
-  hasSetPassword         Boolean                 @default(false) // Track if user has activated account
-  sessionVersion         Int                     @default(0)
-  lastLoginAt            DateTime?
-  mfaEnabled             Boolean                 @default(false)
-  mfaSecret              String? // AES-256-GCM encrypted TOTP secret
-  mfaBackupCodes         Json? // Array of { hash: string, usedAt?: string }
-  mfaEnrolledAt          DateTime?
-  mfaResetAt             DateTime?
-  mfaLastTotpStep        Int? // last accepted TOTP time step; codes at or before it are rejected (replay protection)
-  lockedUntil            DateTime?
-  lockoutCount           Int                     @default(0)
-  isActive               Boolean                 @default(true)
-  deactivatedAt          DateTime?
-  deactivatedById        String?
-  deactivationReason     UserDeactivationReason?
-  createdAt              DateTime                @default(now())
-  updatedAt              DateTime                @updatedAt
+  id                             String                  @id @default(uuid())
+  email                          String                  @unique
+  username                       String                  @unique @default(uuid())
+  name                           String
+  passwordHash                   String? // Optional: null until user sets password
+  photoUrl                       String?
+  role                           UserRole                @default(USER)
+  emailVerified                  DateTime? // For email verification
+  hasSetPassword                 Boolean                 @default(false) // Track if user has activated account
+  sessionVersion                 Int                     @default(0)
+  lastLoginAt                    DateTime?
+  mfaEnabled                     Boolean                 @default(false)
+  mfaSecret                      String? // AES-256-GCM encrypted TOTP secret
+  mfaBackupCodes                 Json? // Array of { hash: string, usedAt?: string }
+  mfaEnrolledAt                  DateTime?
+  mfaResetAt                     DateTime?
+  mfaLastTotpStep                Int? // last accepted TOTP time step; codes at or before it are rejected (replay protection)
+  lockedUntil                    DateTime?
+  lockoutCount                   Int                     @default(0)
+  isActive                       Boolean                 @default(true)
+  deactivatedAt                  DateTime?
+  deactivatedById                String?
+  deactivationReason             UserDeactivationReason?
+  createdAt                      DateTime                @default(now())
+  updatedAt                      DateTime                @updatedAt
   receivedNotifications          Notification[]          @relation("ReceivedNotifications")
   triggeredNotifications         Notification[]          @relation("TriggeredNotifications")
   createdNotificationCampaigns   NotificationCampaign[]  @relation("NotificationCampaignsCreated")
@@ -442,14 +421,10 @@ model User {
   bankAccounts                 BankAccount[]
   nextOfKin                    NextOfKin?
   membership                   Membership?
-  eAjo                         EAjo[]
   eAjoGroups                   EAjoGroup[]               @relation("EAjoGroupCreator")
   eAjoMembers                  EAjoMember[]
   savings                      Savings[]
   loans                        Loan[]
-  transactions                 Transaction[]             @relation("TransactionOwner")
-  transactionsRecorded         Transaction[]             @relation("TransactionRecorder")
-  transactionsProcessed        Transaction[]             @relation("TransactionProcessor")
   createdSavingsProducts       SavingsProduct[]          @relation("SavingsProductCreator")
   createdLoanTermRates         LoanTermRate[]            @relation("LoanTermRateCreator")
   createdEAjoSlotPolicies      EAjoSlotPolicy[]          @relation("EAjoSlotPolicyCreator")
@@ -489,6 +464,8 @@ model User {
   settlementPayeesCreated      SettlementPayee[]         @relation("SettlementPayeeCreator")
   settlementPayeesRemoved      SettlementPayee[]         @relation("SettlementPayeeRemover")
   settlementDocumentsUploaded  SettlementDocument[]      @relation("SettlementDocumentUploader")
+  // P5-04 member import
+  importBatchesApproved        ImportBatch[]             @relation("ImportBatchApprover")
 
   @@map("users")
 }
@@ -648,7 +625,6 @@ model BankAccount {
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
   user              User               @relation(fields: [userId], references: [id], onDelete: Restrict)
-  transactions      Transaction[]
   walletWithdrawals WalletWithdrawal[]
   disbursements     Disbursement[]
 
@@ -708,7 +684,6 @@ model Membership {
   referralPhoneNumber String?
   membershipNumber    String?              @unique
   assumptions         Assumptions[]
-  tier                MembershipTier       @default(MEMBER)
   status              MembershipStatus     @default(PENDING)
   approvedAt          DateTime?
   approvedBy          String?
@@ -899,50 +874,8 @@ model Notification {
 }
 
 // ============================================
-// E-AJO (CONTRIBUTION) MODELS
-// ============================================
-
-model EAjo {
-  id                   String        @id @default(uuid())
-  userId               String
-  contributionAmount   Decimal       @db.Decimal(15, 2) // Amount to save per period (e.g., 10k)
-  totalParticipants    Int // Duration in months (4, 6, or 12)
-  duration             EAjoDuration
-  frequency            EAjoFrequency
-  payoutPosition       Int // Which position user wants to collect (1-4, 1-6, or 1-12)
-  feePercentage        Decimal       @db.Decimal(7, 4) // Calculated based on position and duration
-  feeAmount            Decimal       @db.Decimal(15, 2) // Actual fee to be deducted
-  totalExpectedPayout  Decimal       @db.Decimal(15, 2) // contributionAmount * totalParticipants
-  netPayoutAmount      Decimal       @db.Decimal(15, 2) // totalExpectedPayout - feeAmount
-  guarantorName        String
-  guarantorPhoneNumber String
-  bankName             String
-  accountNumber        String
-  accountName          String
-  currentBalance       Decimal       @default(0) @db.Decimal(15, 2)
-  totalContributed     Decimal       @default(0) @db.Decimal(15, 2)
-  hasReceivedPayout    Boolean       @default(false)
-  payoutDate           DateTime?     @db.Date
-  startDate            DateTime?     @db.Date
-  endDate              DateTime?     @db.Date
-  isAnonymousRequest   Boolean       @default(false) // True if submitted via public form with membership ID
-  status               EAjoStatus    @default(PENDING)
-  approvedAt           DateTime?
-  approvedBy           String?
-  rejectionReason      String?
-  createdAt            DateTime      @default(now())
-  updatedAt            DateTime      @updatedAt
-
-  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
-  transactions Transaction[]
-
-  @@index([userId])
-  @@index([status])
-  @@map("e_ajo")
-}
-
-// ============================================
 // E-AJO GROUP MODELS (Admin-Created)
+// (the legacy single-user `EAjo` model was removed in P5-04)
 // ============================================
 
 model EAjoGroup {
@@ -1007,13 +940,6 @@ model EAjoMember {
   latePenaltyDailyPercent Decimal?         @db.Decimal(7, 4)
   penaltyCapType          PenaltyCapType?
   penaltyCapValue         Decimal?         @db.Decimal(15, 4)
-  // Legacy free-text fields (pre-P3-05). The guarantor is now a member linked through
-  // GuaranteeReservation and payouts go to the member's verified BankAccount, so these are optional.
-  guarantorName           String?
-  guarantorPhoneNumber    String?
-  bankName                String?
-  accountNumber           String?
-  accountName             String?
   currentBalance          Decimal          @default(0) @db.Decimal(15, 2)
   totalContributed        Decimal          @default(0) @db.Decimal(15, 2)
   hasReceivedPayout       Boolean          @default(false)
@@ -1032,7 +958,6 @@ model EAjoMember {
 
   group                 EAjoGroup                @relation(fields: [groupId], references: [id], onDelete: Restrict)
   user                  User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  transactions          Transaction[]
   contributionPeriods   EAjoContributionPeriod[]
   guaranteeReservations GuaranteeReservation[]
   payout                EAjoPayout?
@@ -1121,87 +1046,6 @@ model EAjoPenaltyAccrual {
   @@map("e_ajo_penalty_accruals")
 }
 
-enum TransactionStatus {
-  PENDING
-  CONFIRMED
-  REJECTED
-  DISBURSED
-  FAILED
-}
-
-enum TransactionCategory {
-  AJO_CONTRIBUTION
-  AJO_PAYOUT
-  SAVINGS_DEPOSIT
-  SAVINGS_WITHDRAWAL
-  LOAN_DISBURSEMENT
-  LOAN_REPAYMENT
-  WALLET_TOPUP
-  WALLET_WITHDRAWAL
-  INTEREST
-  PENALTY
-  FEE
-}
-
-model AjoFeeConfig {
-  id             String   @id @default(uuid())
-  durationMonths Int // 4, 6, 12
-  pickPosition   Int // 1 to N
-  feePercentage  Decimal  @db.Decimal(5, 2)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@unique([durationMonths, pickPosition])
-  @@map("ajo_fee_configs")
-}
-
-model Transaction {
-  id       String              @id @default(uuid())
-  userId   String
-  amount   Decimal             @db.Decimal(15, 2)
-  category TransactionCategory
-  type     TransactionType
-  status   TransactionStatus   @default(PENDING)
-
-  // Reference IDs to specific packages
-  eAjoId       String?
-  eAjoMemberId String? // Reference to new EAjoMember model
-  savingsId    String?
-  loanId       String?
-
-  // Offline/Manual payment tracking
-  receiptUrl      String?
-  rejectionReason String?
-  referenceNumber String?
-  notes           String?
-
-  // Account routing (for money-out)
-  bankAccountId String?
-
-  // Audit metadata
-  recordedBy  String // User ID who uploaded/recorded (usually owner or admin)
-  processedBy String? // User ID of admin who approved/confirmed/disbursed
-
-  transactionDate DateTime  @default(now())
-  processedAt     DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  user        User         @relation("TransactionOwner", fields: [userId], references: [id], onDelete: Restrict)
-  recorder    User         @relation("TransactionRecorder", fields: [recordedBy], references: [id])
-  processor   User?        @relation("TransactionProcessor", fields: [processedBy], references: [id])
-  eAjo        EAjo?        @relation(fields: [eAjoId], references: [id], onDelete: Restrict)
-  eAjoMember  EAjoMember?  @relation(fields: [eAjoMemberId], references: [id], onDelete: Restrict)
-  savings     Savings?     @relation(fields: [savingsId], references: [id], onDelete: Restrict)
-  loan        Loan?        @relation(fields: [loanId], references: [id], onDelete: Restrict)
-  bankAccount BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
-
-  @@index([userId])
-  @@index([status])
-  @@index([category])
-  @@map("transactions")
-}
-
 // ============================================
 // SAVINGS MODELS
 // ============================================
@@ -1278,7 +1122,6 @@ model Savings {
   user                   User            @relation(fields: [userId], references: [id], onDelete: Restrict)
   product                SavingsProduct? @relation(fields: [productId], references: [id], onDelete: Restrict)
   withdrawalDisbursement Disbursement?   @relation("SavingsWithdrawalDisbursement", fields: [withdrawalDisbursementId], references: [id], onDelete: Restrict)
-  transactions           Transaction[]
   periods                SavingsPeriod[]
   lots                   SavingsLot[]
 
@@ -1352,8 +1195,6 @@ model SavingsInterestAccrual {
   @@map("savings_interest_accruals")
 }
 
-// Deprecated savings transactions removed
-
 // ============================================
 // LOAN MODELS
 // ============================================
@@ -1408,7 +1249,6 @@ model Loan {
   user                  User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
   disbursement          Disbursement?            @relation(fields: [disbursementId], references: [id], onDelete: Restrict)
   // guarantor           User?                    @relation("LoanGuarantor", fields: [guarantorId], references: [id])
-  transactions          Transaction[]
   instalments           LoanInstalment[]
   guaranteeReservations GuaranteeReservation[]
   offerAcceptance       BorrowerOfferAcceptance?
@@ -1581,13 +1421,6 @@ model PolicyUpdateDraft {
 
   @@index([status, updatedAt])
   @@map("policy_update_drafts")
-}
-
-model LoanSettings {
-  id           String   @id @default("global") // singleton
-  interestRate Decimal  @default(5.0) @db.Decimal(5, 2)
-  updatedAt    DateTime @updatedAt
-  updatedBy    String?
 }
 
 model UserSession {
@@ -2635,4 +2468,46 @@ model JobLease {
   leaseExpiresAt  DateTime
 
   @@map("job_leases")
+}
+
+// ============================================
+// PRE-LAUNCH MEMBER IMPORT (P5-04)
+// ============================================
+
+/// One applied import run (owner-approved). Dry runs write nothing.
+model ImportBatch {
+  id                 String   @id @default(uuid())
+  sourceSystem       String // label of the source records, e.g. "ledger-book-2026"
+  /// sha256 over the source system label and both files; the owner approves exactly this value.
+  approvalHash       String
+  membersFileSha256  String
+  balancesFileSha256 String?
+  approvedById       String // the OWNER who approved and applied it
+  summary            Json // counts and source vs imported totals at apply time
+  createdAt          DateTime @default(now())
+
+  approvedBy User             @relation("ImportBatchApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  records    ImportedRecord[]
+
+  @@index([sourceSystem])
+  @@map("import_batches")
+}
+
+/// Traceability: which source row created which record. Unique per source row, so re-running an
+/// import never creates a row twice.
+model ImportedRecord {
+  id           String   @id @default(uuid())
+  batchId      String
+  sourceSystem String
+  sourceKind   String // MEMBER | OPENING_BALANCE
+  sourceRowId  String
+  entityType   String // User | JournalEntry
+  entityId     String
+  createdAt    DateTime @default(now())
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceSystem, sourceKind, sourceRowId])
+  @@index([entityType, entityId])
+  @@map("imported_records")
 }

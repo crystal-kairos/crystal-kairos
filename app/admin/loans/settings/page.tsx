@@ -1,7 +1,7 @@
 import { AdminPermission } from '@/generated/prisma/enums'
 import { requirePermission } from '@/lib/authz/guards'
 import { hasPermissionInSet } from '@/lib/authz/permissions'
-import { getLoanSettingsAction } from '@/models/admin/loanSettingsActions'
+import { getLoanTermRatesAction } from '@/models/admin/loanSettingsActions'
 import { AdminLoanSettingsClient } from '@/components/admin/AdminLoanSettingsClient'
 
 export const metadata = {
@@ -11,7 +11,7 @@ export const metadata = {
 const AdminLoanSettingsPage = async () => {
   const actor = await requirePermission(AdminPermission.LOAN_SETTINGS_MANAGE)
 
-  const settingsRes = await getLoanSettingsAction()
+  const settingsRes = await getLoanTermRatesAction()
   const initialRates = settingsRes.success && settingsRes.data?.rates ? settingsRes.data.rates : []
   const openDraft = settingsRes.success && settingsRes.data?.openDraft ? settingsRes.data.openDraft : null
   const canManagePolicyNotices = hasPermissionInSet(

@@ -57,6 +57,7 @@ import {
   updatePolicyUpdateDraftAction,
 } from '@/models/notifications/policy-notices'
 import { assertIsolatedTestDatabase } from '../support/test-db'
+import { acquireSuiteLock, type SuiteLock } from '../support/suite-lock'
 
 const prefix = `p407-${Date.now()}-${Math.floor(Math.random() * 10000)}`
 let ownerId: string
@@ -86,8 +87,12 @@ async function clearOpenDrafts() {
   })
 }
 
+// Shares the single open PolicyUpdateDraft with rate-policies.test.ts (P2-05): run one at a time.
+let draftLock: SuiteLock | null = null
+
 beforeAll(async () => {
   assertIsolatedTestDatabase()
+  draftLock = await acquireSuiteLock('policy-update-drafts')
   ownerId = (await prisma.user.findFirstOrThrow({ where: { role: UserRole.OWNER } })).id
 
   const mkUser = async (
@@ -109,7 +114,7 @@ beforeAll(async () => {
   }
 
   policyAdminId = await mkUser('policy-admin', UserRole.ADMIN)
-  ratesOnlyAdminId = await mkUser('rates-admin', UserRole.ADMIN)
+  ratesOnlyAdminId = await mkUser('rate-editor-admin', UserRole.ADMIN)
   notifOnlyAdminId = await mkUser('notif-admin', UserRole.ADMIN)
   memberAId = await mkUser('member-a', UserRole.USER, { name: 'P407 Ada Member' })
   memberBId = await mkUser('member-b', UserRole.USER, { name: 'P407 Bola Member' })
@@ -139,7 +144,7 @@ beforeAll(async () => {
       },
     ],
   })
-})
+}, 120_000)
 
 beforeEach(async () => {
   setResendClient(null)
@@ -152,6 +157,15 @@ afterEach(() => {
 })
 
 afterAll(async () => {
+  try {
+    await cleanUpSuite()
+  } finally {
+    await draftLock?.release()
+    await prisma.$disconnect()
+  }
+})
+
+async function cleanUpSuite() {
   if (createdDraftIds.length > 0) {
     await prisma.policyUpdateDraft.deleteMany({ where: { id: { in: createdDraftIds } } })
   }
@@ -182,8 +196,7 @@ afterAll(async () => {
     await prisma.adminPermissionGrant.deleteMany({ where: { adminUserId: { in: createdUserIds } } })
     await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } })
   }
-  await prisma.$disconnect()
-})
+}
 
 describe('P4-07 policy-update drafts and member announcements', () => {
   it('enforces POLICY_NOTICES_MANAGE across every action (authorisation matrix)', async () => {
@@ -614,5 +627,69 @@ describe('P4-07 policy-update drafts and member announcements', () => {
     expect(audits.map((a) => a.action)).toEqual(
       expect.arrayContaining(['POLICY_NOTICE.DRAFTED', 'POLICY_NOTICE.TEST_SENT', 'POLICY_NOTICE.SENT']),
     )
+  })
+
+  it('refuses to send a draft that changed after it was reviewed, so a late rate change is never dropped', async () => {
+    await clearOpenDrafts()
+
+    const product = await prisma.savingsProduct.create({
+      data: {
+        title: `P407 Stale Plan ${prefix}`,
+        description: 'Test savings plan',
+        type: SavingsType.REGULAR,
+        icon: 'PiggyBank',
+        createdBy: ratesOnlyAdminId,
+      },
+    })
+    createdProductIds.push(product.id)
+
+    await setSavingsProductTermRates(ratesOnlyAdminId, product.id, [{ durationMonths: 3, ratePercent: 9.0 }])
+    const draft = await prisma.policyUpdateDraft.findFirstOrThrow({ where: { status: PolicyUpdateStatus.DRAFT } })
+    createdDraftIds.push(draft.id)
+
+    // The admin opens the draft (and its preview) ...
+    sessionFor(policyAdminId, UserRole.ADMIN)
+    const reviewed = await getPolicyUpdateDraftAction({ id: draft.id })
+    if (!reviewed.success) throw new Error('expected detail')
+    const previewRes = await previewPolicyUpdateDraftAction({ id: draft.id })
+    if (!previewRes.success) throw new Error('expected preview')
+
+    // ... while another admin changes a rate, which lands on the same open draft.
+    await setSavingsProductTermRates(ratesOnlyAdminId, product.id, [
+      { durationMonths: 3, ratePercent: 9.0 },
+      { durationMonths: 12, ratePercent: 12.5 },
+    ])
+
+    const beforeCount = await prisma.notification.count({
+      where: { type: NotificationEventType.POLICY_UPDATE, recipientId: { in: [memberAId, memberBId] } },
+    })
+
+    // Sending the copy the admin reviewed (which lacks the 12-month change) is refused.
+    const staleSend = await sendPolicyUpdateDraftAction({
+      id: draft.id,
+      title: reviewed.data.title,
+      bodyText: reviewed.data.bodyText,
+      confirmed: true,
+      expectedRecipientCount: previewRes.data.recipientCount,
+      expectedUpdatedAt: reviewed.data.updatedAt,
+    })
+    expect(staleSend.success).toBe(false)
+    if (staleSend.success) throw new Error('expected refusal')
+    expect(staleSend.code).toBe('STALE_STATE')
+
+    const stillOpen = await prisma.policyUpdateDraft.findUniqueOrThrow({ where: { id: draft.id } })
+    expect(stillOpen.status).toBe(PolicyUpdateStatus.DRAFT)
+    expect(stillOpen.sentAt).toBeNull()
+    expect(stillOpen.bodyText).toContain(`P407 Stale Plan ${prefix} (12M)`)
+    const afterCount = await prisma.notification.count({
+      where: { type: NotificationEventType.POLICY_UPDATE, recipientId: { in: [memberAId, memberBId] } },
+    })
+    expect(afterCount).toBe(beforeCount)
+
+    // A discarded draft cannot be sent either, and nothing goes out.
+    const discardRes = await discardPolicyUpdateDraftAction({ id: draft.id, reason: 'superseded' })
+    expect(discardRes.success).toBe(true)
+    const afterDiscard = await sendPolicyUpdateDraftAction({ id: draft.id, confirmed: true })
+    expect(afterDiscard.success).toBe(false)
   })
 })

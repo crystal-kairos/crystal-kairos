@@ -206,6 +206,7 @@ export function PolicyUpdateDetailClient({
         templateId: templateId || null,
         confirmed: true,
         expectedRecipientCount: preview.recipientCount,
+        expectedUpdatedAt,
       })
       if (!res.success) {
         setSendDialogOpen(false)

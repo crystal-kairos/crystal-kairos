@@ -291,7 +291,6 @@ describe('P4-03 email templates', () => {
         memberName: 'Ada <script>alert(1)</script>',
         email: `${prefix}-member@example.test`,
         membershipNumber: 'CK-1',
-        tier: 'MEMBER',
         setPasswordUrl: 'https://app.example.test/set-password?token=secret-token',
       },
     })

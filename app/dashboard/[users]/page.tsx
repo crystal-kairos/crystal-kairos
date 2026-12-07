@@ -1,7 +1,7 @@
 import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
-import { getMemberById, getEarningRecords, getMemberRecentSubmissions } from '@/models/members/query'
-import { getUserLedgerBalances, getUserTransactions } from '@/models/transactions/actions'
+import { getMemberById, getMemberEAjoParticipations, getMemberRecentSubmissions } from '@/models/members/query'
+import { getUserLedgerBalances, getMemberRecentMoneyActivity } from '@/models/transactions/actions'
 import { MemberDashboardBento } from '@/components/members/MemberDashboardBento'
 import { ProfileCompletionCard } from '@/components/members/ProfileCompletionCard'
 import { GuaranteeRequestsNotice } from '@/components/members/GuaranteeRequestsNotice'
@@ -40,20 +40,20 @@ const UserPage = async ({ params }: PageProps) => {
     )
   }
 
-  // Fetch member info, earnings, ledger balances, recent transactions/receipts, profile completion, and society account concurrently
+  // Fetch member info, e-ajo participations, wallet balance, recent money activity/receipts, profile completion, and society account concurrently
   const [
     memberResult,
-    earningResult,
+    eajoResult,
     balancesResult,
-    transactionsResult,
+    activityResult,
     recentReceiptsResult,
     profileCompletionReport,
     societyAccountResult,
   ] = await Promise.all([
     getMemberById(profileId),
-    getEarningRecords(profileId),
+    getMemberEAjoParticipations(profileId),
     getUserLedgerBalances(profileId),
-    getUserTransactions(profileId, { limit: 5 }),
+    getMemberRecentMoneyActivity(profileId, { limit: 5 }),
     getMemberRecentSubmissions(profileId, 5),
     getProfileCompletion(profileId),
     getActiveSocietyBankAccountAction(),
@@ -68,34 +68,13 @@ const UserPage = async ({ params }: PageProps) => {
   }
 
   const member = memberResult.data
-  const earningRecords = earningResult.success && earningResult.data ? earningResult.data : []
-  
-  const defaultBalances = {
-    generalWalletBalance: 0,
-    availableWallet: 0,
-    heldBalance: 0,
-    subLedgers: {
-      ajo: { totalContributed: 0 },
-      savings: { totalDeposited: 0, totalWithdrawn: 0, currentSavingsBalance: 0 },
-      loans: { totalBorrowed: 0, totalRepaid: 0, outstandingDebt: 0 },
-    },
-  }
-
-  const balances = balancesResult.success && balancesResult.data ? balancesResult.data : defaultBalances
-  const transactions = transactionsResult.success && transactionsResult.data ? transactionsResult.data : []
+  const ajoRecords = eajoResult.success && eajoResult.data ? eajoResult.data : []
+  const balances =
+    balancesResult.success && balancesResult.data
+      ? balancesResult.data
+      : { generalWalletBalance: 0, availableWallet: 0, heldBalance: 0 }
+  const moneyActivity = activityResult.success && activityResult.data ? activityResult.data : []
   const recentReceipts = recentReceiptsResult.success && recentReceiptsResult.data ? recentReceiptsResult.data : []
-
-  // Map earnings to Ajo records structure
-  const ajoRecords = earningRecords.map((earning) => ({
-    id: earning.id,
-    contributionAmount: Number(earning.contributionAmount),
-    totalParticipants: earning.totalParticipants,
-    duration: earning.duration,
-    frequency: earning.frequency,
-    payoutPosition: earning.payoutPosition,
-    netPayoutAmount: Number(earning.netPayoutAmount),
-    status: earning.status,
-  }))
 
   return (
     <div className="w-[95%] sm:w-[90%] mx-auto py-6 max-w-5xl">
@@ -111,7 +90,7 @@ const UserPage = async ({ params }: PageProps) => {
         walletBalance={balances.availableWallet}
         heldBalance={balances.heldBalance}
         ajoRecords={ajoRecords}
-        transactions={transactions}
+        moneyActivity={moneyActivity}
         recentReceipts={recentReceipts}
         hasBankAccounts={(member.bankAccounts || []).length > 0}
         hasNextOfKin={member.nextOfKin !== null}

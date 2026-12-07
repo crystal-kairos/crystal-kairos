@@ -306,6 +306,7 @@ export const sendPolicyUpdateDraftAction = async (input: {
   templateId?: string | null
   confirmed: boolean
   expectedRecipientCount?: number
+  expectedUpdatedAt?: string
 }) => {
   try {
     const actor = await requirePermission(AdminPermission.POLICY_NOTICES_MANAGE)
@@ -317,6 +318,7 @@ export const sendPolicyUpdateDraftAction = async (input: {
         templateId: z.string().uuid().nullable().optional(),
         confirmed: z.boolean(),
         expectedRecipientCount: z.number().int().min(0).optional(),
+        expectedUpdatedAt: z.string().datetime().optional(),
       })
       .parse(input)
 
@@ -328,6 +330,7 @@ export const sendPolicyUpdateDraftAction = async (input: {
       templateId: parsed.templateId,
       confirmed: parsed.confirmed,
       expectedRecipientCount: parsed.expectedRecipientCount,
+      expectedUpdatedAt: parsed.expectedUpdatedAt,
     })
 
     revalidatePolicyUpdates(parsed.id)

@@ -71,7 +71,6 @@ export const onMembershipRejected = async (userId: string, reason: string) => {
 export const onMembershipApproved = async (
   userId: string,
   membershipNumber: string,
-  tier: string,
   token: string,
 ) => {
   const appUrl = getRequiredEnv('NEXT_PUBLIC_APP_URL')
@@ -94,7 +93,6 @@ export const onMembershipApproved = async (
       memberName: user.name,
       email: user.email,
       membershipNumber,
-      tier,
       setPasswordUrl: passwordUrl,
       appUrl,
     },

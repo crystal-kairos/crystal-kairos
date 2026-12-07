@@ -44,6 +44,22 @@ Crystal Kairos uses **Resend** for transactional email delivery.
 - A GitHub Actions workflow (`.github/workflows/scheduler.yml`) calls it daily and hourly. Setup, job order and
   monitoring: [`docs/operations/scheduler.md`](docs/operations/scheduler.md).
 
+## Database, seed and data tools (P5-04)
+
+- Schema changes are **forward migrations** (`prisma/migrations`, applied by `prisma migrate deploy` in the build).
+  Legacy prototype tables were moved to the `legacy_archive` schema, which the app does not read.
+- `pnpm db:seed` fills a **local, fresh** database with safe example configuration only: the OWNER and one ADMIN
+  (no passwords — the seed prints one-time set-password links), default society settings, an inactive placeholder
+  receiving account, example loan term rates (1–12 months), an example savings plan and one e-ajo group with a slot
+  policy for every slot. It never creates members or money, refuses `NODE_ENV=production` and refuses a non-local
+  database unless `SEED_ALLOW_REMOTE=1`.
+- `pnpm import:members` imports existing members and wallet opening balances from CSV (dry run by default, OWNER
+  approval, idempotent): [`docs/operations/member-import.md`](docs/operations/member-import.md).
+- `pnpm reconcile:ledger` prints the trial balance and compares an import file with the ledger; `pnpm invariants:check`
+  runs the financial invariants (read-only; exit 1 on any violation). Both belong to the pre-release checklist.
+- Backups and the restore drill: [`docs/operations/backup-restore.md`](docs/operations/backup-restore.md).
+- `scratch/` holds manual developer scripts, not tests (see `scratch/README.md`); the test suites are in `tests/`.
+
 ## Deploy on Vercel
 
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.

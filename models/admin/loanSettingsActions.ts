@@ -2,7 +2,7 @@
 
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
-import { AdminPermission, PenaltyCapType, PolicyUpdateStatus } from '@/generated/prisma/enums'
+import { AdminPermission, PenaltyCapType, PolicyUpdateStatus, UserRole } from '@/generated/prisma/enums'
 import {
   requireAuthenticatedSession,
   requirePermission,
@@ -57,10 +57,15 @@ export const getLoanTermRatesAction = async () => {
     await ensureDefaultRatesSeeded(user.id)
 
     const activeRates = await getActiveLoanTermRates()
-    const openDraft = await prisma.policyUpdateDraft.findFirst({
-      where: { status: PolicyUpdateStatus.DRAFT },
-      orderBy: { createdAt: 'desc' },
-    })
+    // Unsent policy-update drafts are internal: only staff see them (this action is callable by
+    // any signed-in user, members included).
+    const isStaff = user.role === UserRole.OWNER || user.role === UserRole.ADMIN
+    const openDraft = isStaff
+      ? await prisma.policyUpdateDraft.findFirst({
+          where: { status: PolicyUpdateStatus.DRAFT },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null
 
     return {
       success: true,
@@ -147,70 +152,6 @@ export const saveLoanTermRateAction = async (data: {
       code: err.code,
       fieldErrors: err.fieldErrors,
       correlationId: err.correlationId,
-    }
-  }
-}
-
-// Backward compatibility for existing callers
-export const getLoanSettingsAction = async () => {
-  try {
-    await requireAuthenticatedSession()
-    const res = await getLoanTermRatesAction()
-    if (res.success && res.data && res.data.rates.length > 0) {
-      return {
-        success: true,
-        data: {
-          interestRate: res.data.rates[0].monthlyInterestPercent,
-          rates: res.data.rates,
-          openDraft: res.data.openDraft,
-        },
-      }
-    }
-    return { success: true, data: { interestRate: 5.0, rates: [] } }
-  } catch (error: unknown) {
-    const err = toActionErrorResult(error, {
-      actionName: 'getLoanSettingsAction',
-      fallbackMessage: 'Failed to fetch loan settings',
-    })
-    return {
-      success: false,
-      error: err.error,
-      code: err.code,
-    }
-  }
-}
-
-export const updateLoanSettingsAction = async (interestRate: number) => {
-  try {
-    const actor = await requirePermission(AdminPermission.LOAN_SETTINGS_MANAGE)
-    const today = toLagosDateString(new Date())
-
-    // Update duration 1 month
-    await setLoanTermRate(actor.id, {
-      durationMonths: 1,
-      monthlyInterestPercent: interestRate,
-      latePenaltyDailyPercent: 0.5,
-      penaltyCapType: PenaltyCapType.PERCENT_OF_PRINCIPAL,
-      penaltyCapValue: 10.0,
-      effectiveFrom: today,
-    })
-
-    try {
-      revalidatePath('/admin/loans')
-      revalidatePath('/admin/loans/settings')
-      revalidatePath('/admin/policy-updates')
-    } catch {}
-
-    return { success: true, data: { interestRate } }
-  } catch (error: unknown) {
-    const err = toActionErrorResult(error, {
-      actionName: 'updateLoanSettingsAction',
-      fallbackMessage: 'Failed to update loan settings',
-    })
-    return {
-      success: false,
-      error: err.error,
-      code: err.code,
     }
   }
 }

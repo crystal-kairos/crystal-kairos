@@ -222,6 +222,8 @@ Formal cooperative membership status and sequencing.
   - `status`: `MembershipStatus` `@default(PENDING)` (`PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`)
   - `interests`: `MembershipInterest[]`
   - `sourceOfIncome`: `String[]`
+  - *(P5-04 removed the legacy `tier` column and the `MembershipTier` enum; old values are kept in
+    `legacy_archive.membership_tiers`.)*
   - `referralName`: `String?`
   - `referralPhoneNumber`: `String?`
   - `approvedAt`: `DateTime?`
@@ -1255,6 +1257,39 @@ every batch, deleted at the end of the call; it expires by itself (budget + 60 s
 
 ---
 
+### 3.11 Domain: Pre-launch Member Import (P5-04)
+
+#### 3.11.1 `ImportBatch` (`import_batches`)
+One owner-approved, applied import run (dry runs write nothing).
+- **Fields:** `id`, `sourceSystem` (label of the source records), `approvalHash` (sha256 over the label and both
+  files — the owner approves exactly this value), `membersFileSha256`, `balancesFileSha256?`, `approvedById` (the
+  OWNER), `summary` (`Json`: counts, source vs imported totals), `createdAt`.
+- **Relations:** `approvedBy`: `User` (`onDelete: Restrict`), `records`: `ImportedRecord[]`.
+- **Indexes:** `[sourceSystem]`.
+
+#### 3.11.2 `ImportedRecord` (`imported_records`)
+Traceability from a source row to what it created.
+- **Fields:** `id`, `batchId`, `sourceSystem`, `sourceKind` (`MEMBER` | `OPENING_BALANCE`), `sourceRowId`,
+  `entityType` (`User` | `JournalEntry`), `entityId`, `createdAt`.
+- **Relations:** `batch`: `ImportBatch` (`onDelete: Restrict`).
+- **Constraints:** unique `[sourceSystem, sourceKind, sourceRowId]` — the idempotency key of the import; index
+  `[entityType, entityId]`.
+- Opening balances are journal entries `opening-balance:{sourceSystem}:{sourceRowId}` (`sourceType`
+  `OPENING_BALANCE`): Dr `OPENING_BALANCE_EQUITY` / Cr `MEMBER_WALLET_LIABILITY` (member), dated on the row's
+  `as_of`, posted by the approving OWNER. Format and procedure: `docs/operations/member-import.md`.
+
+### 3.12 Removed legacy models (P5-04)
+
+`Transaction` (+ enums `TransactionType`, `TransactionStatus`, `TransactionCategory`), the single-user `EAjo`,
+`AjoFeeConfig`, the `LoanSettings` singleton, `Membership.tier` (+ `MembershipTier`) and the free-text
+`guarantorName`/`guarantorPhoneNumber`/`bankName`/`accountNumber`/`accountName` columns of `EAjoMember` were removed
+from the Prisma schema by the forward migration `p5_04_remove_legacy_models`. Nothing was deleted: the tables (with
+their enums) were moved into the `legacy_archive` PostgreSQL schema, which Prisma does not manage, and the dropped
+columns' values were copied to `legacy_archive.membership_tiers` and `legacy_archive.e_ajo_member_legacy_fields`. The
+app never reads `legacy_archive`; the owner may drop it after launch.
+
+---
+
 ## 4. PostgreSQL Raw-SQL `CHECK` Constraints Registry
 
 The database engine enforces mathematical and structural invariants through raw-SQL `CHECK` constraints added in the migration. Application code must never be the sole line of defense.
@@ -1393,25 +1428,15 @@ CREATE UNIQUE INDEX member_settlement_cases_one_per_member
 
 ---
 
-## 6. Database Migration Strategy: Deliberate Re-baseline (A-24)
+## 6. Database Migration Strategy: Forward Migrations (OQ-09 resolved)
 
-### 6.1 Rationale for Re-baseline
-The Crystal Kairos application is in **active pre-launch development** with no real production members or financial history (Revision 2, §0). The current database schema contains several critical structural flaws inherited from early prototypes:
-1. Legacy models (`EAjo`, `AjoFeeConfig`, `Transaction`, `LoanSettings`) violate Revision 2 core requirements.
-2. Financial tables currently use `onDelete: Cascade` and `SetNull` (which silently orphans financial history upon user changes).
-3. Precision is missing on money columns (`Savings.currentBalance`, `accruedInterest`, `totalDeposited`, `Loan.outstandingBalance`).
-4. Date-only fields are stored as full timestamps rather than `@db.Date`, creating timezone offset hazards.
+The re-baseline proposed here (A-24) was **not** done: the schema was reshaped with forward migrations from P2-01
+on, and the owner confirmed forward migrations for P5-04 (OQ-09, 2026-12-07) because every deployment, previews
+included, runs `prisma migrate deploy` and a re-baseline would need each deployed database reset by hand.
 
-Generating dozens of incremental `ALTER TABLE` migrations to reshape these prototype tables will create fragile, bloat-prone migration scripts that are difficult to verify.
-
-### 6.2 Recommended Path: One Deliberate Re-baseline (A-24)
-As specified in **Assumption A-24**, the recommended migration strategy is:
-1. Maintain existing migrations up through Phase 1 (`fix/p1-01` through `fix/p1-08`).
-2. In PR **P2-01**, execute a deliberate re-baseline:
-   - Squash/replace the schema migrations with a single comprehensive, clean baseline migration.
-   - Include all Postgres raw-SQL `CHECK` constraints, unique sequence definitions (`CK-000001`), and index definitions.
-   - Run clean-database verification (`prisma migrate reset` / deploy on a fresh test database).
-3. If the owner specifically requires forward migrations instead, PR P2-01 can generate additive migrations; however, this is strongly discouraged due to schema technical debt.
+Rules (CLAUDE.md "Database migrations"): a pushed migration is never renamed, edited or deleted; mistakes are fixed
+with a new migration; SQL is written to be re-runnable; a fresh database must deploy every migration and leave an
+empty `prisma migrate diff`. Legacy tables are archived (moved to `legacy_archive`), not dropped (§3.12).
 
 ---
 
@@ -1428,4 +1453,5 @@ Items requiring explicit owner or accountant signoff prior to P2-01 execution ar
 - **OQ-06:** E-Ajo Slot Assignment & Multi-Member Slots
 - **OQ-07:** Cancellation of Participant Prior to Payout
 - **OQ-08:** Authority for Overriding Duplicate Phone or Bank Account
-- **OQ-09:** Re-baseline of Database Migrations vs Forward Migrations
+- **OQ-09:** Re-baseline of Database Migrations vs Forward Migrations — resolved: forward migrations (P5-04)
+- **OQ-38:** What the pre-launch import brings in (P5-04)

@@ -8,11 +8,10 @@ import {
   MembershipStatus,
   LoanStatus,
   DisbursementStatus,
+  DisbursementPurpose,
   PaymentSubmissionStatus,
   ProfileChangeStatus,
   EAjoStatus,
-  TransactionStatus,
-  TransactionCategory,
   UserRole,
 } from '@/generated/prisma/enums'
 import {
@@ -30,6 +29,14 @@ import { maskAccountNumber } from '@/lib/domain/profile-change'
  * Fetches aggregate statistics and recent activity for the Admin Dashboard.
  * All queries run concurrently with explicit selects so near-live polling stays lightweight.
  */
+const PAYOUT_PURPOSE_LABEL: Record<DisbursementPurpose, string> = {
+  LOAN_DISBURSEMENT: 'Loan',
+  SAVINGS_PAYOUT: 'Savings',
+  EAJO_PAYOUT: 'Ajo',
+  WALLET_WITHDRAWAL: 'Wallet',
+  MEMBER_SETTLEMENT: 'Settlement',
+}
+
 export const getAdminDashboardStats = async () => {
   try {
     await requireStaffSession()
@@ -43,7 +50,7 @@ export const getAdminDashboardStats = async () => {
       pendingKycCount,
       pendingProfileChangesCount,
       recentSubmissions,
-      recentTransactions,
+      recentPayouts,
     ] = await Promise.all([
       // 1. Receipts waiting for review (P3-07: member PaymentSubmissions, not legacy transactions)
       prisma.paymentSubmission.count({
@@ -61,8 +68,8 @@ export const getAdminDashboardStats = async () => {
           membership: { status: MembershipStatus.APPROVED },
         },
       }),
-      // 4. Active Ajo Groups
-      prisma.eAjo.count({
+      // 4. Active e-ajo groups
+      prisma.eAjoGroup.count({
         where: { status: EAjoStatus.ACTIVE },
       }),
       // 5. Pending KYC Documents (Memberships awaiting approval)
@@ -90,29 +97,19 @@ export const getAdminDashboardStats = async () => {
           targets: { select: { targetType: true }, take: 1 },
         },
       }),
-      // 8. Recent legacy processed transactions
-      prisma.transaction.findMany({
-        where: {
-          status: {
-            in: [
-              TransactionStatus.CONFIRMED,
-              TransactionStatus.DISBURSED,
-              TransactionStatus.REJECTED,
-            ],
-          },
-        },
-        orderBy: { updatedAt: 'desc' },
+      // 8. Recent paid payouts (money out)
+      prisma.disbursement.findMany({
+        where: { status: DisbursementStatus.PAID },
+        orderBy: [{ disbursedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
         take: 5,
         select: {
           id: true,
+          disbursementNumber: true,
+          purpose: true,
           status: true,
-          category: true,
-          savingsId: true,
-          loanId: true,
-          eAjoId: true,
-          processedAt: true,
-          updatedAt: true,
-          processor: { select: { name: true } },
+          disbursedAt: true,
+          createdAt: true,
+          disbursedBy: { select: { name: true } },
         },
       }),
     ])
@@ -141,45 +138,16 @@ export const getAdminDashboardStats = async () => {
       }
     })
 
-    const transactionActions = recentTransactions.map((tx) => {
-      let actionLabel = ''
-      if (tx.status === TransactionStatus.CONFIRMED) {
-        actionLabel = 'Approved Receipt'
-      } else if (tx.status === TransactionStatus.DISBURSED) {
-        actionLabel = 'Processed Payout'
-      } else if (tx.status === TransactionStatus.REJECTED) {
-        actionLabel = 'Rejected Receipt'
-      }
+    const payoutActions = recentPayouts.map((d) => ({
+      id: d.id,
+      timestamp: d.disbursedAt || d.createdAt,
+      adminName: d.disbursedBy?.name || 'Admin',
+      action: 'Processed Payout',
+      target: `${PAYOUT_PURPOSE_LABEL[d.purpose]}: ${d.disbursementNumber}`,
+      status: d.status,
+    }))
 
-      let targetLabel = 'Transaction'
-      if (
-        tx.category === TransactionCategory.SAVINGS_DEPOSIT ||
-        tx.category === TransactionCategory.SAVINGS_WITHDRAWAL
-      ) {
-        targetLabel = `Savings: ${tx.savingsId ? tx.savingsId.substring(0, 8).toUpperCase() : 'Plan'}`
-      } else if (
-        tx.category === TransactionCategory.LOAN_DISBURSEMENT ||
-        tx.category === TransactionCategory.LOAN_REPAYMENT
-      ) {
-        targetLabel = `Loan: ${tx.loanId ? tx.loanId.substring(0, 8).toUpperCase() : 'Record'}`
-      } else if (
-        tx.category === TransactionCategory.AJO_CONTRIBUTION ||
-        tx.category === TransactionCategory.AJO_PAYOUT
-      ) {
-        targetLabel = `Ajo: ${tx.eAjoId ? tx.eAjoId.substring(0, 8).toUpperCase() : 'Group'}`
-      }
-
-      return {
-        id: tx.id,
-        timestamp: tx.processedAt || tx.updatedAt,
-        adminName: tx.processor?.name || 'System Auto',
-        action: actionLabel,
-        target: targetLabel,
-        status: tx.status,
-      }
-    })
-
-    const recentActions = [...submissionActions, ...transactionActions]
+    const recentActions = [...submissionActions, ...payoutActions]
       .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
       .slice(0, 5)
 

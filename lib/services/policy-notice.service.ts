@@ -55,12 +55,20 @@ import {
   type CampaignDetail,
   type CampaignPreviewResult,
 } from '@/features/notification/campaigns/campaign.service'
-import { campaignDedupeKey } from '@/features/notification/campaigns/rules'
 
 type DbClient = Prisma.TransactionClient | typeof prisma
 
 const IN_APP_NOTICE = 'You can also see this message under Notifications when you sign in.'
 const POLICY_DRAFT_LOCK_KEY = 'policy_update_draft'
+
+/**
+ * Serialises every writer of policy-update drafts (rate-change appends, edits, regeneration,
+ * discard and the send claim) so a rate change can never land on a draft that is being sent or
+ * discarded, nor be silently dropped from the copy that goes out.
+ */
+async function lockPolicyDrafts(tx: DbClient): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${POLICY_DRAFT_LOCK_KEY}))`
+}
 
 export interface OpenPolicyDraftSummary {
   id: string
@@ -131,7 +139,7 @@ export async function appendPolicyUpdateDraft(
   actorId?: string | null,
 ): Promise<{ id: string; changesCount: number }> {
   // Serialize concurrent rate edits so multiple changes in one sitting land on one draft.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${POLICY_DRAFT_LOCK_KEY}))`
+  await lockPolicyDrafts(tx)
 
   const existingDraft = await tx.policyUpdateDraft.findFirst({
     where: { status: PolicyUpdateStatus.DRAFT },
@@ -408,6 +416,7 @@ export async function updatePolicyUpdateDraft(params: {
   const now = new Date()
 
   return prisma.$transaction(async (tx) => {
+    await lockPolicyDrafts(tx)
     const existing = await tx.policyUpdateDraft.findUnique({ where: { id: params.draftId } })
     if (!existing) {
       throw new AppError('NOT_FOUND', 'Policy update draft not found.', { statusCode: 404 })
@@ -478,6 +487,7 @@ export async function regeneratePolicyUpdateDraftCopy(params: {
   draftId: string
 }): Promise<{ id: string; title: string; bodyText: string; updatedAt: string }> {
   return prisma.$transaction(async (tx) => {
+    await lockPolicyDrafts(tx)
     const existing = await tx.policyUpdateDraft.findUnique({ where: { id: params.draftId } })
     if (!existing) {
       throw new AppError('NOT_FOUND', 'Policy update draft not found.', { statusCode: 404 })
@@ -653,6 +663,7 @@ export async function discardPolicyUpdateDraft(params: {
   const now = new Date()
 
   return prisma.$transaction(async (tx) => {
+    await lockPolicyDrafts(tx)
     const existing = await tx.policyUpdateDraft.findUnique({ where: { id: params.draftId } })
     if (!existing) {
       throw new AppError('NOT_FOUND', 'Policy update draft not found.', { statusCode: 404 })
@@ -718,6 +729,8 @@ export async function sendPolicyUpdateDraft(params: {
   templateId?: string | null
   confirmed: boolean
   expectedRecipientCount?: number
+  /** `updatedAt` of the draft the admin reviewed; a later rate change or edit makes the send stale. */
+  expectedUpdatedAt?: string
   deferEmailDispatch?: boolean
 }): Promise<SendPolicyUpdateResult> {
   if (!params.confirmed) {
@@ -783,24 +796,38 @@ export async function sendPolicyUpdateDraft(params: {
   const sentAt = new Date()
   const bodyHtml = renderSafeDraftHtml(checked.bodyText)
 
-  // Atomic conditional claim: only one caller can transition DRAFT → SENT.
-  const claimed = await prisma.policyUpdateDraft.updateMany({
-    where: { id: params.draftId, status: PolicyUpdateStatus.DRAFT },
-    data: {
-      status: PolicyUpdateStatus.SENT,
-      title: checked.title,
-      bodyText: checked.bodyText,
-      bodyHtml,
-      templateId,
-      sentAt,
-      sentById: params.actor.id,
-      recipientCount: expansion.recipients.length,
-    },
+  // Atomic conditional claim: only one caller can transition DRAFT → SENT, and only for the
+  // version of the draft that was reviewed. A rate change appended (or an edit saved) after the
+  // admin loaded the draft changes `updatedAt`, so the send is refused instead of announcing a
+  // copy that leaves that change out while closing the draft that records it.
+  const reviewedUpdatedAt = params.expectedUpdatedAt
+    ? new Date(params.expectedUpdatedAt)
+    : existing.updatedAt
+  if (Number.isNaN(reviewedUpdatedAt.getTime())) {
+    throw new AppError('VALIDATION_ERROR', 'Invalid draft version.', { statusCode: 400 })
+  }
+  const claimed = await prisma.$transaction(async (tx) => {
+    await lockPolicyDrafts(tx)
+    return tx.policyUpdateDraft.updateMany({
+      where: { id: params.draftId, status: PolicyUpdateStatus.DRAFT, updatedAt: reviewedUpdatedAt },
+      data: {
+        status: PolicyUpdateStatus.SENT,
+        title: checked.title,
+        bodyText: checked.bodyText,
+        bodyHtml,
+        templateId,
+        sentAt,
+        sentById: params.actor.id,
+        recipientCount: expansion.recipients.length,
+      },
+    })
   })
   if (claimed.count !== 1) {
-    throw new AppError('STALE_STATE', 'This policy update draft was already sent or discarded.', {
-      statusCode: 409,
-    })
+    throw new AppError(
+      'STALE_STATE',
+      'This policy update draft was changed, sent or discarded since you opened it. Reload and review it again.',
+      { statusCode: 409 },
+    )
   }
 
   const eventDedupeKey = `policy-update:${params.draftId}`
@@ -859,24 +886,22 @@ export async function sendPolicyUpdateDraft(params: {
       sentAt: sentAt.toISOString(),
     }
   } catch (error) {
-    // Only revert DRAFT status if zero notifications were created for this draft's dedupe key.
-    const dedupeKey = campaignDedupeKey('', eventDedupeKey)
-    const createdRows = await prisma.notification
-      .count({ where: { dedupeKey } })
-      .catch(() => 1)
-    if (createdRows === 0) {
-      await prisma.policyUpdateDraft
-        .updateMany({
-          where: { id: params.draftId, status: PolicyUpdateStatus.SENT, campaignId: null },
-          data: {
-            status: PolicyUpdateStatus.DRAFT,
-            sentAt: null,
-            sentById: null,
-            recipientCount: null,
-          },
-        })
-        .catch(() => undefined)
-    }
+    // Put the draft back to DRAFT so the admin can send it again. This is safe even when some
+    // recipients were already notified: notification rows are unique per
+    // (dedupeKey, recipient, channel) and every attempt uses the same `policy-update:<draftId>`
+    // key, so a re-send only reaches the members the failed attempt missed. Leaving the draft
+    // SENT without a campaign would strand the remaining members with no way to finish the send.
+    await prisma.policyUpdateDraft
+      .updateMany({
+        where: { id: params.draftId, status: PolicyUpdateStatus.SENT, campaignId: null },
+        data: {
+          status: PolicyUpdateStatus.DRAFT,
+          sentAt: null,
+          sentById: null,
+          recipientCount: null,
+        },
+      })
+      .catch(() => undefined)
     throw error
   }
 }

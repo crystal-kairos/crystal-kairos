@@ -9,7 +9,7 @@ export interface InvariantCheckResult {
 
 /**
  * Checks database invariants required by the Crystal Kairos security & domain specification:
- * - D-15: No user with role OWNER or ADMIN may hold Membership, Savings, Loan, EAjoMember, or EAjo records.
+ * - D-15: No user with role OWNER or ADMIN may hold Membership, Savings, Loan or EAjoMember records.
  * - At most one user may hold role OWNER.
  * - A-22: Unique normalised phone numbers and bank accounts across active members.
  */
@@ -33,7 +33,6 @@ export async function checkSystemInvariants(
       savings: { select: { id: true }, take: 1 },
       loans: { select: { id: true }, take: 1 },
       eAjoMembers: { select: { id: true }, take: 1 },
-      eAjo: { select: { id: true }, take: 1 },
     },
   })
 
@@ -60,10 +59,7 @@ export async function checkSystemInvariants(
         `D-15 violation: Staff user ${staff.email} (${staff.role}) has Loan record(s).`,
       )
     }
-    if (
-      (staff.eAjoMembers && staff.eAjoMembers.length > 0) ||
-      (staff.eAjo && staff.eAjo.length > 0)
-    ) {
+    if (staff.eAjoMembers && staff.eAjoMembers.length > 0) {
       violations.push(
         `D-15 violation: Staff user ${staff.email} (${staff.role}) has E-Ajo record(s).`,
       )

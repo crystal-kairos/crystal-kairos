@@ -38,7 +38,6 @@ interface InMemoryUser {
   savings: { id: string }[]
   loans: { id: string }[]
   eAjoMembers: { id: string }[]
-  eAjo: { id: string }[]
 }
 
 interface InMemoryGrant {
@@ -112,7 +111,6 @@ function createInMemoryAuthzDb() {
             savings: [],
             loans: [],
             eAjoMembers: [],
-            eAjo: [],
           }
           users.set(created.id, created)
           return { ...created, createdAt: new Date() }
@@ -230,7 +228,6 @@ describe('permission-based admin access integration (P1-03)', () => {
       savings: [],
       loans: [],
       eAjoMembers: [],
-      eAjo: [],
     })
 
     memDb.users.set('admin-loans-read', {
@@ -245,7 +242,6 @@ describe('permission-based admin access integration (P1-03)', () => {
       savings: [],
       loans: [],
       eAjoMembers: [],
-      eAjo: [],
     })
 
     memDb.grants.set(`admin-loans-read:${AdminPermission.LOANS_READ}`, {
@@ -267,7 +263,6 @@ describe('permission-based admin access integration (P1-03)', () => {
       savings: [],
       loans: [],
       eAjoMembers: [],
-      eAjo: [],
     })
   })
 
