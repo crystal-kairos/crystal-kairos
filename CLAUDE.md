@@ -57,6 +57,12 @@ session, then the relevant section of the implementation guide.
     `.pdf`); the admin loan page shows "Pay the loan to" (primary, else oldest account; full number only with
     `LOANS_DISBURSE`) and the member's application/offer screens name the payout account (`getLoanPayoutAccount`);
     unauthorized page buttons stacked; staff-creation form opts out of password-manager autofill.
+  - Fix `fix/wallet-apply-confirmation` (owner decision 2026-12-07, from the P5-01 review): every member wallet payment
+    (loan, loan fee, e-ajo month, savings) asks for confirmation in `WalletApplyConfirmDialog`
+    (`components/wallet/`) — when the amount needed is ≥ the available wallet the whole wallet is applied, otherwise only
+    the amount needed (`describeWalletApplication`, `lib/domain/wallet-apply.ts`). `applyWallet` in `MEMBER` mode with
+    per-target amounts but no total is now capped at those amounts (a smaller wallet is applied in full) instead of
+    spending the whole wallet.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 
