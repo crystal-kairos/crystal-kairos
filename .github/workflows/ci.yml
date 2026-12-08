@@ -71,3 +71,62 @@ jobs:
         run: pnpm reconcile:ledger
       - name: Unit tests
         run: pnpm vitest run tests/unit
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: crystal_kairos_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TZ: Africa/Lagos
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/crystal_kairos_test?schema=public
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/crystal_kairos_test?schema=public
+      AUTH_SECRET: ci-only-auth-secret-0000000000000000000000000000
+      NEXTAUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      E2E_BASE_URL: http://localhost:3000
+      E2E_TEST_PASSWORD: E2eTestPass!2026
+      CLOUDINARY_CLOUD_NAME: ci-cloud
+      CLOUDINARY_API_KEY: ci-api-key
+      CLOUDINARY_API_SECRET: ci-api-secret
+      CLOUDINARY_BASE_FOLDER: crystal-kairos
+      RESEND_API_KEY: re_ci_dummy_key
+      EMAIL_FROM_ADDRESS: ci@example.test
+      EMAIL_FROM_NAME: Crystal Kairos CI
+      MFA_ENCRYPTION_KEY: Y2ktb25seS1tZmEta2V5LTAwMDAwMDAwMDAwMDAwMDA=
+      CRON_SECRET: ci-only-cron-secret-0123456789abcdef0123456789
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Deploy migrations to fresh E2E database
+        run: pnpm prisma migrate deploy
+      - name: Build application
+        run: pnpm exec next build
+      - name: Install Playwright Chromium browser
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Run Playwright browser E2E suite
+        run: pnpm exec playwright test
+      - name: Verify financial invariants after E2E suite
+        run: pnpm invariants:check
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
