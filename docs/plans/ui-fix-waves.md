@@ -586,13 +586,21 @@ which are merged by now.
 
 (Each step adds its hand-over notes here in its own PR.)
 
+- **UF-03 → UF-06 / UF-04 / UF-07:** `lib/domain/audit-classification.ts` exports
+  `classifyAuditAction(action)` (`'READ' | 'MUTATION' | 'AUTH'`), `READ_AUDIT_ACTIONS`,
+  `AUTH_AUDIT_ACTIONS`, `NON_MUTATION_AUDIT_ACTIONS`, and `getAuditActionFilterForClass('MUTATION')`
+  (`{ notIn: [...] }` for Prisma). `queryAuditEvents` accepts `classification` and searches by event
+  `id` as well as `correlationId`. `/admin/activity` reads `?q=&type=&outcome=&from=&to=&page=` from
+  the URL, so UF-06 dashboard rows can link directly to `/admin/activity?q=<correlationId or eventId>`.
+  UF-04's trusted-device codes and UF-07's `MEMBERS.EXPORTED` are already included in the classifier lists.
+
 ## Status
 
 | Step | Status | Notes |
 |---|---|---|
 | UF-01 | Not started | |
 | UF-02 | Not started | |
-| UF-03 | Not started | |
+| UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
 | UF-04 | Not started | |
 | UF-05 | Not started | |
 | UF-06 | Not started | |
