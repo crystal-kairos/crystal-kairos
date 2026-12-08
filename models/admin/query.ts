@@ -12,7 +12,8 @@ import {
   PaymentSubmissionStatus,
   ProfileChangeStatus,
   EAjoStatus,
-  UserRole,
+  SavingsStatus,
+  SavingsType,
 } from '@/generated/prisma/enums'
 import {
   AuthzError,
@@ -24,6 +25,7 @@ import { queryAuditEvents, AuditQueryParams } from '@/lib/services/audit.service
 import { getLoanPlanById } from '@/models/loans/query'
 import { getLoanReviewContext } from '@/lib/services/loans.service'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
+import { normalisePage, pageMeta } from '@/lib/domain/pagination'
 
 /**
  * Fetches aggregate statistics and recent activity for the Admin Dashboard.
@@ -82,10 +84,13 @@ export const getAdminDashboardStats = async () => {
       }),
       // 7. Recent reviewed payment submissions (modern P2-07/P3-07 receipt decisions)
       prisma.paymentSubmission.findMany({
+        // Decisions always set confirmedAt (also on rejection); filtering out NULL lets the
+        // confirmedAt index return the newest first without sorting the table (P5-03).
         where: {
           status: { in: [PaymentSubmissionStatus.CONFIRMED, PaymentSubmissionStatus.REJECTED] },
+          confirmedAt: { not: null },
         },
-        orderBy: [{ confirmedAt: { sort: 'desc', nulls: 'last' } }, { submittedAt: 'desc' }],
+        orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
         take: 5,
         select: {
           id: true,
@@ -276,64 +281,22 @@ export const getAllEAjoGroups = async () => {
 }
 
 
-/**
- * Fetches all pending member applications across all groups
- */
-export const getPendingEAjoApplications = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.EAJO_READ,
-      AdminPermission.EAJO_MANAGE,
-    ])
-
-    const applications = await prisma.eAjoMember.findMany({
-      where: { status: 'PENDING' },
-      orderBy: { createdAt: 'asc' },
-      include: {
-        user: { select: { id: true, name: true, email: true } },
-        group: {
-          select: {
-            id: true,
-            title: true,
-            contributionAmount: true,
-            duration: true,
-          },
-        },
-      },
-    })
-
-    const serialized = applications.map((a) => ({
-      ...a,
-      feePercentage: Number(a.feePercentage),
-      feeAmount: Number(a.feeAmount),
-      totalExpectedPayout: Number(a.totalExpectedPayout),
-      netPayoutAmount: Number(a.netPayoutAmount),
-      currentBalance: Number(a.currentBalance),
-      totalContributed: Number(a.totalContributed),
-      group: {
-        ...a.group,
-        contributionAmount: Number(a.group.contributionAmount),
-      },
-    }))
-
-    return { success: true, data: serialized }
-  } catch (error) {
-    console.error('Error fetching pending eAjo applications:', error)
-    return {
-      success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : 'Failed to fetch pending applications.',
-    }
-  }
-}
-
 // ============================================
 // ADMIN LOANS QUERIES
 // ============================================
 
-export const getAllLoansQuery = async (filters?: { status?: LoanStatus }) => {
+export interface AdminLoansPageParams {
+  status?: string | null
+  search?: string | null
+  page?: number | string | null
+  pageSize?: number | string | null
+}
+
+/**
+ * One page of loans for the admin Loans page (P5-03): status and member search are applied in the
+ * database, newest first with the id as tie-breaker, plus per-status counts for the summary cards.
+ */
+export const getAllLoansQuery = async (params: AdminLoansPageParams = {}) => {
   try {
     await requireAnyPermission([
       AdminPermission.LOANS_READ,
@@ -342,26 +305,69 @@ export const getAllLoansQuery = async (filters?: { status?: LoanStatus }) => {
       AdminPermission.LOAN_SETTINGS_MANAGE,
     ])
 
-    const loans = await prisma.loan.findMany({
-      where: filters?.status ? { status: filters.status } : undefined,
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: { select: { id: true, name: true, email: true, photoUrl: true } },
+    const status = Object.values(LoanStatus).includes(params.status as LoanStatus)
+      ? (params.status as LoanStatus)
+      : undefined
+    const q = typeof params.search === 'string' ? params.search.trim().slice(0, 100) : ''
+    const window = normalisePage(params, { defaultPageSize: 20, maxPageSize: 50 })
+    const where: Prisma.LoanWhereInput = {
+      ...(status ? { status } : {}),
+      ...(q
+        ? {
+            user: {
+              OR: [
+                { name: { contains: q, mode: 'insensitive' } },
+                { email: { contains: q, mode: 'insensitive' } },
+                { membership: { membershipNumber: { contains: q, mode: 'insensitive' } } },
+              ],
+            },
+          }
+        : {}),
+    }
+
+    const [loans, total, byStatus] = await Promise.all([
+      prisma.loan.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: window.skip,
+        take: window.take,
+        select: {
+          id: true,
+          requestedAmount: true,
+          approvedAmount: true,
+          interestRate: true,
+          duration: true,
+          status: true,
+          requestedAt: true,
+          user: { select: { id: true, name: true, email: true, photoUrl: true } },
+        },
+      }),
+      prisma.loan.count({ where }),
+      prisma.loan.groupBy({ by: ['status'], _count: { _all: true } }),
+    ])
+
+    const counts: Partial<Record<LoanStatus, number>> = {}
+    for (const row of byStatus) counts[row.status] = row._count._all
+
+    return {
+      success: true,
+      data: {
+        items: loans.map((loan) => ({
+          ...loan,
+          requestedAmount: Number(loan.requestedAmount),
+          approvedAmount: loan.approvedAmount ? Number(loan.approvedAmount) : null,
+          interestRate: Number(loan.interestRate),
+        })),
+        meta: pageMeta(total, window),
+        status: status ?? null,
+        search: q,
+        counts: {
+          all: byStatus.reduce((sum, r) => sum + r._count._all, 0),
+          active: counts.ACTIVE ?? 0,
+          pending: counts.PENDING ?? 0,
+        },
       },
-    })
-
-    const serialized = loans.map((loan) => ({
-      ...loan,
-      requestedAmount: Number(loan.requestedAmount),
-      approvedAmount: loan.approvedAmount ? Number(loan.approvedAmount) : null,
-      interestRate: Number(loan.interestRate),
-      applicationFee: Number(loan.applicationFee),
-      outstandingBalance: Number(loan.outstandingBalance),
-      totalRepaid: Number(loan.totalRepaid),
-      defaultPenalty: Number(loan.defaultPenalty),
-    }))
-
-    return { success: true, data: serialized }
+    }
   } catch (error) {
     console.error('Error fetching admin loans:', error)
     return {
@@ -534,10 +540,18 @@ export const getAllSavingsProducts = async () => {
   }
 }
 
+export interface AdminSavingsPageParams {
+  status?: string | null
+  search?: string | null
+  page?: number | string | null
+  pageSize?: number | string | null
+}
+
 /**
- * Fetches all user savings records for admin management
+ * One page of members' savings plans for the admin Savings page (P5-03): status and search (member
+ * name/email/username, plan type) run in the database, newest first with the id as tie-breaker.
  */
-export const getAllUserSavings = async () => {
+export const getAllUserSavings = async (params: AdminSavingsPageParams = {}) => {
   try {
     await requireAnyPermission([
       AdminPermission.SAVINGS_READ,
@@ -545,55 +559,66 @@ export const getAllUserSavings = async () => {
       AdminPermission.SAVINGS_PAYMENTS_REVIEW,
       AdminPermission.SAVINGS_PAYOUTS_MANAGE,
     ])
-    const savings = await prisma.savings.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        user: {
-          select: { name: true, email: true, username: true },
+    const status = Object.values(SavingsStatus).includes(params.status as SavingsStatus)
+      ? (params.status as SavingsStatus)
+      : undefined
+    const q = typeof params.search === 'string' ? params.search.trim().slice(0, 100) : ''
+    const window = normalisePage(params, { defaultPageSize: 20, maxPageSize: 50 })
+    const savingsTypes = Object.values(SavingsType).filter((t) => t.toLowerCase().includes(q.toLowerCase()))
+    const where: Prisma.SavingsWhereInput = {
+      ...(status ? { status } : {}),
+      ...(q
+        ? {
+            OR: [
+              { user: { name: { contains: q, mode: 'insensitive' } } },
+              { user: { email: { contains: q, mode: 'insensitive' } } },
+              { user: { username: { contains: q, mode: 'insensitive' } } },
+              ...(savingsTypes.length ? [{ savingsType: { in: savingsTypes } }] : []),
+            ],
+          }
+        : {}),
+    }
+
+    const [savings, total] = await Promise.all([
+      prisma.savings.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: window.skip,
+        take: window.take,
+        select: {
+          id: true,
+          savingsType: true,
+          status: true,
+          targetAmount: true,
+          currentBalance: true,
+          totalDeposited: true,
+          ratePercentSnapshot: true,
+          durationMonths: true,
+          createdAt: true,
+          user: { select: { name: true, email: true, username: true } },
         },
+      }),
+      prisma.savings.count({ where }),
+    ])
+
+    return {
+      success: true,
+      data: {
+        items: savings.map((s) => ({
+          ...s,
+          targetAmount: s.targetAmount ? Number(s.targetAmount) : null,
+          ratePercentSnapshot: Number(s.ratePercentSnapshot),
+          currentBalance: Number(s.currentBalance),
+          totalDeposited: Number(s.totalDeposited),
+        })),
+        meta: pageMeta(total, window),
+        status: status ?? null,
+        search: q,
       },
-    })
-
-    const serialized = savings.map((s) => ({
-      ...s,
-      targetAmount: s.targetAmount ? Number(s.targetAmount) : null,
-      ratePercentSnapshot: Number(s.ratePercentSnapshot),
-      currentBalance: Number(s.currentBalance),
-      totalDeposited: Number(s.totalDeposited),
-      withdrawalPrincipal: s.withdrawalPrincipal ? Number(s.withdrawalPrincipal) : null,
-      withdrawalInterest: s.withdrawalInterest ? Number(s.withdrawalInterest) : null,
-    }))
-
-    return { success: true, data: serialized }
+    }
   } catch (error) {
     console.error('Error fetching admin user savings:', error)
-    return { success: false, error: 'Failed to fetch user savings', data: [] }
-  }
-}
-
-export const getAllMembers = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.MEMBERS_READ,
-      AdminPermission.MEMBERS_CREATE,
-      AdminPermission.MEMBERS_APPROVE,
-      AdminPermission.LOANS_REVIEW,
-      AdminPermission.SAVINGS_MANAGE,
-      AdminPermission.EAJO_MANAGE,
-    ])
-    const members = await prisma.user.findMany({
-      where: { role: UserRole.USER },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-      },
-    })
-    return { success: true, data: members }
-  } catch (error) {
-    console.error('Error fetching members:', error)
-    return { success: false, error: 'Failed to fetch members', data: [] }
+    return { success: false, error: 'Failed to fetch user savings', data: null }
   }
 }
 
@@ -640,43 +665,6 @@ export const getOperationalLedgerBalances = async () => {
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Failed to fetch ledger balances',
-    }
-  }
-}
-
-/**
- * Fetches journal entries with pagination and optional filtering (§2.12).
- */
-export const getJournalEntries = async (filter?: {
-  memberId?: string
-  limit?: number
-}) => {
-  try {
-    await requireStaffSession()
-
-    const entries = await prisma.journalEntry.findMany({
-      where: filter?.memberId
-        ? {
-            lines: {
-              some: { memberId: filter.memberId },
-            },
-          }
-        : undefined,
-      include: {
-        lines: true,
-        postedBy: {
-          select: { id: true, name: true, email: true },
-        },
-      },
-      orderBy: { postedAt: 'desc' },
-      take: filter?.limit || 50,
-    })
-
-    return { success: true, data: entries }
-  } catch (error) {
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Failed to fetch journal entries',
     }
   }
 }

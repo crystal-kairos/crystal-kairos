@@ -1,6 +1,5 @@
 'use client'
 
-import { useState } from 'react'
 import {
   Table,
   TableBody,
@@ -12,6 +11,7 @@ import {
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { LinkPager } from '@/components/molecules/LinkPager'
 import { SavingsStatusBadge } from '@/components/savings/SavingsStatusBadge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -67,7 +67,23 @@ interface UserSavings {
 
 interface AdminSavingsClientProps {
   products: SavingsProduct[]
+  /** One page of members' plans, filtered on the server (P5-03). */
   userSavings: UserSavings[]
+  meta: { total: number; page: number; pageSize: number; totalPages: number }
+  statusFilter: string
+  search: string
+  loadError?: string | null
+}
+
+const PLAN_STATUS_FILTERS = ['ALL', 'PENDING', 'ACTIVE', 'MATURED', 'WITHDRAWAL_PENDING', 'WITHDRAWN', 'CANCELLED'] as const
+
+function savingsHref(status: string, search: string, page = 1) {
+  const params = new URLSearchParams()
+  if (status !== 'ALL') params.set('status', status)
+  if (search) params.set('q', search)
+  if (page > 1) params.set('page', String(page))
+  const qs = params.toString()
+  return qs ? `/admin/savings?${qs}` : '/admin/savings'
 }
 
 const getIcon = (name: string) => {
@@ -82,16 +98,13 @@ const getIcon = (name: string) => {
 export const AdminSavingsClient = ({
   products,
   userSavings,
+  meta,
+  statusFilter,
+  search,
+  loadError,
 }: AdminSavingsClientProps) => {
-  const [searchTerm, setSearchTerm] = useState('')
   const router = useRouter()
-
-  const filteredUserSavings = userSavings.filter(
-    (s) =>
-      s.user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.user.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.savingsType.toLowerCase().includes(searchTerm.toLowerCase()),
-  )
+  const filteredUserSavings = userSavings
 
   const handleToggleProduct = async (id: string, isActive: boolean) => {
     toast.promise(toggleSavingsProductStatusAction(id, isActive), {
@@ -134,15 +147,44 @@ export const AdminSavingsClient = ({
 
         <TabsContent value='user-savings' className='mt-6'>
           <Card className='border border-outline-variant/30 shadow-none p-4 rounded-xl'>
-            <div className='flex items-center gap-2 bg-surface-container/50 px-3 py-2 rounded-lg mb-4 max-w-sm border border-outline-variant/30 focus-within:ring-2 focus-within:ring-primary/20 transition-all'>
-              <Search className='w-4 h-4 text-muted-foreground shrink-0' />
-              <Input
-                placeholder='Search by member name, email or type...'
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className='border-0 bg-transparent shadow-none h-8 p-0 focus-visible:ring-0 placeholder:text-muted-foreground text-sm'
-              />
+            <div className='flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4'>
+              <div className='flex gap-1 overflow-x-auto pb-1 scrollbar-none'>
+                {PLAN_STATUS_FILTERS.map((status) => (
+                  <Link
+                    key={status}
+                    href={savingsHref(status, search)}
+                    aria-current={statusFilter === status ? 'page' : undefined}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 ${
+                      statusFilter === status ? 'bg-primary text-on-primary' : 'text-muted-foreground hover:bg-outline-variant/20'
+                    }`}
+                  >
+                    {status === 'ALL' ? 'All' : status.replace('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}
+                  </Link>
+                ))}
+              </div>
+              <form
+                action='/admin/savings'
+                method='get'
+                role='search'
+                className='flex items-center gap-2 bg-surface-container/50 px-3 py-2 rounded-lg max-w-sm w-full border border-outline-variant/30 focus-within:ring-2 focus-within:ring-primary/20 transition-all'
+              >
+                {statusFilter !== 'ALL' ? <input type='hidden' name='status' value={statusFilter} /> : null}
+                <Search className='w-4 h-4 text-muted-foreground shrink-0' />
+                <Input
+                  name='q'
+                  aria-label='Search savings plans'
+                  placeholder='Search member name, email or type, then press Enter'
+                  defaultValue={search}
+                  maxLength={100}
+                  className='border-0 bg-transparent shadow-none h-8 p-0 focus-visible:ring-0 placeholder:text-muted-foreground text-sm'
+                />
+              </form>
             </div>
+            {loadError ? (
+              <p role='alert' className='text-sm text-error mb-3'>
+                {loadError}
+              </p>
+            ) : null}
 
             <div className='rounded-md border border-outline-variant/30 overflow-hidden'>
               <Table>
@@ -215,6 +257,15 @@ export const AdminSavingsClient = ({
                   )}
                 </TableBody>
               </Table>
+            </div>
+            <div className='mt-4'>
+              <LinkPager
+                page={meta.page}
+                totalPages={meta.totalPages}
+                total={meta.total}
+                noun='plan(s)'
+                hrefFor={(p) => savingsHref(statusFilter, search, p)}
+              />
             </div>
           </Card>
         </TabsContent>

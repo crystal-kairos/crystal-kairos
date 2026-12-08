@@ -687,6 +687,20 @@ performance work (P5-03) waits for it.
     exists yet; `.github/workflows/scheduler.yml` is the only workflow); the restore drill is in
     `docs/operations/backup-restore.md`; `DROP SCHEMA legacy_archive` after launch is an owner decision.
 
+- **From P5-03 (query performance):**
+  - **Every new paged list** uses `normalisePage` / `pageMeta` / `pickSortField` from `lib/domain/pagination.ts` and ends
+    its `orderBy` with `{ id: <same direction> }`; date filters on timestamps use `instantRangeFilter` (date-only = Lagos day,
+    "to" inclusive). Server-paged admin pages put `?status=&q=&page=` in the URL and use `components/molecules/LinkPager.tsx`.
+  - `getAllLoansQuery(params)` and `getAllUserSavings(params)` now return `{ items, meta, … }` (one page), not arrays.
+    Removed unused whole-table queries: `getMembersLastMonth`, `getPendingApprovals`, `getPendingEAjoApplications`, admin
+    `getAllMembers`, `getJournalEntries`.
+  - Dashboard "latest decisions" and "recently confirmed" filter `confirmedAt IS NOT NULL` so the new `confirmedAt` index
+    serves them — keep that filter. Rejection must keep setting `confirmedAt`.
+  - **P5-02:** e2e for `/admin/loans` and `/admin/savings` should use the URL filters (search submits on Enter).
+  - **P5-05:** add re-running `scripts/perf/query-plans.sql` on a production-sized restore after schema migrations to the
+    release checklist (`docs/operations/performance.md`). Offset paging of the audit log grows with depth (page 200 ≈ 8 ms
+    at 500k events); keyset paging is the next step if it reaches millions of rows.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -713,7 +727,7 @@ performance work (P5-03) waits for it.
 | P4-07 | Done | Policy-update drafts & announcements (`lib/services/policy-notice.service.ts`, `lib/domain/policy-notice.ts`, `/admin/policy-updates`, `POLICY_NOTICES_MANAGE`), `policy-update` system email template (P4-03 editable), pending-draft banners on loan/savings rate pages, sends via P4-05 bulk pipeline with per-recipient retry; see hand-over notes |
 | P5-04 | Done | Legacy `Transaction`/`EAjo`/`AjoFeeConfig`/`LoanSettings`/tier removed by forward migration (tables moved to `legacy_archive`, OQ-09 resolved); dashboard/admin stats read the new models; safe seed (staff without passwords, settings, rates, example plan and e-ajo group); CSV member import with dry run, OWNER approval hash, `ImportedRecord` idempotency and wallet opening balances to `OPENING_BALANCE_EQUITY` (`pnpm import:members`), `pnpm reconcile:ledger`, runbooks `member-import.md`/`backup-restore.md`; OQ-38 open; see hand-over notes |
 | P5-02 | Not started | |
-| P5-03 | Not started | |
+| P5-03 | Done | Shared paging rules `lib/domain/pagination.ts` (clamped page/size, allow-listed sort, id tie-breaker, Lagos-day date ranges); admin loans and savings plans paged/filtered in the database (`LinkPager`); stable order on members, audit, receipts, reversals, withdrawals, campaigns, drafts; review-queue N+1 removed; 6 indexes verified with `EXPLAIN ANALYZE` (`p5_03_query_indexes`); synthetic volume + plans + pgbench polling scripts in `scripts/perf/`, results in `docs/operations/performance.md`; see hand-over notes |
 | P5-05 | Not started | |
 
 ## Stack and conventions

@@ -348,7 +348,7 @@ export async function listPaymentReviewQueue(
     db.paymentSubmission.findMany({
       where,
       include: submissionInclude,
-      orderBy: [{ submittedAt: 'asc' }, { submissionNumber: 'asc' }],
+      orderBy: [{ submittedAt: 'asc' }, { submissionNumber: 'asc' }, { id: 'asc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
@@ -361,8 +361,8 @@ export async function listPaymentReviewQueue(
     db.paymentSubmission.count({ where: allowedWhere }),
   ])
   const labels = await describeTargets(rows, db)
-  const items = []
-  for (const row of rows) items.push(await toQueueItem(row, labels, now, slaHours, db))
+  // Per-row duplicate/rejection lookups run concurrently (bounded by the page size), not one after another (P5-03).
+  const items = await Promise.all(rows.map((row) => toQueueItem(row, labels, now, slaHours, db)))
 
   return {
     items,
@@ -411,9 +411,15 @@ export async function listRecentlyConfirmed(
   const where: Prisma.PaymentSubmissionWhereInput = {
     AND: [
       { status: PaymentSubmissionStatus.CONFIRMED },
+      // Always set on confirmation; lets the confirmedAt index serve "newest first" (P5-03).
+      { confirmedAt: { not: null } },
       { payment: { isNot: null } },
       { targets: { some: {} } },
-      { targets: { every: { targetType: { in: allowed } } } },
+      // Only restrict by product when this reviewer cannot review every product: the "every"
+      // filter is an anti-join over all targets (P5-03).
+      ...(allowed.length < Object.keys(REVIEW_PERMISSION_BY_TARGET).length
+        ? [{ targets: { every: { targetType: { in: allowed } } } }]
+        : []),
       ...(q
         ? [
             {
@@ -437,7 +443,7 @@ export async function listRecentlyConfirmed(
         payment: { select: { id: true, paymentNumber: true, valueDate: true, status: true, totalConfirmedAmount: true } },
         confirmedBy: { select: { name: true } },
       },
-      orderBy: [{ confirmedAt: 'desc' }],
+      orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),

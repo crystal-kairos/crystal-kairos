@@ -263,7 +263,7 @@ export async function listPolicyUpdateDrafts(
   const [rows, total, openDraft] = await Promise.all([
     prisma.policyUpdateDraft.findMany({
       where,
-      orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+      orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {

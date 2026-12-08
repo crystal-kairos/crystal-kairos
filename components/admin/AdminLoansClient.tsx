@@ -1,7 +1,6 @@
 'use client'
 
 import { loanStatusLabel } from '../loans/loanDisplay'
-import { useState } from 'react'
 import Link from 'next/link'
 import {
   FileText,
@@ -17,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { LinkPager } from '@/components/molecules/LinkPager'
 
 interface AdminLoanItem {
   id: string
@@ -35,7 +35,13 @@ interface AdminLoanItem {
 }
 
 interface AdminLoansClientProps {
+  /** One page of loans, already filtered on the server (P5-03). */
   loans: AdminLoanItem[]
+  meta: { total: number; page: number; pageSize: number; totalPages: number }
+  /** Totals over all loans, independent of the filter. */
+  counts: { all: number; active: number; pending: number }
+  statusFilter: string
+  search: string
   /** Staff with LOAN_SETTINGS_MANAGE (and the owner) see the link to the loan rates settings. */
   canManageSettings?: boolean
 }
@@ -65,20 +71,24 @@ const STATUS_ICONS: Record<string, React.ElementType> = {
 const formatCurrency = (val: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0 }).format(val)
 
-export const AdminLoansClient = ({ loans, canManageSettings = false }: AdminLoansClientProps) => {
-  const [searchTerm, setSearchTerm] = useState('')
-  const [statusFilter, setStatusFilter] = useState('ALL')
+function loansHref(status: string, search: string, page = 1) {
+  const params = new URLSearchParams()
+  if (status !== 'ALL') params.set('status', status)
+  if (search) params.set('q', search)
+  if (page > 1) params.set('page', String(page))
+  const qs = params.toString()
+  return qs ? `/admin/loans?${qs}` : '/admin/loans'
+}
 
-  const filteredLoans = loans.filter((loan) => {
-    const matchesSearch =
-      loan.user.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      loan.user.email.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === 'ALL' || loan.status === statusFilter
-    return matchesSearch && matchesStatus
-  })
-
-  const pendingCount = loans.filter(l => l.status === 'PENDING').length
-  const activeCount = loans.filter(l => l.status === 'ACTIVE').length
+export const AdminLoansClient = ({
+  loans,
+  meta,
+  counts,
+  statusFilter,
+  search,
+  canManageSettings = false,
+}: AdminLoansClientProps) => {
+  const filteredLoans = loans
 
   return (
     <div className="flex flex-col gap-6 max-w-6xl mx-auto py-6">
@@ -102,9 +112,9 @@ export const AdminLoansClient = ({ loans, canManageSettings = false }: AdminLoan
       {/* Summary stats */}
       <div className="grid grid-cols-3 gap-4">
         {[
-          { label: 'Total Requests', value: loans.length, icon: FileText },
-          { label: 'Active Loans', value: activeCount, icon: TrendingUp },
-          { label: 'Pending Approval', value: pendingCount, icon: Clock },
+          { label: 'Total Requests', value: counts.all, icon: FileText },
+          { label: 'Active Loans', value: counts.active, icon: TrendingUp },
+          { label: 'Pending Approval', value: counts.pending, icon: Clock },
         ].map(({ label, value, icon: Icon }) => (
           <Card key={label} className="bg-surface-container shadow-none border-0 rounded-xl">
             <CardContent className="p-4 flex items-center gap-3">
@@ -124,29 +134,33 @@ export const AdminLoansClient = ({ loans, canManageSettings = false }: AdminLoan
       <div className="flex flex-col sm:flex-row justify-between gap-4 items-center bg-surface-container/50 p-2 rounded-xl border border-outline-variant/20">
         <div className="flex gap-1 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
           {['ALL', 'PENDING', 'APPROVED', 'AWAITING_RECONSENT', 'ACCEPTED', 'ACTIVE', 'OVERDUE', 'COMPLETED', 'REJECTED'].map((status) => (
-            <button
+            <Link
               key={status}
-              onClick={() => setStatusFilter(status)}
+              href={loansHref(status, search)}
+              aria-current={statusFilter === status ? 'page' : undefined}
               className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors shrink-0 ${
-                statusFilter === status 
-                  ? 'bg-primary text-on-primary' 
+                statusFilter === status
+                  ? 'bg-primary text-on-primary'
                   : 'text-muted-foreground hover:bg-outline-variant/20'
               }`}
             >
               {status === 'ALL' ? 'All' : loanStatusLabel(status)}
-            </button>
+            </Link>
           ))}
         </div>
 
-        <div className="relative w-full sm:w-64">
+        <form action="/admin/loans" method="get" role="search" className="relative w-full sm:w-64">
+          {statusFilter !== 'ALL' ? <input type="hidden" name="status" value={statusFilter} /> : null}
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search by name or email..."
+            name="q"
+            aria-label="Search loans by member"
+            placeholder="Search name, email or member no. and press Enter"
             className="pl-9 h-9 text-xs rounded-lg border-outline-variant/50 focus-visible:ring-primary/20"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            defaultValue={search}
+            maxLength={100}
           />
-        </div>
+        </form>
       </div>
 
       {/* Loans list */}
@@ -219,6 +233,14 @@ export const AdminLoansClient = ({ loans, canManageSettings = false }: AdminLoan
           </div>
         )}
       </div>
+
+      <LinkPager
+        page={meta.page}
+        totalPages={meta.totalPages}
+        total={meta.total}
+        noun="loan(s)"
+        hrefFor={(p) => loansHref(statusFilter, search, p)}
+      />
     </div>
   )
 }
