@@ -44,7 +44,7 @@ are **UF-01 … UF-15**.
 
 | Fix wave | Step | Branch | Owner gate |
 |---|---|---|---|
-| FW1 | UF-01 App shell, sidebar and navigation | `fix/uf-01-app-shell-navigation` | Q2 (default below) |
+| FW1 | UF-01 App shell, sidebar and navigation | `fix/uf-01-app-shell-navigation` | — |
 | FW1 | UF-02 Registration form | `fix/uf-02-registration-form` | — |
 | FW1 | UF-03 Activity log filters and classification | `fix/uf-03-activity-log` | — |
 | FW1 | UF-04 Security: backup codes, trusted devices (skip 2FA for 7 days) | `fix/uf-04-security-trusted-devices` | — |
@@ -52,12 +52,12 @@ are **UF-01 … UF-15**.
 | FW2 | UF-06 Admin dashboard: real data only | `fix/uf-06-admin-dashboard` | — |
 | FW2 | UF-07 Members list and old membership numbers | `fix/uf-07-members-list` | — |
 | FW2 | UF-08 Savings product cards (admin and member) | `fix/uf-08-savings-product-cards` | — |
-| FW3 | UF-09 Bank name-match policy | `fix/uf-09-bank-name-policy` | Q7 (initials) |
+| FW3 | UF-09 Bank name-match policy | `fix/uf-09-bank-name-policy` | — |
 | FW3 | UF-10 Member detail mini-dashboard (admin) | `fix/uf-10-member-detail-overview` | — |
 | FW3 | UF-11 Member mobile polish: dashboard, hubs, wallet | `fix/uf-11-member-mobile-hubs` | — |
 | FW3 | UF-12 Member mobile polish: profile, banks, forms | `fix/uf-12-member-mobile-forms` | — |
 | FW4 | UF-13 Next-of-kin account resolution | `fix/uf-13-next-of-kin-resolution` | — |
-| FW4 | UF-14 Admin mobile pass (tables and queues) | `fix/uf-14-admin-mobile` | Q2 |
+| FW4 | UF-14 Admin mobile pass (tables and queues) | `fix/uf-14-admin-mobile` | — |
 | FW4 | UF-15 Copy and dummy-content sweep, final mobile check | `fix/uf-15-copy-sweep` | — |
 
 Why the steps are grouped this way:
@@ -109,7 +109,7 @@ Why the steps are grouped this way:
 
 **Mobile bottom bar.**
 - Admin: today it renders all 16 nav items as 16 grid columns, so the labels overlap and nothing is
-  readable. Show 4 main items plus **More**. More opens a sheet with the rest of the permitted sections,
+  readable. Show Dashboard, Payments (verification), Members and Payouts, plus **More** (owner decision). More opens a sheet with the rest of the permitted sections,
   Settings and Logout.
 - Member: today 6 items are squeezed in. "My Savings" wraps onto two lines, "Dashboard" touches the edge,
   and Notifications and Profile can only be reached from the avatar. Use 4 items (Home, Savings, Loans,
@@ -391,8 +391,7 @@ from before the app can be traced.
   - **Titles are ignored** (owner decision 2026-12-08). Keep the list of titles in one constant, for
     example: Mr, Mrs, Miss, Ms, Dr, Prof, Engr, Chief, Alhaji, Alhaja, Hajia, Pastor, Rev, Barr, Oba,
     Otunba.
-  - **Initials:** until the owner answers Q7, an initial ("T" or "T.") does **not** count as a
-    matching name. This is the conservative choice.
+  - **Initials do not count** as a matching name ("T" or "T."; owner decision 2026-12-08).
   - **STRICT:** the same set of name tokens in any order. "Tunde James Rabiu" matches "Rabiu Tunde James";
     "Rabiu Tunde" is rejected.
   - **PARTIAL:** at least **two** tokens in common, in any order. This works both ways: a 2-name member
@@ -580,12 +579,8 @@ which are merged by now.
   approved payouts go to the account they were approved with. No grace period.
 - **Fix wave size:** up to four steps per wave (two in Claude Code sessions, two in Antigravity).
 - **Trusted devices (UF-04):** new request. An option on a device to skip 2FA at sign-in for 7 days.
-
-## Open questions
-
-- **Q2 (FW1, UF-01, UF-14):** which 4 items go in the admin mobile bottom bar? Default unless the owner
-  says otherwise: Dashboard, Payments (verification), Members, Payouts, plus More.
-- **Q7 (FW3, UF-09):** does an initial ("T.") count as a matching name? Default: no.
+- **Admin phone bottom bar (UF-01, UF-14):** Dashboard, Payments (verification), Members, Payouts, plus More.
+- **Initials (UF-09):** an initial ("T.") does not count as a matching name.
 
 ## Notes for later steps
 
