@@ -303,7 +303,7 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
 - **Context:** The registration bank step called the signed-in `resolveAccountNameAction`, so people registering got
   "Please sign in", and `register` stored whatever account name the browser sent. The fix-wave plan asks for a public,
   rate-limited lookup, a server-side re-resolution, and an 18+ date of birth.
-- **Implemented (ASSUMPTION OQ-39, conservative):**
+- **Implemented (UF-02):**
   1. Public lookup `resolveRegistrationAccountNameAction` (`models/auth/registration-bank.ts`): no session, bank code
      from the bank list only, returns only the account name. Limits: **20 lookups per IP per hour** and **10 per email
      per hour** (`REGISTRATION_RESOLVE_LIMITS`), counted in the new `rate_limit_counters` table (hashed keys, works
@@ -317,5 +317,6 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
      when given (quick registration from older clients may omit it). Date of birth is not editable anywhere else today
      (profile and profile-change forms have no date-of-birth field; the member import keeps the file's value), so the
      rule applies only to registration. Existing rows are not re-checked.
-- **Action Required:** Owner: confirm the limits in 1 and the refusal in 2 (the alternative is to register the member
-  without the bank account and ask them to add it after approval).
+- **Resolved (owner, 2026-12-08): as implemented.** The limits in 1 (20 per IP and 10 per email per hour) are confirmed,
+  and a registration whose bank account cannot be verified is refused with a message that the bank step can be skipped
+  (rather than registering the member without the account).
