@@ -6,17 +6,23 @@ import { getAllSavingsProducts, getAllUserSavings } from '@/models/admin/query'
 import { AdminSavingsClient } from '@/components/admin/AdminSavingsClient'
 import { PendingPolicyDraftBanner } from '@/components/admin/PendingPolicyDraftBanner'
 
-const SavingsPage = async () => {
+interface PageProps {
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>
+}
+
+const SavingsPage = async ({ searchParams }: PageProps) => {
+  const sp = await searchParams
   const actor = await requireAnyPermission(ADMIN_NAV_SECTION_PERMISSIONS.savings)
 
   const [productsRes, userSavingsRes, openDraft] = await Promise.all([
     getAllSavingsProducts(),
-    getAllUserSavings(),
+    // P5-03: members' plans are filtered and paged in the database.
+    getAllUserSavings({ status: sp.status, search: sp.q, page: sp.page }),
     getOpenPolicyUpdateDraftSummary(),
   ])
 
   const products = productsRes.success && productsRes.data ? productsRes.data : []
-  const userSavings = userSavingsRes.success && userSavingsRes.data ? userSavingsRes.data : []
+  const userSavingsPage = userSavingsRes.success && userSavingsRes.data ? userSavingsRes.data : null
   const canManagePolicyNotices = hasPermissionInSet(
     actor.role,
     actor.permissions,
@@ -33,7 +39,14 @@ const SavingsPage = async () => {
           />
         </div>
       )}
-      <AdminSavingsClient products={products} userSavings={userSavings as any} />
+      <AdminSavingsClient
+        products={products}
+        userSavings={userSavingsPage?.items ?? []}
+        meta={userSavingsPage?.meta ?? { total: 0, page: 1, pageSize: 20, totalPages: 1 }}
+        statusFilter={userSavingsPage?.status ?? 'ALL'}
+        search={userSavingsPage?.search ?? ''}
+        loadError={userSavingsRes.success ? null : 'Could not load members’ savings plans.'}
+      />
     </div>
   )
 }

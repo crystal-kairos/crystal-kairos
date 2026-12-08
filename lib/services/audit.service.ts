@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@/generated/prisma/client'
 import { AuditEvent, UserRole } from '@/generated/prisma/client'
+import { instantRangeFilter, normalisePage } from '@/lib/domain/pagination'
 
 /**
  * Audit Action taxonomy covering system events across all domains (§P2-06, Rev 2).
@@ -391,21 +392,12 @@ export interface AuditQueryParams {
  * Comprehensive paginated query for administrators/owners (P2-06).
  */
 export async function queryAuditEvents(params: AuditQueryParams = {}) {
-  const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(100, Math.max(1, params.pageSize ?? 20))
-  const skip = (page - 1) * pageSize
+  const { page, pageSize, skip } = normalisePage(params, { defaultPageSize: 20, maxPageSize: 100 })
 
   const where: Prisma.AuditEventWhereInput = {}
 
-  if (params.startDate || params.endDate) {
-    where.createdAt = {}
-    if (params.startDate) {
-      where.createdAt.gte = new Date(params.startDate)
-    }
-    if (params.endDate) {
-      where.createdAt.lte = new Date(params.endDate)
-    }
-  }
+  const createdAt = instantRangeFilter(params.startDate, params.endDate)
+  if (createdAt) where.createdAt = createdAt
 
   if (params.action) {
     where.action = params.action
@@ -449,7 +441,8 @@ export async function queryAuditEvents(params: AuditQueryParams = {}) {
     prisma.auditEvent.count({ where }),
     prisma.auditEvent.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      // id breaks ties: events written in one transaction share `createdAt` (P5-03).
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take: pageSize,
       include: {
@@ -483,7 +476,7 @@ export async function queryAuditEvents(params: AuditQueryParams = {}) {
     total,
     page,
     pageSize,
-    totalPages: Math.ceil(total / pageSize),
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
   }
 }
 
@@ -501,9 +494,7 @@ export interface MemberAuditQueryParams {
  * Staff administrative details are redacted for member presentation.
  */
 export async function queryMemberAuditEvents(params: MemberAuditQueryParams) {
-  const page = Math.max(1, params.page ?? 1)
-  const pageSize = Math.min(50, Math.max(1, params.pageSize ?? 15))
-  const skip = (page - 1) * pageSize
+  const { page, pageSize, skip } = normalisePage(params, { defaultPageSize: 15, maxPageSize: 50 })
 
   const where: Prisma.AuditEventWhereInput = {
     OR: [
@@ -512,21 +503,15 @@ export async function queryMemberAuditEvents(params: MemberAuditQueryParams) {
     ],
   }
 
-  if (params.startDate || params.endDate) {
-    where.createdAt = {}
-    if (params.startDate) {
-      where.createdAt.gte = new Date(params.startDate)
-    }
-    if (params.endDate) {
-      where.createdAt.lte = new Date(params.endDate)
-    }
-  }
+  const createdAt = instantRangeFilter(params.startDate, params.endDate)
+  if (createdAt) where.createdAt = createdAt
 
   const [total, rawEvents] = await Promise.all([
     prisma.auditEvent.count({ where }),
     prisma.auditEvent.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      // id breaks ties: events written in one transaction share `createdAt` (P5-03).
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip,
       take: pageSize,
       select: {
@@ -574,6 +559,6 @@ export async function queryMemberAuditEvents(params: MemberAuditQueryParams) {
     total,
     page,
     pageSize,
-    totalPages: Math.ceil(total / pageSize),
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
   }
 }

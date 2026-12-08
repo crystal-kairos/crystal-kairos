@@ -747,7 +747,7 @@ export async function listWalletWithdrawals(params: {
     prisma.walletWithdrawal.count({ where }),
     prisma.walletWithdrawal.findMany({
       where,
-      orderBy: { requestedAt: params.memberId ? 'desc' : 'asc' },
+      orderBy: params.memberId ? [{ requestedAt: 'desc' }, { id: 'desc' }] : [{ requestedAt: 'asc' }, { id: 'asc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {

@@ -1288,6 +1288,24 @@ their enums) were moved into the `legacy_archive` PostgreSQL schema, which Prism
 columns' values were copied to `legacy_archive.membership_tiers` and `legacy_archive.e_ajo_member_legacy_fields`. The
 app never reads `legacy_archive`; the owner may drop it after launch.
 
+### 3.13 Query-performance indexes (P5-03)
+
+Migration `p5_03_query_indexes` adds six plain b-tree indexes, each checked with `EXPLAIN ANALYZE` on synthetic volume
+(plans and timings in `docs/operations/performance.md`). No table, column or enum changed.
+
+| Index | Serves |
+|---|---|
+| `payment_submissions (status, submittedAt)` | receipt review queue (`SUBMITTED`, oldest first) and its counts; dashboard "receipts waiting" |
+| `payment_submissions (confirmedAt)` | "Recently confirmed" receipts and the dashboard's latest decisions (both filter `confirmedAt IS NOT NULL`) |
+| `payments (confirmedAt)` | reversals page, payments newest first |
+| `loans (createdAt)` | admin loans list, newest first |
+| `savings (createdAt)` | admin savings plans list, newest first |
+| `users (role, createdAt)` | admin members list (`role = USER`) |
+
+The guide's other suggestions already existed: `(status, dueDate)` on `loan_instalments`, `savings_periods` and
+`e_ajo_contribution_periods`; `(affectedUserId, createdAt)`, `(actorId, createdAt)`, `(entityType, entityId, createdAt)`
+and `(action, createdAt)` on `audit_events`; `(recipientId, channel, readAt)` on `notifications`.
+
 ---
 
 ## 4. PostgreSQL Raw-SQL `CHECK` Constraints Registry
