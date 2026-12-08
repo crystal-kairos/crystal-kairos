@@ -146,13 +146,21 @@ export function ActivityLogClient({
   // Local input state keeps typing immediate while the URL updates after SEARCH_DEBOUNCE_MS.
   const [searchTerm, setSearchTerm] = useState(serverFilters.search)
   const [prevServerSearch, setPrevServerSearch] = useState(serverFilters.search)
+  // The last search this field asked the server for. When the URL catches up with it, the
+  // input is left alone: the user may have typed more while the request was in flight.
+  const [requestedSearch, setRequestedSearch] = useState<string | null>(null)
   const [selectedEvent, setSelectedEvent] = useState<AuditEventItem | null>(null)
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latestServerFiltersRef = useRef(serverFilters)
 
   if (prevServerSearch !== serverFilters.search) {
     setPrevServerSearch(serverFilters.search)
-    setSearchTerm(serverFilters.search)
+    if (serverFilters.search === requestedSearch) {
+      setRequestedSearch(null)
+    } else {
+      // Changed from outside this field (back/forward, a link): show the URL's search.
+      setSearchTerm(serverFilters.search)
+    }
   }
 
   // Keep a ref to the latest server filters so the debounced callback never uses a stale closure.
@@ -179,6 +187,7 @@ export function ActivityLogClient({
   const navigateWithFilters = useCallback(
     (nextFilters: ActivityLogFilters, page = 1, mode: 'replace' | 'push' = 'replace') => {
       const href = buildActivityLogHref(pathname, nextFilters, page)
+      setRequestedSearch(nextFilters.search.trim())
       startTransition(() => {
         if (mode === 'push') {
           router.push(href, { scroll: false })

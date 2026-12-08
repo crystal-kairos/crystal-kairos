@@ -207,4 +207,37 @@ describe('ActivityLogClient (UF-03)', () => {
       ),
     ).toBe('/admin/activity?q=abc&type=AUTH&outcome=FAILURE&from=2026-12-01&to=2026-12-08&page=3')
   })
+
+  it('keeps what the user typed after a search request when that search comes back from the server', () => {
+    const { rerender } = render(
+      <ActivityLogClient initialData={sampleData} initialFilters={{ search: '' }} />,
+    )
+    const input = screen.getByLabelText('Search activity log') as HTMLInputElement
+
+    fireEvent.change(input, { target: { value: 'pay' } })
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
+    expect(mockReplace).toHaveBeenLastCalledWith('/admin/activity?q=pay', { scroll: false })
+
+    // The user keeps typing while the request for "pay" is in flight…
+    fireEvent.change(input, { target: { value: 'payment' } })
+    // …then the server answers for "pay".
+    rerender(<ActivityLogClient initialData={sampleData} initialFilters={{ search: 'pay' }} />)
+    expect(input.value).toBe('payment')
+
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_DEBOUNCE_MS)
+    })
+    expect(mockReplace).toHaveBeenLastCalledWith('/admin/activity?q=payment', { scroll: false })
+  })
+
+  it('takes the search from the URL when it changes from outside (back button)', () => {
+    const { rerender } = render(
+      <ActivityLogClient initialData={sampleData} initialFilters={{ search: 'pay' }} />,
+    )
+    const input = screen.getByLabelText('Search activity log') as HTMLInputElement
+    rerender(<ActivityLogClient initialData={sampleData} initialFilters={{ search: 'loan' }} />)
+    expect(input.value).toBe('loan')
+  })
 })
