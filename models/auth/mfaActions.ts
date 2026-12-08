@@ -23,6 +23,12 @@ import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audi
 import { AdminPermission, UserRole } from '@/generated/prisma/enums'
 import { unlockUserAccount } from '@/lib/authz/lockout'
 import { notifySecurityEvent } from '@/lib/services/security-notifications'
+import { cookies, headers } from 'next/headers'
+import {
+  createTrustedDevice,
+  trustedDeviceCookieName,
+  trustedDeviceCookieOptions,
+} from '@/lib/services/trusted-device.service'
 
 /**
  * Initiates MFA setup for the currently authenticated user.
@@ -102,8 +108,12 @@ export async function confirmMfaEnrollmentAction(formData: {
  * marks *their current* session as MFA-verified. The user and session come from the
  * server-side session only; nothing identifying is accepted from the browser.
  * After MAX_SESSION_CHALLENGE_FAILURES wrong codes the session is revoked.
+ *
+ * UF-04: with `trustDevice` the browser gets a trusted-device cookie, so the next sign-in on it
+ * skips this challenge until the device expires or is revoked (the option is ignored when the
+ * owner turned it off). Failing to trust the device never fails the challenge itself.
  */
-export async function verifyMfaChallengeAction(formData: { code: string }) {
+export async function verifyMfaChallengeAction(formData: { code: string; trustDevice?: boolean }) {
   try {
     const actor = await requireAuthenticatedSession(undefined, { allowMfaPending: true })
     if (!actor.sessionId) {
@@ -112,7 +122,7 @@ export async function verifyMfaChallengeAction(formData: { code: string }) {
 
     // Nothing to do if MFA is off or this session already passed the challenge.
     if (!actor.mfaEnabled || !actor.mfaPending) {
-      return { success: true, data: { method: null } }
+      return { success: true, data: { method: null, deviceTrusted: false } }
     }
 
     const code = typeof formData?.code === 'string' ? formData.code : ''
@@ -163,9 +173,30 @@ export async function verifyMfaChallengeAction(formData: { code: string }) {
       metadata: { method: verification.method },
     }).catch(() => {})
 
+    let deviceTrusted = false
+    if (formData?.trustDevice === true) {
+      try {
+        const headerList = await headers()
+        const device = await createTrustedDevice({
+          userId: actor.id,
+          userAgent: headerList.get('user-agent'),
+          sessionId: actor.sessionId,
+        })
+        const cookieStore = await cookies()
+        cookieStore.set(
+          trustedDeviceCookieName(),
+          device.rawToken,
+          trustedDeviceCookieOptions(device.expiresAt),
+        )
+        deviceTrusted = true
+      } catch {
+        deviceTrusted = false
+      }
+    }
+
     return {
       success: true,
-      data: { method: verification.method },
+      data: { method: verification.method, deviceTrusted },
     }
   } catch (error) {
     const err = toActionErrorResult(error, {

@@ -163,6 +163,13 @@ function createInMemoryDb() {
         },
       ),
     },
+    // UF-04: setting a password revokes the user's trusted devices.
+    trustedDevice: {
+      updateMany: vi.fn(async (args: { where: { userId: string; revokedAt: null } }) => {
+        void args
+        return { count: 0 }
+      }),
+    },
     $transaction: vi.fn(async <T>(fn: (tx: typeof db) => Promise<T>): Promise<T> => {
       return fn(db)
     }),
@@ -281,6 +288,9 @@ describe('password setup & identity-token issuance integration (P1-02)', () => {
     expect(updatedUser.passwordHash).toBe(passwordHash)
     expect(updatedUser.passwordHash).not.toBe(plainPassword)
     expect(await bcrypt.compare(plainPassword, updatedUser.passwordHash!)).toBe(true)
+    expect(memDb.trustedDevice.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: 'member-1', revokedAt: null } }),
+    )
 
     // Reusing the same token a second time must fail
     await expect(

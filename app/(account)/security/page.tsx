@@ -2,8 +2,9 @@
 
 import { useState, useEffect, Suspense } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useSession } from 'next-auth/react'
+import { signOut, useSession } from 'next-auth/react'
 import {
   ShieldAlert,
   ShieldCheck,
@@ -12,6 +13,10 @@ import {
   Trash2,
   AlertTriangle,
   RefreshCw,
+  ArrowLeft,
+  Copy,
+  Download,
+  MonitorSmartphone,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -23,9 +28,21 @@ import {
   revokeSessionAction,
   revokeAllSessionsAction,
 } from '@/models/auth/sessionActions'
+import {
+  getMyTrustedDevicesAction,
+  revokeMyTrustedDeviceAction,
+  revokeAllMyTrustedDevicesAction,
+} from '@/models/auth/trustedDeviceActions'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { useStepUp } from '@/components/auth/StepUpDialog'
+import { homePathFor } from '@/lib/authz/redirects'
+import {
+  BACKUP_CODES_WARNING,
+  backupCodesClipboardText,
+  backupCodesFileName,
+  backupCodesFileText,
+} from '@/lib/domain/backup-codes'
 
 interface SessionItem {
   id: string
@@ -36,6 +53,39 @@ interface SessionItem {
   userAgentLabel: string | null
   mfaVerifiedAt: Date | null
   isCurrent: boolean
+}
+
+interface TrustedDeviceItem {
+  id: string
+  label: string | null
+  createdAt: Date
+  lastUsedAt: Date | null
+  expiresAt: Date
+  isCurrent: boolean
+}
+
+function formatDateTime(value: Date | string): string {
+  return new Date(value).toLocaleString('en-NG', {
+    timeZone: 'Africa/Lagos',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+/** Saves the backup codes as a .txt file (built in memory; never stored in the URL or local storage). */
+function downloadBackupCodes(codes: string[]) {
+  const blob = new Blob([backupCodesFileText(codes)], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = backupCodesFileName()
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
 
 function SecuritySettingsContent() {
@@ -61,6 +111,23 @@ function SecuritySettingsContent() {
   const [sessions, setSessions] = useState<SessionItem[]>([])
   const [loadingSessions, setLoadingSessions] = useState(false)
 
+  const [trustedDevices, setTrustedDevices] = useState<TrustedDeviceItem[]>([])
+  const [trustedDeviceDays, setTrustedDeviceDays] = useState<number | null>(null)
+  const [loadingDevices, setLoadingDevices] = useState(false)
+  const [revokingDeviceId, setRevokingDeviceId] = useState<string | null>(null)
+
+  const homePath = homePathFor(session?.user?.role, session?.user?.id)
+
+  const loadTrustedDevices = async () => {
+    setLoadingDevices(true)
+    const res = await getMyTrustedDevicesAction()
+    if (res.success && res.data) {
+      setTrustedDevices(res.data.devices as unknown as TrustedDeviceItem[])
+      setTrustedDeviceDays(res.data.days)
+    }
+    setLoadingDevices(false)
+  }
+
   const loadSessions = async () => {
     setLoadingSessions(true)
     const res = await getActiveSessionsAction()
@@ -74,12 +141,21 @@ function SecuritySettingsContent() {
     let ignore = false
     async function init() {
       setLoadingSessions(true)
-      const res = await getActiveSessionsAction()
+      setLoadingDevices(true)
+      const [res, devicesRes] = await Promise.all([
+        getActiveSessionsAction(),
+        getMyTrustedDevicesAction(),
+      ])
       if (!ignore) {
         if (res.success && res.data) {
           setSessions(res.data as unknown as SessionItem[])
         }
+        if (devicesRes.success && devicesRes.data) {
+          setTrustedDevices(devicesRes.data.devices as unknown as TrustedDeviceItem[])
+          setTrustedDeviceDays(devicesRes.data.days)
+        }
         setLoadingSessions(false)
+        setLoadingDevices(false)
       }
     }
     void init()
@@ -120,6 +196,8 @@ function SecuritySettingsContent() {
       setBackupCodes(res.data.backupCodes)
       setSetupData(null)
       loadSessions()
+      // New backup codes revoke every trusted device (UF-04).
+      loadTrustedDevices()
       void update({ mfaEnabled: true })
     } else {
       toast.error(res.error ?? 'Failed to verify authenticator code.')
@@ -155,36 +233,85 @@ function SecuritySettingsContent() {
     }
   }
 
+  const handleCopyBackupCodes = async () => {
+    if (!backupCodes) return
+    try {
+      await navigator.clipboard.writeText(backupCodesClipboardText(backupCodes))
+      toast.success('Copied')
+    } catch {
+      toast.error('Could not copy. Select the codes and copy them by hand, or download the file.')
+    }
+  }
+
+  const handleRevokeTrustedDevice = async (id: string) => {
+    setRevokingDeviceId(id)
+    const res = await revokeMyTrustedDeviceAction(id)
+    if (res.success) {
+      toast.success('Device revoked. It will ask for a code at the next sign-in.')
+    } else {
+      toast.error(res.error ?? 'Failed to revoke the device.')
+    }
+    setRevokingDeviceId(null)
+    loadTrustedDevices()
+  }
+
+  const handleRevokeAllTrustedDevices = async () => {
+    if (!confirm('Every trusted device will ask for a code at the next sign-in. Continue?')) {
+      return
+    }
+    const res = await revokeAllMyTrustedDevicesAction()
+    if (res.success) {
+      toast.success('All trusted devices revoked.')
+    } else {
+      toast.error(res.error ?? 'Failed to revoke trusted devices.')
+    }
+    loadTrustedDevices()
+  }
+
   const handleRevokeAllSessions = async () => {
-    if (!confirm('This will invalidate all other logged-in sessions. Continue?')) {
+    if (
+      !confirm(
+        'This signs out every session, including this one, and forgets all trusted devices. Continue?',
+      )
+    ) {
       return
     }
     const res = await revokeAllSessionsAction()
     if (res.success) {
-      toast.success('All other sessions revoked.')
-      loadSessions()
+      toast.success('All sessions revoked. Please sign in again.')
+      await signOut({ callbackUrl: '/login' })
     } else {
       toast.error(res.error ?? 'Failed to revoke all sessions.')
     }
   }
 
   return (
-    <div className='max-w-4xl mx-auto p-6 flex flex-col gap-8'>
+    <div className='max-w-4xl mx-auto px-4 py-6 sm:p-6 flex flex-col gap-6 sm:gap-8'>
       {stepUpDialog}
       <div>
-        <h1 className='text-3xl font-bold tracking-tight text-foreground'>
+        {/* No prefetch: before MFA is enrolled the proxy redirects /admin back here, and a
+            prefetched redirect would be reused by the navigation after enrolment. */}
+        <Link
+          href={homePath}
+          prefetch={false}
+          className='inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline mb-3'
+        >
+          <ArrowLeft className='w-4 h-4' />
+          Back to dashboard
+        </Link>
+        <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-foreground'>
           Account Security & MFA
         </h1>
         <p className='text-muted-foreground text-sm mt-1'>
-          Manage two-factor authentication, backup codes, and active sessions.
+          Manage two-factor authentication, backup codes, trusted devices and active sessions.
         </p>
       </div>
 
       {/* MFA Enrolment Card */}
-      <div className='p-6 rounded-2xl bg-surface border border-outline-variant shadow-sm flex flex-col gap-6'>
-        <div className='flex items-start justify-between'>
+      <div className='p-4 sm:p-6 rounded-2xl bg-surface border border-outline-variant shadow-sm flex flex-col gap-6'>
+        <div className='flex flex-wrap items-start justify-between gap-3'>
           <div className='flex items-center gap-3'>
-            <div className='w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary'>
+            <div className='w-10 h-10 shrink-0 rounded-xl bg-primary/10 flex items-center justify-center text-primary'>
               <Smartphone className='w-5 h-5' />
             </div>
             <div>
@@ -206,7 +333,7 @@ function SecuritySettingsContent() {
         </div>
 
         {setupData && (
-          <div className='p-6 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col md:flex-row gap-6 items-center'>
+          <div className='p-4 sm:p-6 rounded-xl bg-surface-container-low border border-outline-variant flex flex-col md:flex-row gap-6 items-center'>
             <div className='p-2 bg-white rounded-lg shadow-sm'>
               <Image
                 src={setupData.qrCodeDataUrl}
@@ -223,14 +350,14 @@ function SecuritySettingsContent() {
                 <p className='text-xs text-muted-foreground mt-0.5'>
                   Open your authenticator app and scan this QR code, or manually enter the key below:
                 </p>
-                <code className='block mt-2 p-2 rounded bg-background border text-xs font-mono select-all'>
+                <code className='block mt-2 p-2 rounded bg-background border text-xs font-mono select-all break-all'>
                   {setupData.secret}
                 </code>
               </div>
 
               <form onSubmit={handleConfirmEnrollment} className='flex flex-col gap-2'>
                 <h3 className='font-bold text-sm'>2. Enter 6-digit Code</h3>
-                <div className='flex gap-2'>
+                <div className='flex flex-wrap gap-2'>
                   <input
                     type='text'
                     value={verificationCode}
@@ -259,13 +386,15 @@ function SecuritySettingsContent() {
         )}
 
         {backupCodes && (
-          <div className='p-6 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col gap-4'>
+          <div className='p-4 sm:p-6 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-col gap-4'>
             <div className='flex items-center gap-2 text-amber-600 dark:text-amber-400 font-bold'>
               <AlertTriangle className='w-5 h-5' />
               <span>Save Your Emergency Backup Codes</span>
             </div>
             <p className='text-xs text-muted-foreground'>
               Store these codes in a safe place. Each code can be used once if you lose access to your authenticator app.
+              {' '}
+              {BACKUP_CODES_WARNING}
             </p>
             <div className='grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono text-sm bg-background p-4 rounded-lg border'>
               {backupCodes.map((code, idx) => (
@@ -274,9 +403,17 @@ function SecuritySettingsContent() {
                 </div>
               ))}
             </div>
-            <div>
+            <div className='flex flex-wrap gap-2'>
+              <Button variant='outline' size='sm' onClick={handleCopyBackupCodes}>
+                <Copy className='w-3.5 h-3.5 mr-1.5' />
+                Copy all
+              </Button>
+              <Button variant='outline' size='sm' onClick={() => downloadBackupCodes(backupCodes)}>
+                <Download className='w-3.5 h-3.5 mr-1.5' />
+                Download .txt
+              </Button>
               <Button
-                variant='outline'
+                variant='secondary'
                 size='sm'
                 onClick={handleAcknowledgeBackupCodes}
               >
@@ -287,11 +424,84 @@ function SecuritySettingsContent() {
         )}
       </div>
 
+      {/* Trusted Devices Card (UF-04) */}
+      {(mfaAlreadyEnabled || trustedDevices.length > 0) && (
+        <div className='p-4 sm:p-6 rounded-2xl bg-surface border border-outline-variant shadow-sm flex flex-col gap-6'>
+          <div className='flex flex-wrap items-center justify-between gap-3'>
+            <div className='flex items-center gap-3'>
+              <div className='w-10 h-10 shrink-0 rounded-xl bg-primary/10 flex items-center justify-center text-primary'>
+                <MonitorSmartphone className='w-5 h-5' />
+              </div>
+              <div>
+                <h2 className='text-lg font-bold'>Trusted devices</h2>
+                <p className='text-xs text-muted-foreground'>
+                  {trustedDeviceDays === 0
+                    ? 'Skipping the code on a device is turned off for the society.'
+                    : `Browsers where you chose "don't ask for a code"${
+                        trustedDeviceDays ? ` (for ${trustedDeviceDays} days)` : ''
+                      }. Sensitive actions still ask for a code.`}
+                </p>
+              </div>
+            </div>
+            {trustedDevices.length > 0 && (
+              <Button variant='destructive' size='sm' onClick={handleRevokeAllTrustedDevices}>
+                <ShieldAlert className='w-3.5 h-3.5 mr-1.5' />
+                Revoke all
+              </Button>
+            )}
+          </div>
+
+          <div className='divide-y border rounded-xl overflow-hidden'>
+            {loadingDevices && trustedDevices.length === 0 && (
+              <div className='p-6 flex justify-center'>
+                <Spinner />
+              </div>
+            )}
+            {!loadingDevices && trustedDevices.length === 0 && (
+              <div className='p-6 text-center text-sm text-muted-foreground'>
+                No trusted devices. Every sign-in asks for a code.
+              </div>
+            )}
+            {trustedDevices.map((d) => (
+              <div
+                key={d.id}
+                className='p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-container-lowest'
+              >
+                <div className='flex flex-col gap-1 min-w-0'>
+                  <div className='flex flex-wrap items-center gap-2'>
+                    <span className='font-medium text-sm'>{d.label || 'Unknown browser'}</span>
+                    {d.isCurrent && (
+                      <span className='text-xs bg-emerald-500/10 text-emerald-600 px-2 py-0.5 rounded-full font-semibold'>
+                        This device
+                      </span>
+                    )}
+                  </div>
+                  <div className='text-xs text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5'>
+                    <span>Added: {formatDateTime(d.createdAt)}</span>
+                    <span>Last used: {d.lastUsedAt ? formatDateTime(d.lastUsedAt) : 'Not yet'}</span>
+                    <span>Expires: {formatDateTime(d.expiresAt)}</span>
+                  </div>
+                </div>
+                <Button
+                  size='sm'
+                  variant='ghost'
+                  onClick={() => handleRevokeTrustedDevice(d.id)}
+                  disabled={revokingDeviceId === d.id}
+                  className='self-start sm:self-auto text-destructive hover:bg-destructive/10'
+                >
+                  {revokingDeviceId === d.id ? <Spinner /> : <Trash2 className='w-4 h-4 mr-1' />} Revoke
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Active Sessions Card */}
-      <div className='p-6 rounded-2xl bg-surface border border-outline-variant shadow-sm flex flex-col gap-6'>
-        <div className='flex items-center justify-between'>
+      <div className='p-4 sm:p-6 rounded-2xl bg-surface border border-outline-variant shadow-sm flex flex-col gap-6'>
+        <div className='flex flex-wrap items-center justify-between gap-3'>
           <div className='flex items-center gap-3'>
-            <div className='w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary'>
+            <div className='w-10 h-10 shrink-0 rounded-xl bg-primary/10 flex items-center justify-center text-primary'>
               <KeyRound className='w-5 h-5' />
             </div>
             <div>
@@ -332,10 +542,10 @@ function SecuritySettingsContent() {
           {sessions.map((s) => (
             <div
               key={s.id}
-              className='p-4 flex items-center justify-between bg-surface-container-lowest'
+              className='p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-surface-container-lowest'
             >
-              <div className='flex flex-col gap-1'>
-                <div className='flex items-center gap-2'>
+              <div className='flex flex-col gap-1 min-w-0'>
+                <div className='flex flex-wrap items-center gap-2'>
                   <span className='font-medium text-sm'>
                     {s.userAgentLabel || 'Web Browser Session'}
                   </span>
@@ -350,9 +560,9 @@ function SecuritySettingsContent() {
                     </span>
                   )}
                 </div>
-                <div className='text-xs text-muted-foreground flex gap-4'>
-                  <span>Started: {new Date(s.createdAt).toLocaleString()}</span>
-                  <span>Last active: {new Date(s.lastSeenAt).toLocaleString()}</span>
+                <div className='text-xs text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5'>
+                  <span>Started: {formatDateTime(s.createdAt)}</span>
+                  <span>Last active: {formatDateTime(s.lastSeenAt)}</span>
                 </div>
               </div>
 
@@ -361,7 +571,7 @@ function SecuritySettingsContent() {
                   size='sm'
                   variant='ghost'
                   onClick={() => handleRevokeSession(s.id)}
-                  className='text-destructive hover:bg-destructive/10'
+                  className='self-start sm:self-auto text-destructive hover:bg-destructive/10'
                 >
                   <Trash2 className='w-4 h-4 mr-1' /> Revoke
                 </Button>

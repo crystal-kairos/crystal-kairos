@@ -6,6 +6,11 @@ import { MembershipStatus, UserRole } from './generated/prisma/enums'
 import bcrypt from 'bcryptjs'
 import { checkLockout, recordLoginAttempt } from '@/lib/authz/lockout'
 import { createUserSession } from '@/lib/authz/sessions'
+import {
+  checkTrustedDeviceForSignIn,
+  trustedDeviceCookieName,
+} from '@/lib/services/trusted-device.service'
+import { describeUserAgent, readCookieValue } from '@/lib/domain/trusted-device'
 
 class InvalidCredentialsError extends CredentialsSignin {
   code = 'invalid_credentials'
@@ -22,7 +27,7 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, request) {
         if (!credentials?.email || !credentials?.password) {
           throw new InvalidCredentialsError()
         }
@@ -80,11 +85,23 @@ export const { auth, signIn, signOut, handlers } = NextAuth({
           userId: user.id,
         })
 
+        // UF-04: a trusted device of this same user counts as having passed the MFA login
+        // challenge. The password was still checked above; step-up is never skipped.
+        let mfaVerified = false
+        if (user.mfaEnabled) {
+          const trusted = await checkTrustedDeviceForSignIn({
+            userId: user.id,
+            rawToken: readCookieValue(request?.headers?.get('cookie'), trustedDeviceCookieName()),
+          }).catch(() => ({ trusted: false }))
+          mfaVerified = trusted.trusted
+        }
+
         // Create database-backed UserSession
         const dbSession = await createUserSession({
           userId: user.id,
           role: user.role,
-          mfaVerified: false,
+          mfaVerified,
+          userAgentLabel: describeUserAgent(request?.headers?.get('user-agent')),
         })
 
         return {

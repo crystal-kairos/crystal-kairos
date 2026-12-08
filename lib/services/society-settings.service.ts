@@ -25,6 +25,9 @@ export interface SocietySettingsMap {
   dueReminderLeadDays: number
   /** P4-04: the owner is alerted when a scheduled job has not succeeded for this many hours. */
   jobStaleAlertHours: number
+  // UF-04: trusted devices
+  /** Days a browser may skip the MFA login challenge after the user ticks "don't ask"; 0 turns the option off. */
+  mfaTrustedDeviceDays: number
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -48,6 +51,8 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   unidentifiedDepositAlertDays: 7,
   dueReminderLeadDays: 3,
   jobStaleAlertHours: 36,
+  // UF-04 (owner request 2026-12-08)
+  mfaTrustedDeviceDays: 7,
 }
 
 /**
