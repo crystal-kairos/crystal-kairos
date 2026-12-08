@@ -16,7 +16,8 @@ import { useSelector } from 'react-redux'
 import { RootState } from '@/store'
 import { format } from 'date-fns'
 import SummaryCard from './SummaryCard'
-import { interestsData } from './data'
+import { genderData, interestsData } from './data'
+import { ymdToLocalDate } from '@/lib/domain/date-of-birth'
 
 const Review = ({ control }: { control: Control<RegistrationFormValues> }) => {
   const { t } = useTranslation('auth')
@@ -50,11 +51,17 @@ const Review = ({ control }: { control: Control<RegistrationFormValues> }) => {
             <div className='flex flex-col sm:grid sm:grid-cols-2 md:grid-cols-3'>
               <ReviewItem
                 field={t('register.form.personal_details.gender')}
-                value={step1.data.gender}
+                value={(() => {
+                  const gender = genderData.find((g) => g.value === step1.data.gender)
+                  return gender ? t(gender.label) : '—'
+                })()}
               />
               <ReviewItem
                 field={t('register.form.personal_details.date_of_birth')}
-                value={format(step1.data.dateOfBirth, 'do MMMM yyyy')}
+                value={(() => {
+                  const dob = ymdToLocalDate(step1.data.dateOfBirth)
+                  return dob ? format(dob, 'do MMMM yyyy') : '—'
+                })()}
               />
               <ReviewItem
                 field={t('register.form.personal_details.occupation')}

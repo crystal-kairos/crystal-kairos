@@ -296,3 +296,27 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
   then the conservative implementation above stays. This decision is a **go-live blocker**: it is on the pre-launch
   checklist (CLAUDE.md "Wave 9" owner gate, P5-05 launch readiness).
 
+
+## 16. UI fix waves (FW1–FW4)
+
+### OQ-39: Registration bank lookup and date of birth (UF-02)
+- **Context:** The registration bank step called the signed-in `resolveAccountNameAction`, so people registering got
+  "Please sign in", and `register` stored whatever account name the browser sent. The fix-wave plan asks for a public,
+  rate-limited lookup, a server-side re-resolution, and an 18+ date of birth.
+- **Implemented (UF-02):**
+  1. Public lookup `resolveRegistrationAccountNameAction` (`models/auth/registration-bank.ts`): no session, bank code
+     from the bank list only, returns only the account name. Limits: **20 lookups per IP per hour** and **10 per email
+     per hour** (`REGISTRATION_RESOLVE_LIMITS`), counted in the new `rate_limit_counters` table (hashed keys, works
+     across server instances). `register` resolves the account again and counts against the same limits.
+  2. If the account cannot be resolved when the form is submitted (bank not in the list, bank says the account does
+     not exist, provider down, limit reached), **the registration is refused** with a message that the bank step can
+     be skipped. It is never stored with an unverified name.
+  3. **No name-match rule at registration** (as before; UF-09 adds the policy). The bank's name is stored and shown to
+     staff on approval.
+  4. Date of birth: required in the form, **18 to 100 years old** on the Lagos calendar; `register` checks it again
+     when given (quick registration from older clients may omit it). Date of birth is not editable anywhere else today
+     (profile and profile-change forms have no date-of-birth field; the member import keeps the file's value), so the
+     rule applies only to registration. Existing rows are not re-checked.
+- **Resolved (owner, 2026-12-08): as implemented.** The limits in 1 (20 per IP and 10 per email per hour) are confirmed,
+  and a registration whose bank account cannot be verified is refused with a message that the bank step can be skipped
+  (rather than registering the member without the account).

@@ -2,15 +2,7 @@
 
 import { onMemberRegistered } from '@/features/notification/triggers/member.triggers'
 import { prisma } from '@/lib/prisma'
-import {
-  bankInfoSchema,
-  nextOfKinSchema,
-  personalInfoSchema,
-  membershipInfoSchema,
-  reviewAndSubmitSchema,
-  setPasswordSchema,
-  SetPasswordFormSchema,
-} from '@/schema/auth.schema'
+import { setPasswordSchema, SetPasswordFormSchema } from '@/schema/auth.schema'
 import {
   Step1State,
   Step2State,
@@ -29,6 +21,22 @@ import { AdminPermission, PasswordSetupTokenPurpose } from '@/generated/prisma/e
 import { AuthzError, requireAnyPermission } from '@/lib/authz/guards'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { normalizePhoneNumber } from '@/lib/domain/eligibility'
+import { Gender } from '@/generated/prisma/enums'
+import { checkDateOfBirth, DATE_OF_BIRTH_MESSAGES } from '@/lib/domain/date-of-birth'
+import { lagosToday, parseDateOnly, toLagosDateString } from '@/lib/domain/dates'
+import { getRequestClientIp } from '@/lib/authz/client-ip'
+import {
+  resolveRegistrationAccount,
+  type RegistrationAccount,
+} from '@/lib/services/registration-bank.service'
+import { AppError } from '@/lib/errors/app-error'
+
+/** A `YYYY-MM-DD` date, or the Lagos calendar day of an ISO timestamp (older clients); null if unreadable. */
+function toDateOfBirthYmd(value: Date | string): string | null {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return value.trim()
+  const parsed = new Date(value)
+  return Number.isNaN(parsed.getTime()) ? null : toLagosDateString(parsed)
+}
 
 export const register = async (
   personalInfo: Partial<Step1State['data']> & {
@@ -37,7 +45,7 @@ export const register = async (
     phoneNumber: string
     address?: string
     dateOfBirth?: Date | string
-    gender?: any
+    gender?: Gender | '' | null
     occupation?: string
     privacyConsent?: boolean
   },
@@ -82,17 +90,56 @@ export const register = async (
       }
     }
 
-    // Check optional bank account if provided
-    const hasBankDetails = Boolean(
-      bankInfo?.bankName &&
-      bankInfo?.accountNumber &&
-      bankInfo?.accountName,
-    )
+    // Date of birth (UF-02): optional on quick registration, but when given the member must be
+    // 18 to 100 years old on today's Lagos date.
+    let dob: Date | null = null
+    if (personalInfo.dateOfBirth) {
+      const ymd = toDateOfBirthYmd(personalInfo.dateOfBirth)
+      const check = ymd ? checkDateOfBirth(ymd, lagosToday()) : 'INVALID'
+      if (!ymd || check !== 'OK') {
+        return {
+          success: false,
+          error: DATE_OF_BIRTH_MESSAGES[check === 'OK' ? 'INVALID' : check],
+          code: 'VALIDATION_ERROR',
+        }
+      }
+      dob = parseDateOnly(ymd)
+    }
 
-    if (hasBankDetails && bankInfo?.accountNumber) {
+    const gender = personalInfo.gender || null
+    if (gender && !Object.values(Gender).includes(gender)) {
+      return { success: false, error: 'Please select a valid gender.', code: 'VALIDATION_ERROR' }
+    }
+
+    // Optional bank account (UF-02): only a bank code from the bank list and a 10-digit number
+    // are taken from the browser. The account is resolved again here and the name the bank
+    // returns is stored; the browser's account name is ignored.
+    let bankAccount: RegistrationAccount | null = null
+    const bankCode = bankInfo?.bankCode?.trim()
+    const bankAccountNumber = bankInfo?.accountNumber?.trim()
+    if (bankCode && bankAccountNumber) {
+      try {
+        bankAccount = await resolveRegistrationAccount({
+          bankCode,
+          accountNumber: bankAccountNumber,
+          email,
+          clientIp: await getRequestClientIp(),
+        })
+      } catch (error) {
+        const message =
+          error instanceof AppError
+            ? error.message
+            : 'We could not verify your bank account. Please try again.'
+        return {
+          success: false,
+          error: `Bank details: ${message} You can also skip the bank step and add an account after approval.`,
+          code: error instanceof AppError ? error.code : 'EXTERNAL_SERVICE_ERROR',
+        }
+      }
+
       const existingBank = await prisma.bankAccount.findFirst({
         where: {
-          accountNumber: bankInfo.accountNumber.trim(),
+          accountNumber: bankAccount.accountNumber,
           user: { isActive: true },
         },
       })
@@ -102,15 +149,6 @@ export const register = async (
           error:
             'This bank account is already registered by another member. Please contact an administrator.',
         }
-      }
-    }
-
-    // Parse date of birth if present
-    let dob: Date | null = null
-    if (personalInfo.dateOfBirth) {
-      const parsed = new Date(personalInfo.dateOfBirth)
-      if (!isNaN(parsed.getTime())) {
-        dob = parsed
       }
     }
 
@@ -128,19 +166,20 @@ export const register = async (
           userId: newUser.id,
           address: personalInfo.address?.trim() || null,
           dateOfBirth: dob,
-          gender: personalInfo.gender || null,
+          gender,
           occupation: personalInfo.occupation?.trim() || null,
           phoneNumber: normalizedPhone,
         },
       })
 
-      if (hasBankDetails && bankInfo) {
+      if (bankAccount) {
         await tx.bankAccount.create({
           data: {
             userId: newUser.id,
-            bankName: bankInfo.bankName!.trim(),
-            accountNumber: bankInfo.accountNumber!.trim(),
-            accountName: bankInfo.accountName!.trim(),
+            bankCode: bankAccount.bankCode,
+            bankName: bankAccount.bankName,
+            accountNumber: bankAccount.accountNumber,
+            accountName: bankAccount.accountName,
             isPrimary: true,
           },
         })
