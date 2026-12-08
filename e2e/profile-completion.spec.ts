@@ -12,7 +12,7 @@ test.describe('Member profile completion and profile-change approval', () => {
 
     await loginAs(page, { email: E2E_MEMBERS.profile.email })
     await expect(page).toHaveURL(new RegExp(`/dashboard/${member.id}`))
-    await expect(page.getByText('Profile Completion Status')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Profile Completion Status' }).first()).toBeVisible()
 
     // 1. Upload passport photo on /profile
     await page.goto(`/dashboard/${member.id}/profile`)

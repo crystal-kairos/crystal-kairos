@@ -95,7 +95,7 @@ test.describe('Member registration, pending access, and approval', () => {
     await loginAs(page, { email: E2E_MEMBERS.pending.email })
     await expect(page).toHaveURL(new RegExp(`/dashboard/${pendingUser.id}`))
     await expect(page.getByText('Membership Review Pending')).toBeVisible()
-    await expect(page.getByText('Profile Completion Status')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Profile Completion Status' }).first()).toBeVisible()
 
     // Attempting to subscribe to a savings plan while pending/incomplete is rejected on the server
     await page.goto(
