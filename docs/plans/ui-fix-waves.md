@@ -3,6 +3,10 @@
 Owner review of 2026-12-08 (`ui review` PDF), plus a mobile audit of the member and admin screens
 (Pixel 5 viewport, 393 px, e2e seed data). This happens **before guide wave 9 (P5-05)**.
 
+Owner answers to the planning questions (2026-12-08) are built into the steps below and listed under
+"Owner decisions". Each fix wave has at most four steps, so two can run in Claude Code sessions and two in
+Google Antigravity at the same time.
+
 The fix waves are named **FW1 … FW4** so they are never confused with the guide waves 1–9. The steps
 are **UF-01 … UF-15**.
 
@@ -40,15 +44,15 @@ are **UF-01 … UF-15**.
 
 | Fix wave | Step | Branch | Owner gate |
 |---|---|---|---|
-| FW1 | UF-01 App shell, sidebar and navigation | `fix/uf-01-app-shell-navigation` | Q1, Q2 |
+| FW1 | UF-01 App shell, sidebar and navigation | `fix/uf-01-app-shell-navigation` | Q2 (default below) |
 | FW1 | UF-02 Registration form | `fix/uf-02-registration-form` | — |
 | FW1 | UF-03 Activity log filters and classification | `fix/uf-03-activity-log` | — |
-| FW1 | UF-04 Security page: backup codes and navigation | `fix/uf-04-security-page` | — |
-| FW2 | UF-05 Society settings tab and enrol-on-behalf switches | `fix/uf-05-society-settings-enrolment` | Q3 |
-| FW2 | UF-06 Admin dashboard: real data only | `fix/uf-06-admin-dashboard` | Q4 |
-| FW2 | UF-07 Members list: export, add, default sort | `fix/uf-07-members-list` | — |
-| FW2 | UF-08 Savings product cards (admin and member) | `fix/uf-08-savings-product-cards` | Q5 |
-| FW3 | UF-09 Bank name-match policy | `fix/uf-09-bank-name-policy` | Q6 |
+| FW1 | UF-04 Security: backup codes, trusted devices (skip 2FA for 7 days) | `fix/uf-04-security-trusted-devices` | — |
+| FW2 | UF-05 Society settings tab and enrol-on-behalf switches | `fix/uf-05-society-settings-enrolment` | — |
+| FW2 | UF-06 Admin dashboard: real data only | `fix/uf-06-admin-dashboard` | — |
+| FW2 | UF-07 Members list and old membership numbers | `fix/uf-07-members-list` | — |
+| FW2 | UF-08 Savings product cards (admin and member) | `fix/uf-08-savings-product-cards` | — |
+| FW3 | UF-09 Bank name-match policy | `fix/uf-09-bank-name-policy` | Q7 (initials) |
 | FW3 | UF-10 Member detail mini-dashboard (admin) | `fix/uf-10-member-detail-overview` | — |
 | FW3 | UF-11 Member mobile polish: dashboard, hubs, wallet | `fix/uf-11-member-mobile-hubs` | — |
 | FW3 | UF-12 Member mobile polish: profile, banks, forms | `fix/uf-12-member-mobile-forms` | — |
@@ -59,11 +63,12 @@ are **UF-01 … UF-15**.
 Why the steps are grouped this way:
 
 - **FW1** is the shell (sidebar, bottom bar, header, layouts), which every later visual step sits on, plus
-  three independent screens.
+  three independent pieces: registration, the activity log, and security / trusted devices.
 - **FW2** needs the shell. UF-05 also creates the society-settings tab that UF-09 extends in FW3.
 - **FW3:** UF-09 needs UF-02's public account-resolution path and UF-05's settings tab. UF-11 and UF-12
   need UF-01's bottom bar and header. UF-10 needs UF-05's enrol switches, because it rearranges the same
-  page.
+  page. UF-10, UF-11 and UF-12 use UF-07's old membership number and its `MembershipNumber` component.
+  Only UF-10 edits the society-settings field registry in FW3, apart from UF-09's two appended entries.
 - **FW4:** UF-13 changes the same account-resolution code as UF-09. UF-14 builds on UF-06 and UF-07.
   UF-15 is the final sweep.
 
@@ -77,7 +82,9 @@ Why the steps are grouped this way:
 - `components/layout/Sidebar.tsx`, `MobileBottomBar.tsx`, `AddPopUp.tsx`, `Header.tsx`
 - `app/admin/layout.tsx`, `app/dashboard/[users]/layout.tsx`
 - `components/common/Logo.tsx`
-- the root route handling in `proxy.ts` / `app/(public)/page.tsx`
+- `app/(public)/page.tsx`, `components/home/LandingPage.tsx`, the public header, mobile nav and footer
+- `app/error.tsx`, `app/not-found.tsx`, `components/auth/UnauthorizedActions.tsx`
+- not `proxy.ts`: UF-01 needs no redirect, and UF-04 owns the MFA part of it
 
 **Sidebar scrolling (PDF "Sidebar").**
 - The cause: the layouts are `div.flex.h-screen`, and the right-hand column has its own `overflow-auto`.
@@ -114,12 +121,19 @@ Why the steps are grouped this way:
 - Show the logo (or the page title) on the left. Today the bar is empty apart from icons on the right
   (`w-[90%]`, right-aligned).
 
-**Navigation to `/` (PDF "Navigation").**
-- A signed-in user who opens `/` is sent to `homePathFor(role)`, using the same rule `proxy.ts` uses for
-  `/login`.
-- The logo and "Return home" links (`app/error.tsx`, `app/not-found.tsx`, `UnauthorizedActions.tsx`)
-  then land on the dashboard. See **Q1** for whether signed-in users should still be able to see the
-  landing page.
+**Navigation to `/` (PDF "Navigation"; owner decision 2026-12-08).**
+- Typing `/` in the address bar **keeps the landing page**. Signed-in users are not redirected away
+  from it.
+- Inside the signed-in app (admin and member layouts), every "home" link goes to the user's own
+  dashboard (`homePathFor(role)`). This covers the logo in the sidebar and header, "Return home" on
+  `app/error.tsx` / `app/not-found.tsx`, and `UnauthorizedActions.tsx`.
+  - Give `Logo` an `href` prop and pass the home path from the layouts.
+  - The error, not-found and unauthorized pages read the session: dashboard if signed in, `/` otherwise.
+- **Landing page with a valid session:** replace the Login / Register buttons (header, mobile nav, hero
+  and footer calls to action) with **Go to dashboard**, linking to `homePathFor(role)`.
+  - Read the session on the server in `app/(public)/page.tsx` and the public header.
+  - A session that is waiting for the MFA challenge counts as not signed in, so the buttons stay
+    Login / Register.
 
 ### UF-02 Registration form
 
@@ -174,17 +188,59 @@ Why the steps are grouped this way:
 - **Category filter:** the hidden `categoryFilter` state has no UI. Either expose it or remove it.
 - **For UF-06:** export the classifier so the dashboard can show "recent actions that changed data".
 
-### UF-04 Security page: backup codes and navigation
+### UF-04 Security: backup codes, trusted devices (skip 2FA for 7 days)
 
-**Files it owns:** `app/(account)/security/page.tsx` (plus a small component if it is split).
+**Files it owns:**
+- `app/(account)/security/page.tsx` (plus small components if it is split)
+- the MFA challenge page (`/login/mfa`) and `verifyMfaChallengeAction`
+- the sign-in path where the MFA challenge is decided (`auth.ts` / `proxy.ts`): the MFA check only
+- a new `TrustedDevice` model and migration
+- a new `lib/services/trusted-device.service.ts`
 
-- After MFA is enabled, add **Copy all** (clipboard, with a "Copied" toast) and **Download .txt** for the
-  backup codes. The file is `crystal-kairos-backup-codes-YYYY-MM-DD.txt` and holds the codes plus a
-  one-line warning.
+**Backup codes (PDF "Admin MFA page").**
+- After MFA is enabled, add **Copy all** (clipboard, with a "Copied" toast) and **Download .txt**. The
+  file is `crystal-kairos-backup-codes-YYYY-MM-DD.txt` and holds the codes plus a one-line warning.
   - The codes are never stored in local storage or the URL.
   - Keep "I have saved these codes".
 - `app/(account)` has no layout, so the page has no header, sidebar or bottom bar. On a phone a member has
   no way back. Add a back link to the user's home (`homePathFor`), and check the page at 393 px.
+
+**Trusted devices (owner request 2026-12-08).** Today staff enter a 2FA code at every sign-in. Add a
+"don't ask on this device for 7 days" option.
+- On the MFA challenge page, add a checkbox: **Don't ask for a code on this device for 7 days**. It is
+  unticked by default, and a short note tells the user not to tick it on a shared computer.
+- When the code is correct and the box is ticked:
+  - Create a `TrustedDevice` row: `id`, `userId`, `tokenHash` (SHA-256 of a random 32-byte token),
+    `label` (browser and OS from the user agent), `createdAt`, `expiresAt`, `lastUsedAt`, `revokedAt`,
+    `revokedReason`.
+  - Set an `httpOnly`, `Secure`, `SameSite=Lax` cookie holding the raw token. The cookie expires at
+    `expiresAt`.
+- **At the next sign-in:** if the cookie's token matches an active, unexpired row **for the same user**,
+  the session is marked as having passed the MFA challenge, exactly as `verifyMfaChallengeAction` does
+  today.
+  - Record `lastUsedAt` and an audit event `AUTH.MFA_SKIPPED_TRUSTED_DEVICE`.
+  - The password is still required.
+  - A cookie for another user is ignored.
+- **Step-up is never skipped.** Sensitive actions (reversals, withdrawals, permission changes…) still ask
+  for a code.
+- **Every trusted device of a user is revoked** when any of these happen: password change or reset, MFA
+  reset or disable, new backup codes, "sign out all sessions", or the account being deactivated or locked.
+  Revoked rows are kept for the audit trail.
+- **Security page:** a "Trusted devices" list (label, added, last used, expires) with **Revoke** per
+  device and **Revoke all**.
+- **Owner admin view:** the owner's MFA-reset screen also revokes the staff member's devices.
+- **Setting:** `mfaTrustedDeviceDays`, default **7**, where `0` turns the feature off.
+  - Add the key to `society-settings.service.ts` only. UF-05 builds the settings tab in FW2, and UF-09
+    adds this field to it in FW3.
+- **Applies to** everyone with MFA enabled: staff, and members who turned MFA on.
+- **Audit codes:** `AUTH.TRUSTED_DEVICE_ADDED`, `AUTH.TRUSTED_DEVICE_REVOKED`,
+  `AUTH.MFA_SKIPPED_TRUSTED_DEVICE`.
+- **Tests:**
+  - A trusted device skips the challenge.
+  - An expired or revoked device, or another user's cookie, does not.
+  - Step-up still asks for a code.
+  - Every revocation trigger above works.
+- Follow the migration rules in `CLAUDE.md`, and update `schema-design.md` in this PR.
 
 ---
 
@@ -209,6 +265,8 @@ Why the steps are grouped this way:
 - **New keys:**
   - `allowStaffEnrolSavings: false` (default)
   - `allowStaffEnrolEAjo: false` (default)
+- The settings fields are listed in one registry file (`lib/domain/society-settings-fields.ts`). Later
+  steps add their field there with one append-only entry each.
 - **When a switch is off:**
   - The buttons on the member page are hidden.
   - The server action refuses: `STAFF_ENROLMENT_DISABLED`. The server must check this even if the button
@@ -231,31 +289,30 @@ Why the steps are grouped this way:
    - Today the target cells look clickable but are not links.
 2. **Verification queue card.**
    - *Payment receipts* = the count of `SUBMITTED` submissions, linking to `/admin/verification`.
-   - *KYC documents*: replace it with **Pending applications**, the count of `PENDING` memberships,
-     linking to `/admin/members?status=pending`. Do this, or remove the row (Q4).
+   - *KYC documents* becomes **Pending applications**: the count of `PENDING` memberships, linking to
+     `/admin/members?status=pending`.
    - *Profile changes*: keep. Fix the red "Review" text on the blue card, which cannot be read.
    - **Start queue processing**: keep it pointing at `/admin/verification`.
    - Remove the "identity documents" wording.
-3. **System health card.** Today it is hard-coded ("Operational", 100% bars, "Last checked: Just now").
-   - Remove it, or replace it with real checks (Q4):
-     - *Scheduled jobs*: the latest `JobRun` per set compared with `jobStaleAlertHours`.
-     - *Email delivery*: FAILED notification rows in the last 24 h.
-     - *Ledger*: `reconcile:ledger` status if it is cheap; otherwise leave it out.
-   - **No dummy values anywhere.** SMS is not built, so it must not appear.
+3. **System health card: remove it** (owner decision 2026-12-08, for a simpler dashboard).
+   - Today it is hard-coded ("Operational", 100% bars, "Last checked: Just now").
+   - The scheduled-jobs alert banner already exists and stays.
+   - **No dummy values anywhere on the dashboard.**
 4. **Stat cards on mobile:** a 2 × 2 compact grid instead of four tall cards.
 
-### UF-07 Members list: export, add, default sort
+### UF-07 Members list and old membership numbers
 
 **Files it owns:**
 - `components/admin/MembersData.tsx`, `MembersFilterUI.tsx`, `components/tables/membersColumns.tsx`
 - the members query
 - `app/admin/members/new/*`, `createMemberAction`
+- a migration adding the old membership number
+- a new shared `components/members/MembershipNumber.tsx`
 
 - **Download (PDF).**
   - CSV export of exactly what the table shows: the same filters, search and sort, all pages (not only
     the current page), or only the selected rows when rows are selected.
-  - Put it behind a permission (the members-view permission plus an audited
-    `MEMBERS.EXPORTED` event).
+  - Put it behind a permission (the members-view permission plus an audited `MEMBERS.EXPORTED` event).
   - Mask account numbers the way list views do; include no bank details unless the owner asks.
   - Open the CSV in Excel (UTF-8 BOM) and test it.
   - An `.xlsx` is optional; CSV is enough unless the owner wants Excel formatting.
@@ -265,8 +322,32 @@ Why the steps are grouped this way:
   - Add an audit event to `createMemberAction` (it has none).
   - Show a clear success state ("Set-password email sent to …") with "Add another".
   - Make sure a duplicate email gives a field error.
-  - Optional fields for existing members (phone, joined date, membership number from the old records)
-    only if the owner wants them; otherwise leave them to the member at first sign-in. Ask with Q3.
+
+**Old membership number (owner decision 2026-12-08).** Members created by staff get a **new** membership
+number as today. Staff can also record the member's number from the society's old records, so activity
+from before the app can be traced.
+- **Schema:**
+  - Add `Membership.legacyMembershipNumber`: nullable, trimmed, unique where set (a partial unique index).
+    Write the migration SQL so it can be re-run.
+  - Update `schema-design.md`.
+- **New member form:** an optional "Old membership number" field. A duplicate gives a field error.
+- **Members list:** search also matches the old number. The old number is a column in the export.
+- **Changing the old number later** (adding, correcting or removing it) is done on the member detail
+  page, which UF-10 owns. Each change is audited with the old and new value.
+- **Display, through the shared `MembershipNumber` component** (props: `number`, `legacyNumber`,
+  `showLegacy`):
+  - The new number is shown normally.
+  - The old one is shown next to it, struck through, with "(old)".
+  - **Copy always copies the new number**, and so does the payment narration.
+  - A member with no old number sees only the new one.
+- **Owner setting `showLegacyMembershipNumber`** (default `true`):
+  - When the owner turns it off, members no longer see the old number anywhere.
+  - Staff still see it on the member detail page and can still search by it.
+  - The value is kept in the database.
+  - UF-07 adds the key only. UF-10 adds the field to the settings tab, and UF-11 / UF-12 use the
+    component on member screens.
+- **Member import (P5-04):** if the import file has an old-number column, map it to this field. Mention
+  this in `docs/operations/member-import.md`.
 
 ### UF-08 Savings product cards (admin and member)
 
@@ -286,8 +367,8 @@ Why the steps are grouped this way:
   - Use the shared `DropdownMenu` with proper item padding, icons, `asChild` links and a right-aligned
     menu.
   - **Deactivate asks for confirmation** first, with a note that existing plans are not affected.
-- "Select all terms" already exists on the product form (`SavingsProductForm.tsx`, "Select all terms
-  (1–12 months)"). See **Q5**: the owner may mean another screen.
+- "Select all terms" already exists on the product form (`SavingsProductForm.tsx`). The owner
+  confirmed (2026-12-08) that nothing more is needed.
 
 ---
 
@@ -306,8 +387,12 @@ Why the steps are grouped this way:
 
 - **Setting:** `bankNamePolicy: 'STRICT' | 'PARTIAL' | 'RELAXED'`, **default `PARTIAL`**. Pure function
   `matchesNamePolicy(memberName, resolvedName, policy)`:
-  - **Normalising names:** case-insensitive; punctuation and extra spaces removed. What to do with titles
-    and initials is in Q6.
+  - **Normalising names:** case-insensitive; punctuation and extra spaces removed.
+  - **Titles are ignored** (owner decision 2026-12-08). Keep the list of titles in one constant, for
+    example: Mr, Mrs, Miss, Ms, Dr, Prof, Engr, Chief, Alhaji, Alhaja, Hajia, Pastor, Rev, Barr, Oba,
+    Otunba.
+  - **Initials:** until the owner answers Q7, an initial ("T" or "T.") does **not** count as a
+    matching name. This is the conservative choice.
   - **STRICT:** the same set of name tokens in any order. "Tunde James Rabiu" matches "Rabiu Tunde James";
     "Rabiu Tunde" is rejected.
   - **PARTIAL:** at least **two** tokens in common, in any order. This works both ways: a 2-name member
@@ -321,8 +406,13 @@ Why the steps are grouped this way:
   - bank-detail profile changes
   - **setting an account as primary.** An account that fails the current rule cannot be made primary
     (`BANK_NAME_POLICY_MISMATCH`, with a clear message).
-  - The rule applies to members and staff alike. Staff override is today's behaviour; keep it audited,
-    or remove it (Q6).
+  - **Staff override** (owner decision 2026-12-08): staff may accept a mismatched account only with a
+    written reason of at least 10 characters.
+    - Step-up is required.
+    - The audit event `BANK.NAME_POLICY_OVERRIDDEN` records the policy, the member, the actor and the
+      reason. It holds no full account number.
+    - The account is marked as overridden so the policy check accepts it. This is the one column this
+      step may add, for example `BankAccount.nameCheckOverrideAt` / `nameCheckOverrideBy`.
 - **Tightening the policy:**
   - **Not stored:** compliance is computed when it is read. `getProfileCompletion` treats the primary
     account as missing when it fails the current rule. Every product and payout gate then blocks, exactly
@@ -330,16 +420,19 @@ Why the steps are grouped this way:
   - **Notify** affected members once: a new catalogue event `BANK_POLICY_CHANGED`, or an
     `ADMIN_BROADCAST` to the affected list. In-app and email: "Update your bank account or make a
     matching account primary".
-  - **Already approved payouts and in-flight withdrawals** keep the account snapshot they were approved
-    with (`WalletWithdrawal` already stores bank name, number and account name at request time). Confirm
-    with Q6.
+  - **Already approved payouts** are still paid to the account they were approved with (owner decision
+    2026-12-08). `WalletWithdrawal` already stores a snapshot of that account. **Requested but not yet
+    approved** withdrawals are checked against the new rule when they are approved.
+  - **No grace period** (owner decision 2026-12-08): the block applies as soon as the policy changes.
+- **Settings tab:** add the `bankNamePolicy` field and UF-04's `mfaTrustedDeviceDays` field to the field
+  registry.
 - **Disputes:** each withdrawal already stores which account it used. Add the policy in force and the
   match result to the request's audit metadata (no full account number).
 - **Banks page on mobile:** the double card nesting wastes width on phones; flatten it while changing
   this page.
 - Docs:
-  - Update `docs/decisions/open-questions.md` with the owner decision.
-  - Update `schema-design.md` only if a column is added. None is planned.
+  - Record the owner decisions in `docs/decisions/open-questions.md`.
+  - Update `schema-design.md` for the override columns.
 
 ### UF-10 Member detail mini-dashboard (admin)
 
@@ -363,6 +456,11 @@ Why the steps are grouped this way:
   - Run them in parallel and keep each list short (5 items) with "View all" links to the admin pages
     filtered to the member.
 - Each card links to its admin detail page.
+- **Old membership number** (from UF-07):
+  - Show it with the `MembershipNumber` component.
+  - Staff with `MEMBERS_EDIT` (or the closest existing permission) can add, correct or remove it, with an
+    audit event.
+  - Add the `showLegacyMembershipNumber` field to the settings tab.
 - Viewing is read-only. No new audit event is needed, unless bank or next-of-kin details are viewed, which
   is already audited.
 
@@ -387,6 +485,8 @@ Findings from the 393 px audit:
 - **Page tops are inconsistent:** some pages have "Back to Dashboard" and about 60 px of space above;
   Wallet and E-ajo have none. Use one page-header component (title, description, optional action). Drop
   the "Back to Dashboard" links where the bottom bar already gives navigation.
+- Show the membership number with UF-07's `MembershipNumber` component (dashboard and receiving-account
+  card). Copying the narration uses the new number.
 - **Optimistic and error states** from P4-06 must keep working. Check the receipt upload dialog fits a
   phone: the file picker, the date input and the buttons stay visible above the keyboard.
 
@@ -400,6 +500,8 @@ Findings from the 393 px audit:
 - **Dates:** the profile shows the date of birth as `5/15/1992` (US format). Add a `formatDate()` (Lagos,
   `15 May 1992`) and use it on all member screens.
 - **Profile:**
+  - Show the membership number with the `MembershipNumber` component (the old number struck through while
+    `showLegacyMembershipNumber` is on).
   - Hide the "USER" role badge, which is meaningless to members.
   - Hide empty "Registered Interests" or show "None".
   - The page is long: reorder it as summary, passport photo, personal, next of kin, bank, change
@@ -464,30 +566,26 @@ which are merged by now.
 
 ---
 
-## Owner questions (answer before the wave that needs them)
+## Owner decisions (2026-12-08)
 
-- **Q1 (FW1, UF-01):** should a signed-in user who opens `/` always be sent to their dashboard, or see
-  the landing page with a "Go to dashboard" button? The plan assumes the redirect, which is what the PDF
-  asks for.
-- **Q2 (FW1/FW4):** which 4 items go in the admin mobile bottom bar? Proposed: Dashboard, Payments
-  (verification), Members, Payouts, plus More.
-- **Q3 (FW2, UF-05/UF-07):**
-  - Do both enrol switches default to off, and does the owner alone change them? The plan assumes yes.
-  - Should "New member" also take a phone number or an old membership number for existing members?
-- **Q4 (FW2, UF-06):**
-  - Should System Health be removed, or replaced with the real checks listed (scheduled jobs, email
-    delivery)?
-  - Should "KYC documents" be replaced by "Pending applications", or removed?
-- **Q5 (FW2, UF-08):** "Select all" for durations already exists on the savings **product** form. Did you
-  mean another screen: the staff "Enrol in savings plan" dialog, or the member's subscribe form?
-- **Q6 (FW3, UF-09):**
-  - **Names:** ignore titles (Mr, Mrs, Alhaji, Chief…)? Count an initial ("T.") as a match for a name
-    starting with that letter?
-  - **Staff exception:** can staff override a mismatch with a recorded reason, or is the rule absolute?
-  - **Tightening the policy:**
-    - Are approved-but-unpaid loan disbursements and wallet withdrawals still paid to the account they
-      were approved with?
-    - Is there a grace period before features are blocked?
+- **`/` and home links (UF-01):** typing `/` keeps the landing page. "Home" links inside the signed-in app
+  go to the user's dashboard. With a valid session, the landing page shows "Go to dashboard" instead of
+  Login / Register.
+- **System health (UF-06):** removed.
+- **Old membership number (UF-07, UF-10, UF-11, UF-12):** members get a new number. Staff may record the
+  old number for tracing. Members see the old number struck through until the owner hides it; it stays in
+  the database. Copy always copies the new number.
+- **Select all terms (UF-08):** already exists on the product form; nothing to do.
+- **Bank names (UF-09):** titles are ignored. Staff may override a mismatch with a reason. Already
+  approved payouts go to the account they were approved with. No grace period.
+- **Fix wave size:** up to four steps per wave (two in Claude Code sessions, two in Antigravity).
+- **Trusted devices (UF-04):** new request. An option on a device to skip 2FA at sign-in for 7 days.
+
+## Open questions
+
+- **Q2 (FW1, UF-01, UF-14):** which 4 items go in the admin mobile bottom bar? Default unless the owner
+  says otherwise: Dashboard, Payments (verification), Members, Payouts, plus More.
+- **Q7 (FW3, UF-09):** does an initial ("T.") count as a matching name? Default: no.
 
 ## Notes for later steps
 
