@@ -1,7 +1,7 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './support/test'
 import { E2E_MEMBERS, E2E_PASSWORD, E2E_STAFF } from './support/constants'
 import { generateCurrentTotp, generateNextTotpForUser } from './support/mfa'
-import { getUserByEmail, loginAs, withRoleSession } from './support/helpers'
+import { getUserByEmail, loginAs, settleOnNavigation, withRoleSession } from './support/helpers'
 
 test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and custom broadcast scheduling', () => {
   test('staff without MFA is redirected to /security, enrols TOTP + saves backup codes, then signs in via MFA challenge', async ({
@@ -29,7 +29,7 @@ test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and cus
 
     // 3. Open fresh session and verify MFA challenge is now enforced on sign-in
     const freshCtx = await page.context().browser()!.newContext()
-    const freshPage = await freshCtx.newPage()
+    const freshPage = settleOnNavigation(await freshCtx.newPage())
     try {
       await freshPage.goto('/login')
       await freshPage.locator('#login-email').fill(E2E_STAFF.adminNoMfa.email)

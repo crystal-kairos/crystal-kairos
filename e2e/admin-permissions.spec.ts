@@ -1,4 +1,5 @@
-import { test, expect, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
+import { test, expect } from './support/test'
 import { dbFindSampleAdminEntities, dbSetAdminPermissions } from './support/db'
 import { E2E_MEMBERS, E2E_STAFF } from './support/constants'
 import { getUserByEmail, withRoleSession } from './support/helpers'

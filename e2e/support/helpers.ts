@@ -16,6 +16,7 @@ export async function loginAs(
 
   // Wait for navigation away from /login (either /login/mfa, /security, /admin, or /dashboard/...)
   await page.waitForURL((url) => url.pathname !== '/login', { timeout: 25_000 })
+  await waitForStreamedContent(page)
 
   if (new URL(page.url()).pathname.startsWith('/login/mfa')) {
     if (!creds.totpSecret) {
@@ -25,7 +26,31 @@ export async function loginAs(
     await page.locator('#mfa-code').fill(code)
     await page.getByRole('button', { name: 'Verify Code' }).click()
     await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 25_000 })
+    await waitForStreamedContent(page)
   }
+}
+
+/**
+ * While a server-rendered page streams in, React keeps the resolved content in a hidden
+ * `<div hidden id="S:…">` until it reveals it, so for ~100–200 ms the same text, ids and inputs
+ * exist twice in the DOM. Playwright's strict mode fails at once on the second (hidden) match
+ * instead of retrying, so wait until React has moved the content into place.
+ */
+export async function waitForStreamedContent(page: Page) {
+  await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'), undefined, {
+    timeout: 15_000,
+  })
+}
+
+/** Makes every `page.goto` wait for streamed content to settle (used by the `test` fixture). */
+export function settleOnNavigation(page: Page): Page {
+  const goto = page.goto.bind(page)
+  page.goto = (async (...args: Parameters<Page['goto']>) => {
+    const response = await goto(...args)
+    await waitForStreamedContent(page)
+    return response
+  }) as Page['goto']
+  return page
 }
 
 /**
@@ -38,7 +63,7 @@ export async function withRoleSession<T>(
   fn: (page: Page, context: BrowserContext) => Promise<T>,
 ): Promise<T> {
   const context = await browser.newContext()
-  const page = await context.newPage()
+  const page = settleOnNavigation(await context.newPage())
   try {
     await loginAs(page, creds)
     return await fn(page, context)

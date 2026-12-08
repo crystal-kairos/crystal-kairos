@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './support/test'
 import { dbFindSavingsProductByTitle } from './support/db'
 import { E2E_MEMBERS, E2E_PASSWORD, E2E_PRODUCTS, E2E_STAFF } from './support/constants'
 import {

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './support/test'
 import { E2E_MEMBERS, E2E_PRODUCTS, E2E_STAFF } from './support/constants'
 import { createTinyPngBuffer } from './support/files'
 import { getUserByEmail, lagosTodayString, loginAs, withRoleSession } from './support/helpers'

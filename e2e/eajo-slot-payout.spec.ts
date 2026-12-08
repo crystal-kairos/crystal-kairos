@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './support/test'
 import { dbFindEAjoGroupByTitle } from './support/db'
 import { E2E_MEMBERS, E2E_PRODUCTS, E2E_STAFF } from './support/constants'
 import { createTinyPngBuffer } from './support/files'
