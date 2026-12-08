@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
-import { PackagePlus, TicketPlus, UserPlus } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import Link from 'next/link'
 import { useTranslation } from 'react-i18next'
 
@@ -23,16 +23,6 @@ const AddPopUp = ({ trigger }: { trigger: ReactElement }) => {
           href='/admin/members/new'
           Icon={UserPlus}
           label={t('layout.mobile-bottom-bar.add.new-member')}
-        />
-        <AddMenuItem
-          href='/admin/savings/new'
-          Icon={TicketPlus}
-          label={t('layout.mobile-bottom-bar.add.new-saving')}
-        />
-        <AddMenuItem
-          href='/admin/eajo/new'
-          Icon={PackagePlus}
-          label={t('layout.mobile-bottom-bar.add.new-eajo')}
         />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -51,13 +41,13 @@ const AddMenuItem = ({
   Icon: ComponentType<SVGProps<SVGSVGElement>>
 }) => {
   return (
-    <DropdownMenuItem>
+    <DropdownMenuItem asChild>
       <Link
         href={href}
-        className='flex items-center gap-2 w-full p-2 rounded-md'
+        className='flex items-center gap-2 w-full px-2.5 py-2 rounded-md'
       >
         <Icon />
-        {label}
+        <span>{label}</span>
       </Link>
     </DropdownMenuItem>
   )

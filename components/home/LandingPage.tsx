@@ -85,7 +85,12 @@ const TESTIMONIALS = [
   },
 ]
 
-export const LandingPage = () => {
+interface LandingPageProps {
+  /** Valid, MFA-completed dashboard path for the signed-in user, or null when signed out / MFA-pending. */
+  dashboardHref?: string | null
+}
+
+export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
   const [isScrolled, setIsScrolled] = useState(false)
 
   useEffect(() => {
@@ -98,24 +103,39 @@ export const LandingPage = () => {
     <div className='flex flex-col min-h-screen antialiased'>
       {/* ─── TOP NAV ───────────────────────────────────── */}
       <header
-        className={`fixed top-0 left-0 w-full h-16 z-50 transition-all duration-300 flex items-center px-6 md:px-10 justify-between
+        className={`fixed top-0 left-0 w-full h-16 z-50 transition-all duration-300 flex items-center px-4 sm:px-6 md:px-10 justify-between gap-2
           ${isScrolled ? 'bg-white border-b border-outline-variant shadow-sm' : 'bg-transparent'}`}
       >
-        <span className='font-heading font-bold text-xl text-primary tracking-tight'>
+        <Link
+          href='/'
+          className='font-heading font-bold text-lg sm:text-xl text-primary tracking-tight whitespace-nowrap'
+        >
           Crystal Kairos
-        </span>
-        <div className='flex items-center gap-3'>
-          <Link
-            href='/login'
-            className='hidden md:block text-sm font-semibold text-primary hover:bg-surface-container-low px-4 py-2 rounded-lg transition-colors'
-          >
-            Log In
-          </Link>
-          <Link href='/register'>
-            <Button className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-5 py-2 h-9 rounded-lg shadow-sm active:scale-95 transition-all cursor-pointer'>
-              Get Started
+        </Link>
+        <div className='flex items-center gap-2 sm:gap-3 shrink-0'>
+          {dashboardHref ? (
+            <Button
+              asChild
+              className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-4 sm:px-5 py-2 h-9 rounded-lg shadow-sm active:scale-95 transition-all'
+            >
+              <Link href={dashboardHref}>Go to dashboard</Link>
             </Button>
-          </Link>
+          ) : (
+            <>
+              <Link
+                href='/login'
+                className='text-sm font-semibold text-primary hover:bg-surface-container-low px-3 sm:px-4 py-2 rounded-lg transition-colors whitespace-nowrap'
+              >
+                Log In
+              </Link>
+              <Button
+                asChild
+                className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-4 sm:px-5 py-2 h-9 rounded-lg shadow-sm active:scale-95 transition-all whitespace-nowrap'
+              >
+                <Link href='/register'>Get Started</Link>
+              </Button>
+            </>
+          )}
         </div>
       </header>
 
@@ -149,18 +169,36 @@ export const LandingPage = () => {
             </p>
 
             <div className='flex flex-col sm:flex-row gap-3 mt-2'>
-              <Link href='/register'>
-                <Button className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md active:scale-[0.98] transition-all flex items-center gap-2 cursor-pointer w-full sm:w-auto'>
-                  Start Saving Today
-                  <ArrowRight className='w-4 h-4' />
+              {dashboardHref ? (
+                <Button
+                  asChild
+                  className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md active:scale-[0.98] transition-all flex items-center gap-2 w-full sm:w-auto'
+                >
+                  <Link href={dashboardHref}>
+                    Go to dashboard
+                    <ArrowRight className='w-4 h-4' />
+                  </Link>
                 </Button>
-              </Link>
+              ) : (
+                <Button
+                  asChild
+                  className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md active:scale-[0.98] transition-all flex items-center gap-2 w-full sm:w-auto'
+                >
+                  <Link href='/register'>
+                    Start Saving Today
+                    <ArrowRight className='w-4 h-4' />
+                  </Link>
+                </Button>
+              )}
               <Button
+                asChild
                 variant='outline'
-                className='border border-outline text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition-all'
+                className='border border-outline text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-all'
               >
-                <PlayCircle className='w-4 h-4' />
-                See How It Works
+                <a href='#how-it-works'>
+                  <PlayCircle className='w-4 h-4' />
+                  See How It Works
+                </a>
               </Button>
             </div>
           </div>
@@ -216,7 +254,7 @@ export const LandingPage = () => {
       </section>
 
       {/* ─── HOW IT WORKS ──────────────────────────────── */}
-      <section className='py-24 px-6 md:px-10 bg-[#F5F7FA]'>
+      <section id='how-it-works' className='py-24 px-6 md:px-10 bg-[#F5F7FA]'>
         <div className='max-w-6xl mx-auto flex flex-col items-center'>
           <p className='text-xs font-bold text-secondary uppercase tracking-widest mb-3'>
             Simple Process
@@ -274,12 +312,27 @@ export const LandingPage = () => {
                 We digitize the century-old cooperative savings model with the
                 transparency and security your community deserves.
               </p>
-              <Link href='/register' className='mt-2 w-fit'>
-                <Button className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-6 py-2 h-10 rounded-lg shadow-sm flex items-center gap-2 cursor-pointer'>
-                  Join the Community
-                  <ArrowRight className='w-4 h-4' />
+              {dashboardHref ? (
+                <Button
+                  asChild
+                  className='mt-2 w-fit bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-6 py-2 h-10 rounded-lg shadow-sm flex items-center gap-2'
+                >
+                  <Link href={dashboardHref}>
+                    Go to dashboard
+                    <ArrowRight className='w-4 h-4' />
+                  </Link>
                 </Button>
-              </Link>
+              ) : (
+                <Button
+                  asChild
+                  className='mt-2 w-fit bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-6 py-2 h-10 rounded-lg shadow-sm flex items-center gap-2'
+                >
+                  <Link href='/register'>
+                    Join the Community
+                    <ArrowRight className='w-4 h-4' />
+                  </Link>
+                </Button>
+              )}
             </div>
             <div className='flex flex-col gap-4'>
               {FEATURES.map(({ icon: Icon, title, body }) => (
@@ -333,7 +386,7 @@ export const LandingPage = () => {
                   ))}
                 </div>
                 <p className='text-sm text-muted-foreground leading-relaxed flex-1'>
-                  "{body}"
+                  &ldquo;{body}&rdquo;
                 </p>
                 <div className='flex items-center gap-3 pt-3 border-t border-outline-variant/15'>
                   <div className='w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary text-xs font-bold shrink-0'>
@@ -365,20 +418,36 @@ export const LandingPage = () => {
             savings backed by modern technology.
           </p>
           <div className='flex flex-col sm:flex-row gap-3 mt-2'>
-            <Link href='/register'>
-              <Button className='bg-white text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md flex items-center gap-2 cursor-pointer active:scale-[0.98] transition-all'>
-                Create Free Account
-                <ArrowRight className='w-4 h-4' />
-              </Button>
-            </Link>
-            <Link href='/login'>
+            {dashboardHref ? (
               <Button
-                variant='outline'
-                className='border border-on-primary/30 bg-transparent text-on-primary hover:bg-white/10 text-sm font-bold px-8 py-4 h-12 rounded-lg flex items-center gap-2 cursor-pointer active:scale-[0.98] transition-all'
+                asChild
+                className='bg-white text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md flex items-center gap-2 active:scale-[0.98] transition-all'
               >
-                Sign In Instead
+                <Link href={dashboardHref}>
+                  Go to dashboard
+                  <ArrowRight className='w-4 h-4' />
+                </Link>
               </Button>
-            </Link>
+            ) : (
+              <>
+                <Button
+                  asChild
+                  className='bg-white text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md flex items-center gap-2 active:scale-[0.98] transition-all'
+                >
+                  <Link href='/register'>
+                    Create Free Account
+                    <ArrowRight className='w-4 h-4' />
+                  </Link>
+                </Button>
+                <Button
+                  asChild
+                  variant='outline'
+                  className='border border-on-primary/30 bg-transparent text-on-primary hover:bg-white/10 text-sm font-bold px-8 py-4 h-12 rounded-lg flex items-center gap-2 active:scale-[0.98] transition-all'
+                >
+                  <Link href='/login'>Sign In Instead</Link>
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </section>

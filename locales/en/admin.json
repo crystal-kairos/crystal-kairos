@@ -3,17 +3,23 @@
     "sidebar": {
       "menu-items": {
         "dashboard": "Dashboard",
+        "home": "Home",
         "members": "Members",
         "loans": "Loans",
         "savings": "Savings",
         "my_savings": "My Savings",
         "eajo": "Eajo",
+        "eajo_short": "E-ajo",
         "guarantees": "Guarantees",
         "wallet": "Wallet",
         "wallet_withdrawals": "Wallet withdrawals",
         "reversals": "Reversals",
         "settings": "Settings",
+        "security": "Security",
         "profile": "Profile",
+        "notifications": "Notifications",
+        "bank_accounts": "Bank accounts",
+        "more": "More",
         "activity": "Activities",
         "recovery": "Recovery",
         "payments": "Payments",
@@ -28,6 +34,7 @@
     "mobile-bottom-bar": {
       "add": {
         "add": "Add",
+        "add-member": "Add member",
         "new-member": "New Member",
         "new-saving": "New Saving",
         "new-loan": "New Loan Record",

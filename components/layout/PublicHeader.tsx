@@ -1,36 +1,31 @@
-'use client'
-
 import Logo from '../common/Logo'
-import { Button } from '../ui/button'
-import PublicMobileNav from './PublicMobileNav'
-import { useDispatch } from 'react-redux'
-import { SquareMenu } from 'lucide-react'
-import { setIsMobileNavOpen } from '@/store/nav.store'
 import PublicDesktopNav from './PublicDesktopNav'
+import PublicMobileNav, { PublicMobileMenuTrigger } from './PublicMobileNav'
+import { getValidSessionUser } from '@/lib/authz/session-home'
 
-const PublicHeader = () => {
-  const dispatch = useDispatch()
+interface PublicHeaderProps {
+  /** Optional pre-resolved dashboard path; when omitted, reads the session on the server. */
+  dashboardHref?: string | null
+}
+
+const PublicHeader = async ({ dashboardHref }: PublicHeaderProps = {}) => {
+  const resolvedDashboardHref =
+    dashboardHref !== undefined
+      ? dashboardHref
+      : ((await getValidSessionUser())?.homePath ?? null)
 
   return (
     <nav>
       <div className='w-[90%] max-w-300 mx-auto py-3 flex justify-between items-center'>
-        <Logo />
+        <Logo href='/' textClassName='text-primary dark:text-foreground' />
 
         <div className='hidden md:flex'>
-          <PublicDesktopNav />
+          <PublicDesktopNav dashboardHref={resolvedDashboardHref} />
         </div>
 
         <div className='flex md:hidden'>
-          <Button
-            size='icon'
-            variant='outline'
-            className='cursor-pointer'
-            onClick={() => dispatch(setIsMobileNavOpen(true))}
-          >
-            <SquareMenu />
-          </Button>
-
-          <PublicMobileNav />
+          <PublicMobileMenuTrigger />
+          <PublicMobileNav dashboardHref={resolvedDashboardHref} />
         </div>
       </div>
     </nav>

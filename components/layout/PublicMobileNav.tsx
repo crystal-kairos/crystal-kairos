@@ -6,11 +6,32 @@ import { setIsMobileNavOpen } from '@/store/nav.store'
 import { useDispatch, useSelector } from 'react-redux'
 import Logo from '../common/Logo'
 import { Button } from '../ui/button'
-import { X } from 'lucide-react'
+import { SquareMenu, X } from 'lucide-react'
 import { navItems } from './data'
 import NavButton from './NavButton'
 
-const PublicMobileNav = () => {
+export const PublicMobileMenuTrigger = () => {
+  const dispatch = useDispatch()
+
+  return (
+    <Button
+      type='button'
+      size='icon'
+      variant='outline'
+      aria-label='Open navigation menu'
+      className='cursor-pointer'
+      onClick={() => dispatch(setIsMobileNavOpen(true))}
+    >
+      <SquareMenu />
+    </Button>
+  )
+}
+
+const PublicMobileNav = ({
+  dashboardHref = null,
+}: {
+  dashboardHref?: string | null
+}) => {
   const { isMobileNavOpen } = useSelector((store: RootState) => store.nav)
   const dispatch = useDispatch()
 
@@ -18,36 +39,51 @@ const PublicMobileNav = () => {
     dispatch(setIsMobileNavOpen(false))
   }
 
+  const visibleItems = dashboardHref
+    ? navItems.filter((item) => item.id !== 'login' && item.id !== 'register')
+    : navItems
+
   return (
     <div
       className={cn(
-        'w-full fixed h-screen top-0 bg-black/30 backdrop-blur-sm transition-all z-50',
+        'w-full fixed h-dvh top-0 bg-black/30 backdrop-blur-sm transition-all z-50',
         isMobileNavOpen ? 'left-0' : 'left-[-5000px]',
       )}
       onClick={handleClose}
     >
       <div
-        className='w-[300px] h-full bg-background text-foreground'
+        className='w-[300px] h-full bg-background text-foreground flex flex-col'
         onClick={(e) => e.stopPropagation()}
       >
-        <div className='flex justify-between items-center px-2 py-2 border-b border-outline-variant'>
-          <Logo />
+        <div className='flex justify-between items-center px-3 py-2 border-b border-outline-variant'>
+          <Logo
+            size='compact'
+            href='/'
+            textClassName='text-primary dark:text-foreground'
+          />
           <Button
+            type='button'
             onClick={handleClose}
             variant='outline'
             size='icon'
+            aria-label='Close navigation menu'
             className='cursor-pointer'
           >
             <X />
           </Button>
         </div>
 
-        <div className='px-2 flex flex-col gap-2'>
-          {navItems.map((item) => {
-            return (
-              <NavButton href={item.href} label={item.label} key={item.id} />
-            )
-          })}
+        <div className='p-3 flex flex-col gap-2 overflow-y-auto'>
+          {visibleItems.map((item) => (
+            <NavButton href={item.href} label={item.label} key={item.id} />
+          ))}
+          {dashboardHref ? (
+            <NavButton
+              href={dashboardHref}
+              label='header.nav_items.go_to_dashboard'
+              variant='default'
+            />
+          ) : null}
         </div>
       </div>
     </div>

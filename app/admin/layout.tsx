@@ -4,6 +4,7 @@ import AdminSidebar from '@/components/layout/AdminSidebar'
 import { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import { AuthzError, requireStaffSession } from '@/lib/authz/guards'
+import { homePathFor } from '@/lib/authz/redirects'
 import { countUnreadInApp } from '@/features/notification/channels/in-app.channel'
 
 const Layout = async ({ children }: { children: ReactNode }) => {
@@ -21,19 +22,30 @@ const Layout = async ({ children }: { children: ReactNode }) => {
   }
 
   const unreadCount = await countUnreadInApp(actor.id).catch(() => 0)
+  const homeHref = homePathFor(actor.role, actor.id)
+  const permissions = Array.from(actor.permissions)
 
   return (
-    <div className='flex h-screen'>
+    <div className='flex min-h-dvh'>
       <AdminSidebar
         role={actor.role}
-        permissions={Array.from(actor.permissions)}
+        permissions={permissions}
+        homeHref={homeHref}
       />
-      <div className='flex-1 flex flex-col overflow-auto'>
-        <Header notificationsHref='/admin/notifications' unreadCount={unreadCount} refreshScope='admin' />
-        <div className='flex-1 p-3 mb-20'>{children}</div>
+      <div className='flex-1 min-w-0 flex flex-col'>
+        <Header
+          homeHref={homeHref}
+          notificationsHref='/admin/notifications'
+          unreadCount={unreadCount}
+          refreshScope='admin'
+        />
+        <main className='flex-1 p-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6'>
+          {children}
+        </main>
         <MobileBottomBar
           role={actor.role}
-          permissions={Array.from(actor.permissions)}
+          permissions={permissions}
+          homeHref={homeHref}
         />
       </div>
     </div>

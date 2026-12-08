@@ -11,20 +11,35 @@ const Logo = ({
   showText = true,
   alignment = 'horizontal',
   href = '/',
+  textClassName,
 }: {
-  size?: 'small' | 'medium' | 'large'
+  size?: 'compact' | 'small' | 'medium' | 'large'
   showText?: boolean
   alignment?: 'horizontal' | 'vertical'
   href?: string
+  textClassName?: string
 }) => {
   const { t } = useTranslation('common')
 
   const logoSize = cn(
     'aspect-square',
-    size === 'small' ? 'w-8' : size === 'medium' ? 'w-16' : 'w-24',
+    size === 'compact'
+      ? 'w-6'
+      : size === 'small'
+        ? 'w-8'
+        : size === 'medium'
+          ? 'w-16'
+          : 'w-24',
   )
+  const badgePadding = size === 'compact' ? 'p-1.5 rounded-lg' : 'p-2 rounded-xl'
   const textSizeClass = cn(
-    size === 'small' ? 'text-xl' : size === 'medium' ? 'text-2xl' : 'text-3xl',
+    size === 'compact'
+      ? 'text-base'
+      : size === 'small'
+        ? 'text-xl'
+        : size === 'medium'
+          ? 'text-2xl'
+          : 'text-3xl',
   )
   const alignmentClass = cn(
     alignment === 'horizontal' ? 'flex-row' : 'flex-col',
@@ -33,19 +48,29 @@ const Logo = ({
   return (
     <Link
       href={href}
-      className={cn('flex items-center justify-center gap-2', alignmentClass)}
+      className={cn(
+        'flex items-center justify-center gap-2 min-w-0',
+        alignmentClass,
+      )}
     >
       <div
         className={cn(
-          'w-fit bg-background dark:bg-surface-container-highest rounded-xl flex items-center justify-center shadow-lg p-2',
+          'w-fit shrink-0 bg-background dark:bg-surface-container-highest flex items-center justify-center shadow-lg',
+          badgePadding,
         )}
       >
         <Image src={logo} alt='Logo' className={cn(logoSize)} />
       </div>
       {showText && (
-        <h2 className={cn('font-semibold text-on-primary', textSizeClass)}>
+        <span
+          className={cn(
+            'font-semibold whitespace-nowrap',
+            textSizeClass,
+            textClassName ?? 'text-on-primary',
+          )}
+        >
           {t('header.logo.app_name')}
-        </h2>
+        </span>
       )}
     </Link>
   )
