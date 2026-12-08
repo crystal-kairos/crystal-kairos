@@ -17,23 +17,23 @@ import {
 } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { RegistrationFormValues } from '@/types/register.interface'
-import { Control, Controller } from 'react-hook-form'
+import { Control, Controller, UseFormSetValue } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import banksList from '@/data/bank-list.json'
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from '@/components/ui/combobox'
+import { BankSelectCombobox } from '@/components/banking/BankSelectCombobox'
+import type { Bank } from '@/lib/banking/provider'
 import { relationshipData } from './data'
+
+const BANKS: Bank[] = (banksList as Bank[])
+  .filter((bank) => bank.active !== false)
+  .sort((a, b) => a.name.localeCompare(b.name))
 
 const NextOfKin = ({
   control,
+  setValue,
 }: {
   control: Control<RegistrationFormValues>
+  setValue: UseFormSetValue<RegistrationFormValues>
 }) => {
   const { t } = useTranslation('auth')
 
@@ -72,10 +72,16 @@ const NextOfKin = ({
                 </FieldLabel>
                 <Select
                   name={field.name}
-                  value={field.value}
-                  onValueChange={field.onChange}
+                  value={(field.value as string | undefined) ?? ''}
+                  // Radix can report '' while the form re-renders; never let that clear a choice.
+                  onValueChange={(value) => {
+                    if (value) field.onChange(value)
+                  }}
                 >
-                  <SelectTrigger className='rounded-sm'>
+                  <SelectTrigger
+                    className='rounded-sm'
+                    aria-label={t('register.form.next_of_kin.relationship')}
+                  >
                     <SelectValue
                       placeholder={t('register.form.next_of_kin.relationship')}
                     />
@@ -184,32 +190,15 @@ const NextOfKin = ({
                 <FieldLabel>
                   {t('register.form.next_of_kin.bank_name')}
                 </FieldLabel>
-                <Combobox
-                  items={banksList}
-                  itemToStringLabel={(item: any) => item?.name || ''}
-                  name={field.name}
-                  value={field.value}
-                  onValueChange={field.onChange}
-                >
-                  <ComboboxInput
-                    placeholder={t('register.form.next_of_kin.bank_name')}
-                  />
-                  <ComboboxContent>
-                    <ComboboxEmpty>
-                      {t('register.form.banking_details.no_account_found')}
-                    </ComboboxEmpty>
-                    <ComboboxList>
-                      {(item) => (
-                        <ComboboxItem
-                          key={`${item.id ?? ''}-${item.code ?? ''}-${item.name}`}
-                          value={item.name}
-                        >
-                          {item.name}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
+                <BankSelectCombobox
+                  banks={BANKS}
+                  selectedBankName={(field.value as string | undefined) ?? ''}
+                  placeholder={t('register.form.next_of_kin.bank_name')}
+                  className='h-9 text-sm bg-input'
+                  onSelectBank={(bank) =>
+                    setValue('bankName', bank.name, { shouldValidate: true })
+                  }
+                />
                 {fieldState.invalid && (
                   <FieldError errors={[fieldState.error]} />
                 )}

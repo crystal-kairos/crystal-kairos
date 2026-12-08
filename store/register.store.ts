@@ -1,4 +1,4 @@
-import { Gender, Relationship } from '@/generated/prisma/enums'
+import { Relationship } from '@/generated/prisma/enums'
 import {
   InitialState,
   Step1State,
@@ -16,8 +16,9 @@ const initialState: InitialState = {
       name: '',
       email: '',
       phoneNumber: '',
-      dateOfBirth: new Date().toISOString(),
-      gender: Gender.MALE,
+      // Empty until the member chooses (UF-02): no default date of birth or gender.
+      dateOfBirth: '',
+      gender: '',
       address: '',
       occupation: '',
     },
@@ -25,6 +26,7 @@ const initialState: InitialState = {
   },
   step2: {
     data: {
+      bankCode: '',
       bankName: '',
       accountNumber: '',
       accountName: '',
@@ -96,6 +98,8 @@ const registerSlice = createSlice({
     setStep5: (state, action: PayloadAction<Step5State>) => {
       state.step5 = action.payload
     },
+    /** Back to an empty form, e.g. after a successful registration (UF-02). */
+    resetRegistration: () => initialState,
   },
 })
 
@@ -107,6 +111,9 @@ export const {
   setStep4,
   setStep5,
   setStepsState,
+  resetRegistration,
 } = registerSlice.actions
+
+export { initialState as registerInitialState }
 
 export default registerSlice.reducer
