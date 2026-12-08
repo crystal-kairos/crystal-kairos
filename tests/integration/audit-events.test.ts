@@ -386,4 +386,123 @@ describe('PR P2-06 Integration Tests: Immutable Audit Events & Access Controls',
     expect(overrideEvt?.isSingleOperator).toBe(true)
     expect(overrideEvt?.actor?.email).toBe(adminUser.email)
   })
+
+  it('filters audit events by classification (READ / AUTH / MUTATION) and searches by event id (UF-03)', async () => {
+    const corrPrefix = `uf03-class-${timestamp}`
+
+    const [readDocEvt, readExportEvt, authEvt, mutationEvt] = await Promise.all([
+      recordAuditEvent({
+        actorId: adminUser.id,
+        actorRole: UserRole.ADMIN,
+        action: AuditAction.SETTLEMENT_DOCUMENT_VIEWED,
+        entityType: 'MemberSettlementCase',
+        entityId: 'case-1',
+        correlationId: `${corrPrefix}-1`,
+      }),
+      recordAuditEvent({
+        actorId: adminUser.id,
+        actorRole: UserRole.ADMIN,
+        action: AuditAction.RECONCILIATION_EXPORTED,
+        entityType: 'BankReconciliation',
+        entityId: 'rec-1',
+        correlationId: `${corrPrefix}-2`,
+      }),
+      recordAuditEvent({
+        actorId: adminUser.id,
+        actorRole: UserRole.ADMIN,
+        action: AuditAction.AUTH_SIGN_IN_SUCCESS,
+        entityType: 'User',
+        entityId: adminUser.id,
+        correlationId: `${corrPrefix}-3`,
+      }),
+      recordAuditEvent({
+        actorId: adminUser.id,
+        actorRole: UserRole.ADMIN,
+        action: AuditAction.PAYMENT_CONFIRMED,
+        entityType: 'Payment',
+        entityId: 'pay-1',
+        correlationId: `${corrPrefix}-4`,
+      }),
+    ])
+
+    const readOnly = await queryAuditEvents({ search: corrPrefix, classification: 'READ' })
+    expect(readOnly.total).toBe(2)
+    expect(readOnly.events.map((e) => e.id).sort()).toEqual([readDocEvt.id, readExportEvt.id].sort())
+
+    const authOnly = await queryAuditEvents({ search: corrPrefix, classification: 'AUTH' })
+    expect(authOnly.total).toBe(1)
+    expect(authOnly.events[0]?.id).toBe(authEvt.id)
+
+    const mutationsOnly = await queryAuditEvents({ search: corrPrefix, classification: 'MUTATION' })
+    expect(mutationsOnly.total).toBe(1)
+    expect(mutationsOnly.events[0]?.id).toBe(mutationEvt.id)
+
+    // Conflicting explicit action + classification returns empty cleanly.
+    const conflict = await queryAuditEvents({
+      action: AuditAction.PAYMENT_CONFIRMED,
+      classification: 'READ',
+      search: corrPrefix,
+    })
+    expect(conflict.total).toBe(0)
+
+    // Searching by exact event id finds the row (supports UF-06 dashboard deep links).
+    const byId = await queryAuditEvents({ search: mutationEvt.id })
+    expect(byId.total).toBe(1)
+    expect(byId.events[0]?.id).toBe(mutationEvt.id)
+  })
+
+  it('leaves failed, denied and blocked attempts out of "Changes data" (UF-03)', async () => {
+    const corrPrefix = `uf03-outcome-${timestamp}`
+    const base = {
+      actorId: adminUser.id,
+      actorRole: UserRole.ADMIN,
+      entityType: 'Payment',
+      entityId: 'pay-outcome',
+    }
+
+    const [applied, pending, blocked, denied, failed] = await Promise.all([
+      recordAuditEvent({ ...base, action: AuditAction.PAYMENT_CONFIRMED, correlationId: `${corrPrefix}-1` }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.PAYMENT_CONFIRMED,
+        outcome: AuditOutcome.PENDING,
+        correlationId: `${corrPrefix}-2`,
+      }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.AD_HOC_CREATION_BLOCKED,
+        outcome: AuditOutcome.BLOCKED,
+        correlationId: `${corrPrefix}-3`,
+      }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.ADMIN_PERMISSION_GRANTED,
+        outcome: AuditOutcome.DENIED,
+        correlationId: `${corrPrefix}-4`,
+      }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.PAYMENT_CONFIRMED,
+        outcome: AuditOutcome.FAILURE,
+        correlationId: `${corrPrefix}-5`,
+      }),
+    ])
+
+    const changes = await queryAuditEvents({ search: corrPrefix, classification: 'MUTATION' })
+    expect(changes.events.map((e) => e.id).sort()).toEqual([applied.id, pending.id].sort())
+
+    // Asking for a refused outcome under "Changes data" returns nothing.
+    const blockedChanges = await queryAuditEvents({
+      search: corrPrefix,
+      classification: 'MUTATION',
+      outcome: AuditOutcome.BLOCKED,
+    })
+    expect(blockedChanges.total).toBe(0)
+
+    // The attempts are still in the full log.
+    const all = await queryAuditEvents({ search: corrPrefix })
+    expect(all.events.map((e) => e.id).sort()).toEqual(
+      [applied.id, pending.id, blocked.id, denied.id, failed.id].sort(),
+    )
+  })
 })

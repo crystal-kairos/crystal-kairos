@@ -313,6 +313,9 @@ Why the steps are grouped this way:
   - CSV export of exactly what the table shows: the same filters, search and sort, all pages (not only
     the current page), or only the selected rows when rows are selected.
   - Put it behind a permission (the members-view permission plus an audited `MEMBERS.EXPORTED` event).
+    The code does not exist yet: add `MEMBERS_EXPORTED: 'MEMBERS.EXPORTED'` to `AuditAction` **and** to
+    `READ_AUDIT_ACTIONS` in `lib/domain/audit-classification.ts` (otherwise exports count as "Changes data";
+    `tests/unit/audit-classification.test.ts` fails on a `…EXPORTED` code missing from that list).
   - Mask account numbers the way list views do; include no bank details unless the owner asks.
   - Open the CSV in Excel (UTF-8 BOM) and test it.
   - An `.xlsx` is optional; CSV is enough unless the owner wants Excel formatting.
@@ -625,13 +628,28 @@ which are merged by now.
 - `/security` links home with `prefetch={false}`: a prefetched `/admin` before MFA enrolment caches the proxy's redirect back
   to `/security` and breaks the post-enrolment navigation. Keep that if the page moves into a layout (UF-01's shell).
 
+- **UF-03 → UF-06 / UF-04 / UF-07:** `lib/domain/audit-classification.ts` exports
+  `classifyAuditAction(action)` (`'READ' | 'MUTATION' | 'AUTH'`), `READ_AUDIT_ACTIONS`,
+  `AUTH_AUDIT_ACTIONS`, `NON_MUTATION_AUDIT_ACTIONS`, and `getAuditActionFilterForClass('MUTATION')`
+  (`{ notIn: [...] }` for Prisma). `queryAuditEvents` accepts `classification` and searches by event
+  `id` as well as `correlationId`. `/admin/activity` reads `?q=&type=&outcome=&from=&to=&page=` from
+  the URL, so UF-06 dashboard rows can link directly to `/admin/activity?q=<correlationId or eventId>`.
+  The lists hold only real `AuditAction` codes; a unit test fails if one is unknown, if an `AUTH.*` code
+  is missing from the AUTH list or a `…VIEWED` / `…EXPORTED` / `…DOWNLOADED` code from the READ list.
+  UF-07 must add `MEMBERS.EXPORTED` to both `AuditAction` and `READ_AUDIT_ACTIONS`.
+  **"Changes data" = MUTATION action with an outcome other than FAILURE / DENIED / BLOCKED** (refused
+  attempts such as `SECURITY.AD_HOC_CREATION_BLOCKED` changed nothing; the log labels them "Attempted
+  change (not applied)"). UF-06's "recent actions that changed data" must use
+  `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
+  not the action filter alone.
+
 ## Status
 
 | Step | Status | Notes |
 |---|---|---|
 | UF-01 | Done | Sticky `h-dvh` sidebar with independent nav scroll & document-level main scroll; plain `Add member` link (`MEMBERS_CREATE`); unused `AddPopUp` and `PublicHeader` removed; 4+More mobile bottom bar with sheet for admin and member (floating `+` removed); mobile header logo; `getValidSessionUser` for `/` ("Go to dashboard" when signed in, Login/Register when MFA-pending), `not-found.tsx`, `error.tsx`, and `UnauthorizedActions` |
 | UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
-| UF-03 | Not started | |
+| UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
 | UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
 | UF-05 | Not started | |
 | UF-06 | Not started | |

@@ -1,15 +1,13 @@
 'use client'
 
-import React, { useState, useTransition } from 'react'
+import React, { useCallback, useEffect, useRef, useState, useTransition } from 'react'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   ShieldCheck,
   Search,
-  Filter,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  Info,
-  AlertTriangle,
   CheckCircle2,
   XCircle,
   Eye,
@@ -18,8 +16,14 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
-import { getAdminAuditEventsQuery } from '@/models/admin/query'
 import { UserRole } from '@/generated/prisma/enums'
+import {
+  AUDIT_CLASSIFICATION_OPTIONS,
+  type AuditActionClass,
+  type AuditClassificationFilter,
+  getAuditEventClassLabel,
+  parseAuditClassificationFilter,
+} from '@/lib/domain/audit-classification'
 
 export interface AuditEventItem {
   id: string
@@ -27,9 +31,9 @@ export interface AuditEventItem {
   entityType: string
   entityId: string | null
   outcome: string
-  metadata: any
-  beforeState: any
-  afterState: any
+  metadata: unknown
+  beforeState: unknown
+  afterState: unknown
   correlationId: string | null
   ipHash: string | null
   userAgent: string | null
@@ -53,108 +57,238 @@ export interface AuditEventItem {
   } | null
 }
 
-interface ActivityLogClientProps {
-  initialData: {
-    events: AuditEventItem[]
-    total: number
-    page: number
-    pageSize: number
-    totalPages: number
-  }
+export interface ActivityLogData {
+  events: AuditEventItem[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
 }
 
-export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
-  const [data, setData] = useState(initialData)
+export interface ActivityLogFilters {
+  search: string
+  classification: AuditClassificationFilter
+  outcome: string
+  startDate: string
+  endDate: string
+}
+
+interface ActivityLogClientProps {
+  initialData: ActivityLogData
+  initialFilters?: Partial<ActivityLogFilters>
+}
+
+export const SEARCH_DEBOUNCE_MS = 300
+
+export function buildActivityLogHref(
+  pathname: string,
+  filters: ActivityLogFilters,
+  page = 1,
+): string {
+  const params = new URLSearchParams()
+  const trimmedSearch = filters.search.trim()
+  if (trimmedSearch) params.set('q', trimmedSearch)
+  if (filters.classification !== 'ALL') params.set('type', filters.classification)
+  if (filters.outcome !== 'ALL') params.set('outcome', filters.outcome)
+  if (filters.startDate) params.set('from', filters.startDate)
+  if (filters.endDate) params.set('to', filters.endDate)
+  if (page > 1) params.set('page', String(page))
+  const qs = params.toString()
+  return qs ? `${pathname}?${qs}` : pathname
+}
+
+const CLASSIFICATION_TEXT_STYLES: Record<AuditActionClass, string> = {
+  MUTATION: 'text-emerald-700 dark:text-emerald-400',
+  READ: 'text-slate-500 dark:text-slate-400',
+  AUTH: 'text-blue-700 dark:text-blue-400',
+}
+
+const ATTEMPTED_CHANGE_TEXT_STYLE = 'text-amber-700 dark:text-amber-400'
+
+function getActionBadgeColor(action: string): string {
+  if (action.startsWith('AUTH.'))
+    return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300'
+  if (action.startsWith('ADMIN.') || action.startsWith('STAFF.'))
+    return 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/40 dark:text-purple-300'
+  if (action.startsWith('SECURITY.'))
+    return 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300'
+  if (
+    action.startsWith('RECEIPT.') ||
+    action.startsWith('PAYMENT.') ||
+    action.startsWith('DISBURSEMENT.') ||
+    action.startsWith('FINANCIAL.')
+  )
+    return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
+  if (action.startsWith('LOAN.') || action.startsWith('GUARANTEE.'))
+    return 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-900/40 dark:text-indigo-300'
+  if (action.startsWith('SAVINGS.'))
+    return 'bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-900/40 dark:text-teal-300'
+  if (action.startsWith('EAJO.'))
+    return 'bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-900/40 dark:text-cyan-300'
+  return 'bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-300'
+}
+
+export function ActivityLogClient({
+  initialData,
+  initialFilters,
+}: ActivityLogClientProps) {
+  const router = useRouter()
+  const pathname = usePathname() || '/admin/activity'
   const [isPending, startTransition] = useTransition()
 
-  // Filter states
-  const [searchTerm, setSearchTerm] = useState('')
-  const [categoryFilter, setCategoryFilter] = useState('ALL')
-  const [outcomeFilter, setOutcomeFilter] = useState('ALL')
-  const [startDate, setStartDate] = useState('')
-  const [endDate, setEndDate] = useState('')
-  const [selectedEvent, setSelectedEvent] = useState<AuditEventItem | null>(
-    null,
+  const serverFilters: ActivityLogFilters = {
+    search: initialFilters?.search ?? '',
+    classification: parseAuditClassificationFilter(initialFilters?.classification),
+    outcome: initialFilters?.outcome ?? 'ALL',
+    startDate: initialFilters?.startDate ?? '',
+    endDate: initialFilters?.endDate ?? '',
+  }
+
+  // Local input state keeps typing immediate while the URL updates after SEARCH_DEBOUNCE_MS.
+  const [searchTerm, setSearchTerm] = useState(serverFilters.search)
+  const [prevServerSearch, setPrevServerSearch] = useState(serverFilters.search)
+  // The last search this field asked the server for. When the URL catches up with it, the
+  // input is left alone: the user may have typed more while the request was in flight.
+  const [requestedSearch, setRequestedSearch] = useState<string | null>(null)
+  const [selectedEvent, setSelectedEvent] = useState<AuditEventItem | null>(null)
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latestServerFiltersRef = useRef(serverFilters)
+
+  if (prevServerSearch !== serverFilters.search) {
+    setPrevServerSearch(serverFilters.search)
+    if (serverFilters.search === requestedSearch) {
+      setRequestedSearch(null)
+    } else {
+      // Changed from outside this field (back/forward, a link): show the URL's search.
+      setSearchTerm(serverFilters.search)
+    }
+  }
+
+  // Keep a ref to the latest server filters so the debounced callback never uses a stale closure.
+  useEffect(() => {
+    latestServerFiltersRef.current = serverFilters
+  })
+
+  // Clean up any pending debounce timer on unmount.
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current)
+      }
+    }
+  }, [])
+
+  const clearPendingDebounce = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current)
+      debounceTimerRef.current = null
+    }
+  }, [])
+
+  const navigateWithFilters = useCallback(
+    (nextFilters: ActivityLogFilters, page = 1, mode: 'replace' | 'push' = 'replace') => {
+      const href = buildActivityLogHref(pathname, nextFilters, page)
+      setRequestedSearch(nextFilters.search.trim())
+      startTransition(() => {
+        if (mode === 'push') {
+          router.push(href, { scroll: false })
+        } else {
+          router.replace(href, { scroll: false })
+        }
+      })
+    },
+    [pathname, router],
   )
 
-  const fetchEvents = (page = 1, currentFilters = {}) => {
-    startTransition(async () => {
-      const activeCategory = (currentFilters as any).category ?? categoryFilter
-      const activeOutcome = (currentFilters as any).outcome ?? outcomeFilter
-      const activeSearch = (currentFilters as any).search ?? searchTerm
-      const activeStart = (currentFilters as any).start ?? startDate
-      const activeEnd = (currentFilters as any).end ?? endDate
-
-      const params: any = {
-        page,
-        pageSize: data.pageSize,
-      }
-
-      if (activeSearch) params.search = activeSearch
-      if (activeStart) params.startDate = activeStart
-      if (activeEnd) params.endDate = activeEnd
-      if (activeOutcome !== 'ALL') params.outcome = activeOutcome
-
-      if (activeCategory !== 'ALL') {
-        params.action = activeCategory
-      }
-
-      const res = await getAdminAuditEventsQuery(params)
-      if (res.success && res.data) {
-        setData(res.data as any)
-      }
-    })
+  const handleSearchChange = (value: string) => {
+    setSearchTerm(value)
+    clearPendingDebounce()
+    debounceTimerRef.current = setTimeout(() => {
+      const trimmed = value.trim()
+      const current = latestServerFiltersRef.current
+      if (trimmed === current.search) return
+      navigateWithFilters(
+        {
+          ...current,
+          search: trimmed,
+        },
+        1,
+        'replace',
+      )
+    }, SEARCH_DEBOUNCE_MS)
   }
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    fetchEvents(1, { search: searchTerm })
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      clearPendingDebounce()
+      const trimmed = searchTerm.trim()
+      if (trimmed !== serverFilters.search) {
+        navigateWithFilters({ ...serverFilters, search: trimmed }, 1, 'replace')
+      }
+    }
   }
 
-  const handleClearFilters = () => {
+  const handleClearSearch = () => {
+    clearPendingDebounce()
     setSearchTerm('')
-    setCategoryFilter('ALL')
-    setOutcomeFilter('ALL')
-    setStartDate('')
-    setEndDate('')
-    fetchEvents(1, {
-      search: '',
-      category: 'ALL',
-      outcome: 'ALL',
-      start: '',
-      end: '',
-    })
+    if (serverFilters.search !== '') {
+      navigateWithFilters({ ...serverFilters, search: '' }, 1, 'replace')
+    }
   }
 
-  const getActionBadgeColor = (action: string) => {
-    if (action.startsWith('AUTH.'))
-      return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-900/40 dark:text-blue-300'
-    if (action.startsWith('ADMIN.') || action.startsWith('STAFF.'))
-      return 'bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-900/40 dark:text-purple-300'
-    if (action.startsWith('SECURITY.'))
-      return 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-900/40 dark:text-amber-300'
-    if (action.startsWith('RECEIPT.') || action.startsWith('FINANCIAL.'))
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
-    if (action.startsWith('LOAN.') || action.startsWith('GUARANTEE.'))
-      return 'bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-900/40 dark:text-indigo-300'
-    if (action.startsWith('SAVINGS.'))
-      return 'bg-teal-100 text-teal-800 border-teal-200 dark:bg-teal-900/40 dark:text-teal-300'
-    if (action.startsWith('EAJO.'))
-      return 'bg-cyan-100 text-cyan-800 border-cyan-200 dark:bg-cyan-900/40 dark:text-cyan-300'
-    return 'bg-slate-100 text-slate-800 border-slate-200 dark:bg-slate-800 dark:text-slate-300'
+  const handleFilterChange = (patch: Partial<ActivityLogFilters>) => {
+    clearPendingDebounce()
+    navigateWithFilters(
+      {
+        ...serverFilters,
+        search: searchTerm.trim(),
+        ...patch,
+      },
+      1,
+      'replace',
+    )
+  }
+
+  const handleResetFilters = () => {
+    clearPendingDebounce()
+    setSearchTerm('')
+    navigateWithFilters(
+      {
+        search: '',
+        classification: 'ALL',
+        outcome: 'ALL',
+        startDate: '',
+        endDate: '',
+      },
+      1,
+      'replace',
+    )
+  }
+
+  const handlePageChange = (nextPage: number) => {
+    clearPendingDebounce()
+    navigateWithFilters(
+      {
+        ...serverFilters,
+        search: searchTerm.trim(),
+      },
+      nextPage,
+      'push',
+    )
   }
 
   return (
-    <div className='space-y-6'>
+    <div className='space-y-5'>
       {/* Header */}
-      <div className='flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-border/50 pb-5'>
+      <div className='flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-border/50 pb-4'>
         <div>
-          <div className='flex items-center gap-2'>
-            <h1 className='text-2xl font-bold tracking-tight text-foreground'>
-              Immutable Activity & Audit Log
+          <div className='flex flex-wrap items-center gap-2'>
+            <h1 className='text-xl sm:text-2xl font-bold tracking-tight text-foreground'>
+              Immutable Activity &amp; Audit Log
             </h1>
             <Badge variant='outline' className='font-mono text-xs'>
-              {data.total} Total Events
+              {initialData.total} Total Events
             </Badge>
           </div>
           <p className='text-sm text-muted-foreground mt-1'>
@@ -165,31 +299,60 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
       </div>
 
       {/* Filter Toolbar */}
-      <div className='bg-card border border-border/50 rounded-xl p-4 shadow-sm space-y-3'>
-        <form
-          onSubmit={handleSearchSubmit}
-          className='grid grid-cols-1 md:grid-cols-4 gap-3'
+      <div className='bg-card border border-border/50 rounded-xl p-3.5 sm:p-4 shadow-sm space-y-3'>
+        <div
+          role='search'
+          className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 sm:gap-3'
         >
-          <div className='md:col-span-2 relative'>
-            <Search className='absolute left-3 top-2.5 h-4 w-4 text-muted-foreground' />
+          <div className='sm:col-span-2 lg:col-span-5 relative'>
+            <Search className='absolute left-3 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none' />
             <Input
-              placeholder='Search by action, email, name, correlation ID...'
+              aria-label='Search activity log'
+              placeholder='Search action, user, correlation ID...'
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className='pl-9 h-9 text-sm'
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onKeyDown={handleSearchKeyDown}
+              className='pl-9 pr-8 h-9 text-sm'
             />
+            {searchTerm ? (
+              <button
+                type='button'
+                aria-label='Clear search'
+                onClick={handleClearSearch}
+                className='absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground'
+              >
+                <X className='h-4 w-4' />
+              </button>
+            ) : null}
           </div>
 
-          <div>
+          <div className='lg:col-span-3'>
             <select
-              value={outcomeFilter}
-              onChange={(e) => {
-                setOutcomeFilter(e.target.value)
-                fetchEvents(1, { outcome: e.target.value })
-              }}
+              aria-label='Filter by activity type'
+              value={serverFilters.classification}
+              onChange={(e) =>
+                handleFilterChange({
+                  classification: parseAuditClassificationFilter(e.target.value),
+                })
+              }
               className='w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
             >
-              <option value='ALL'>All Outcomes</option>
+              {AUDIT_CLASSIFICATION_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className='lg:col-span-2'>
+            <select
+              aria-label='Filter by outcome'
+              value={serverFilters.outcome}
+              onChange={(e) => handleFilterChange({ outcome: e.target.value })}
+              className='w-full h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+            >
+              <option value='ALL'>All outcomes</option>
               <option value='SUCCESS'>Success</option>
               <option value='FAILURE'>Failure</option>
               <option value='DENIED'>Denied</option>
@@ -197,52 +360,45 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
             </select>
           </div>
 
-          <div className='flex gap-2'>
-            <Button
-              type='submit'
-              size='sm'
-              className='flex-1 h-9 font-medium'
-              disabled={isPending}
-            >
-              Search
-            </Button>
+          <div className='sm:col-span-2 lg:col-span-2 flex items-center'>
             <Button
               type='button'
               variant='outline'
               size='sm'
-              onClick={handleClearFilters}
-              className='h-9'
+              onClick={handleResetFilters}
+              className='w-full h-9'
               disabled={isPending}
             >
               Reset
             </Button>
           </div>
-        </form>
+        </div>
 
-        <div className='flex flex-wrap items-center gap-3 pt-2 border-t border-border/30 text-xs'>
-          <div className='flex items-center gap-1.5 text-muted-foreground'>
+        <div className='flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 pt-2.5 border-t border-border/30 text-xs'>
+          <div className='flex items-center gap-1.5 text-muted-foreground shrink-0'>
             <Calendar className='w-3.5 h-3.5' />
-            <span>Date Range:</span>
+            <span>Date range:</span>
           </div>
-          <input
-            type='date'
-            value={startDate}
-            onChange={(e) => {
-              setStartDate(e.target.value)
-              fetchEvents(1, { start: e.target.value })
-            }}
-            className='h-8 rounded border border-input bg-background px-2 text-xs'
-          />
-          <span className='text-muted-foreground'>to</span>
-          <input
-            type='date'
-            value={endDate}
-            onChange={(e) => {
-              setEndDate(e.target.value)
-              fetchEvents(1, { end: e.target.value })
-            }}
-            className='h-8 rounded border border-input bg-background px-2 text-xs'
-          />
+          <div className='grid grid-cols-[1fr_auto_1fr] sm:flex items-center gap-2'>
+            <input
+              type='date'
+              aria-label='Start date'
+              value={serverFilters.startDate}
+              onChange={(e) => handleFilterChange({ startDate: e.target.value })}
+              className='h-8 w-full sm:w-auto rounded border border-input bg-background px-2 text-xs'
+            />
+            <span className='text-muted-foreground text-center'>to</span>
+            <input
+              type='date'
+              aria-label='End date'
+              value={serverFilters.endDate}
+              onChange={(e) => handleFilterChange({ endDate: e.target.value })}
+              className='h-8 w-full sm:w-auto rounded border border-input bg-background px-2 text-xs'
+            />
+          </div>
+          {isPending ? (
+            <span className='text-muted-foreground sm:ml-auto'>Updating…</span>
+          ) : null}
         </div>
       </div>
 
@@ -252,18 +408,20 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
           <table className='w-full text-xs text-left border-collapse'>
             <thead>
               <tr className='bg-muted/50 border-b border-border/60 text-muted-foreground font-semibold'>
-                <th className='p-3'>Timestamp</th>
-                <th className='p-3'>Action</th>
-                <th className='p-3'>Actor</th>
-                <th className='p-3'>Target / Affected</th>
-                <th className='p-3'>Entity</th>
-                <th className='p-3 text-center'>Outcome</th>
-                <th className='p-3 text-center'>Dual Control</th>
-                <th className='p-3 text-right'>Details</th>
+                <th className='px-2 py-2.5 whitespace-nowrap'>Timestamp</th>
+                <th className='px-2 py-2.5 whitespace-nowrap'>Action</th>
+                <th className='px-2 py-2.5'>Actor</th>
+                <th className='px-2 py-2.5'>Target</th>
+                <th className='px-2 py-2.5'>Entity</th>
+                <th className='px-2 py-2.5 text-center whitespace-nowrap'>Outcome</th>
+                <th className='px-2 py-2.5 text-center whitespace-nowrap'>Dual</th>
+                <th className='px-2 py-2.5 text-right whitespace-nowrap'>Details</th>
               </tr>
             </thead>
-            <tbody className='divide-y divide-border/40'>
-              {data.events.length === 0 ? (
+            <tbody
+              className={`divide-y divide-border/40 transition-opacity ${isPending ? 'opacity-60' : ''}`}
+            >
+              {initialData.events.length === 0 ? (
                 <tr>
                   <td
                     colSpan={8}
@@ -273,7 +431,7 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                   </td>
                 </tr>
               ) : (
-                data.events.map((evt) => {
+                initialData.events.map((evt) => {
                   const dateStr = new Date(evt.createdAt).toLocaleString(
                     'en-NG',
                     {
@@ -281,33 +439,43 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                       timeStyle: 'short',
                     },
                   )
+                  const classLabel = getAuditEventClassLabel(evt.action, evt.outcome)
 
                   return (
                     <tr
                       key={evt.id}
                       className='hover:bg-muted/30 transition-colors'
                     >
-                      <td className='p-3 whitespace-nowrap font-mono text-[11px] text-muted-foreground'>
+                      <td className='px-2 py-2.5 whitespace-nowrap font-mono text-[11px] text-muted-foreground'>
                         {dateStr}
                       </td>
 
-                      <td className='p-3 whitespace-nowrap'>
+                      <td className='px-2 py-2.5 whitespace-nowrap'>
                         <span
-                          className={`inline-block px-2 py-0.5 rounded text-[11px] font-mono font-medium border ${getActionBadgeColor(
+                          className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border ${getActionBadgeColor(
                             evt.action,
                           )}`}
                         >
                           {evt.action}
                         </span>
+                        <div
+                          className={`text-[10px] font-medium mt-0.5 ${
+                            classLabel.attempted
+                              ? ATTEMPTED_CHANGE_TEXT_STYLE
+                              : CLASSIFICATION_TEXT_STYLES[classLabel.actionClass]
+                          }`}
+                        >
+                          {classLabel.label}
+                        </div>
                       </td>
 
-                      <td className='p-3'>
+                      <td className='px-2 py-2.5 max-w-[155px]'>
                         {evt.actor ? (
-                          <div>
-                            <div className='font-medium text-foreground'>
+                          <div className='min-w-0'>
+                            <div className='font-medium text-foreground truncate'>
                               {evt.actor.name || 'Staff User'}
                             </div>
-                            <div className='text-[11px] text-muted-foreground font-mono'>
+                            <div className='text-[11px] text-muted-foreground font-mono truncate'>
                               {evt.actor.email} ({evt.actor.role})
                             </div>
                           </div>
@@ -318,13 +486,13 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                         )}
                       </td>
 
-                      <td className='p-3'>
+                      <td className='px-2 py-2.5 max-w-[135px]'>
                         {evt.affectedUser ? (
-                          <div>
-                            <div className='font-medium text-foreground'>
+                          <div className='min-w-0'>
+                            <div className='font-medium text-foreground truncate'>
                               {evt.affectedUser.name || 'Member'}
                             </div>
-                            <div className='text-[11px] text-muted-foreground font-mono'>
+                            <div className='text-[11px] text-muted-foreground font-mono truncate'>
                               {evt.affectedUser.membership?.membershipNumber ||
                                 evt.affectedUser.email}
                             </div>
@@ -334,16 +502,16 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                         )}
                       </td>
 
-                      <td className='p-3 whitespace-nowrap'>
-                        <div className='font-medium'>{evt.entityType}</div>
-                        {evt.entityId && (
-                          <div className='text-[10px] text-muted-foreground font-mono truncate max-w-30'>
+                      <td className='px-2 py-2.5 max-w-[125px] whitespace-nowrap'>
+                        <div className='font-medium truncate'>{evt.entityType}</div>
+                        {evt.entityId ? (
+                          <div className='text-[10px] text-muted-foreground font-mono truncate'>
                             {evt.entityId}
                           </div>
-                        )}
+                        ) : null}
                       </td>
 
-                      <td className='p-3 text-center whitespace-nowrap'>
+                      <td className='px-2 py-2.5 text-center whitespace-nowrap'>
                         {evt.outcome === 'SUCCESS' ? (
                           <span className='inline-flex items-center gap-1 text-emerald-600 font-semibold text-[11px]'>
                             <CheckCircle2 className='w-3.5 h-3.5' />
@@ -357,7 +525,7 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                         )}
                       </td>
 
-                      <td className='p-3 text-center whitespace-nowrap'>
+                      <td className='px-2 py-2.5 text-center whitespace-nowrap'>
                         {evt.isSingleOperator ? (
                           <Badge
                             variant='destructive'
@@ -372,7 +540,7 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                         )}
                       </td>
 
-                      <td className='p-3 text-right whitespace-nowrap'>
+                      <td className='px-2 py-2.5 text-right whitespace-nowrap'>
                         <Button
                           variant='ghost'
                           size='sm'
@@ -395,20 +563,22 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
         <div className='p-3 border-t border-border/50 flex flex-col sm:flex-row justify-between items-center gap-3 bg-muted/20 text-xs'>
           <div className='text-muted-foreground'>
             Showing Page{' '}
-            <span className='font-semibold text-foreground'>{data.page}</span>{' '}
+            <span className='font-semibold text-foreground'>
+              {initialData.page}
+            </span>{' '}
             of{' '}
             <span className='font-semibold text-foreground'>
-              {Math.max(1, data.totalPages)}
+              {Math.max(1, initialData.totalPages)}
             </span>{' '}
-            ({data.total} records)
+            ({initialData.total} records)
           </div>
 
           <div className='flex items-center gap-2'>
             <Button
               variant='outline'
               size='sm'
-              onClick={() => fetchEvents(data.page - 1)}
-              disabled={data.page <= 1 || isPending}
+              onClick={() => handlePageChange(initialData.page - 1)}
+              disabled={initialData.page <= 1 || isPending}
               className='h-8 px-2 text-xs'
             >
               <ChevronLeft className='w-3.5 h-3.5 mr-1' />
@@ -417,8 +587,8 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
             <Button
               variant='outline'
               size='sm'
-              onClick={() => fetchEvents(data.page + 1)}
-              disabled={data.page >= data.totalPages || isPending}
+              onClick={() => handlePageChange(initialData.page + 1)}
+              disabled={initialData.page >= initialData.totalPages || isPending}
               className='h-8 px-2 text-xs'
             >
               Next
@@ -428,21 +598,30 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
         </div>
       </div>
 
-      {/* Inspect Event Modal / Drawer */}
-      {selectedEvent && (
-        <div className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4'>
+      {/* Inspect Event Modal */}
+      {selectedEvent ? (
+        <div
+          role='dialog'
+          aria-modal='true'
+          aria-labelledby='audit-event-modal-title'
+          className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4'
+        >
           <div className='bg-background border border-border rounded-xl shadow-xl max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95'>
             {/* Modal Header */}
             <div className='p-4 border-b border-border flex justify-between items-center bg-muted/40'>
               <div className='flex items-center gap-2'>
                 <ShieldCheck className='w-5 h-5 text-primary' />
-                <h3 className='font-bold text-base text-foreground'>
+                <h3
+                  id='audit-event-modal-title'
+                  className='font-bold text-base text-foreground'
+                >
                   Audit Event Payload Details
                 </h3>
               </div>
               <Button
                 variant='ghost'
                 size='sm'
+                aria-label='Close modal'
                 onClick={() => setSelectedEvent(null)}
                 className='h-8 w-8 p-0 rounded-full'
               >
@@ -451,13 +630,13 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
             </div>
 
             {/* Modal Content */}
-            <div className='p-5 overflow-y-auto space-y-4 text-xs font-mono'>
-              <div className='grid grid-cols-2 gap-3 p-3 bg-muted/30 rounded-lg'>
+            <div className='p-4 sm:p-5 overflow-y-auto space-y-4 text-xs font-mono'>
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-muted/30 rounded-lg'>
                 <div>
                   <span className='text-muted-foreground block text-[10px] uppercase font-sans'>
                     Event ID
                   </span>
-                  <span className='text-foreground select-all'>
+                  <span className='text-foreground select-all break-all'>
                     {selectedEvent.id}
                   </span>
                 </div>
@@ -465,16 +644,16 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                   <span className='text-muted-foreground block text-[10px] uppercase font-sans'>
                     Correlation ID
                   </span>
-                  <span className='text-foreground select-all'>
+                  <span className='text-foreground select-all break-all'>
                     {selectedEvent.correlationId || 'N/A'}
                   </span>
                 </div>
                 <div>
                   <span className='text-muted-foreground block text-[10px] uppercase font-sans'>
-                    IP Hash
+                    Activity Type
                   </span>
-                  <span className='text-foreground select-all truncate block'>
-                    {selectedEvent.ipHash || 'N/A'}
+                  <span className='text-foreground font-sans'>
+                    {getAuditEventClassLabel(selectedEvent.action, selectedEvent.outcome).label}
                   </span>
                 </div>
                 <div>
@@ -485,9 +664,17 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                     {new Date(selectedEvent.createdAt).toISOString()}
                   </span>
                 </div>
+                <div className='sm:col-span-2'>
+                  <span className='text-muted-foreground block text-[10px] uppercase font-sans'>
+                    IP Hash
+                  </span>
+                  <span className='text-foreground select-all break-all block'>
+                    {selectedEvent.ipHash || 'N/A'}
+                  </span>
+                </div>
               </div>
 
-              {selectedEvent.metadata && (
+              {selectedEvent.metadata ? (
                 <div>
                   <span className='text-xs font-bold font-sans uppercase text-muted-foreground block mb-1'>
                     Safe Metadata
@@ -496,9 +683,9 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                     {JSON.stringify(selectedEvent.metadata, null, 2)}
                   </pre>
                 </div>
-              )}
+              ) : null}
 
-              {selectedEvent.beforeState && (
+              {selectedEvent.beforeState ? (
                 <div>
                   <span className='text-xs font-bold font-sans uppercase text-muted-foreground block mb-1'>
                     Before State
@@ -507,9 +694,9 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                     {JSON.stringify(selectedEvent.beforeState, null, 2)}
                   </pre>
                 </div>
-              )}
+              ) : null}
 
-              {selectedEvent.afterState && (
+              {selectedEvent.afterState ? (
                 <div>
                   <span className='text-xs font-bold font-sans uppercase text-muted-foreground block mb-1'>
                     After State
@@ -518,7 +705,7 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
                     {JSON.stringify(selectedEvent.afterState, null, 2)}
                   </pre>
                 </div>
-              )}
+              ) : null}
             </div>
 
             {/* Modal Footer */}
@@ -533,7 +720,7 @@ export function ActivityLogClient({ initialData }: ActivityLogClientProps) {
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   )
 }
