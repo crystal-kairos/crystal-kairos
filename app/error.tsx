@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect } from 'react'
-import Link from 'next/link'
 import { useSession } from 'next-auth/react'
 import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { homePathFor } from '@/lib/authz/redirects'
+import { ReturnHomeLink } from '@/components/common/ReturnHomeLink'
 
 interface ErrorBoundaryProps {
   error: Error & { digest?: string }
@@ -44,7 +44,6 @@ export default function ErrorBoundary({
     status === 'authenticated'
       ? homePathFor(sessionUser?.role, sessionUser?.id)
       : '/'
-  const homeLabel = homeHref !== '/' ? 'Return to dashboard' : 'Return home'
 
   return (
     <div className='min-h-[70vh] flex flex-col items-center justify-center p-6 text-center'>
@@ -70,7 +69,7 @@ export default function ErrorBoundary({
             Try Again
           </Button>
           <Button type='button' variant='outline' asChild>
-            <Link href={homeHref}>{homeLabel}</Link>
+            <ReturnHomeLink href={homeHref} />
           </Button>
         </div>
       </div>

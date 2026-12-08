@@ -1,11 +1,10 @@
-import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { getValidSessionUser } from '@/lib/authz/session-home'
+import { ReturnHomeLink } from '@/components/common/ReturnHomeLink'
 
 const NotFound = async () => {
   const validUser = await getValidSessionUser()
   const homeHref = validUser?.homePath ?? '/'
-  const homeLabel = validUser ? 'Return to dashboard' : 'Return home'
 
   return (
     <div className='min-h-dvh flex flex-col gap-4 justify-center items-center p-6 text-center'>
@@ -15,7 +14,7 @@ const NotFound = async () => {
         moved.
       </p>
       <Button asChild variant='default'>
-        <Link href={homeHref}>{homeLabel}</Link>
+        <ReturnHomeLink href={homeHref} />
       </Button>
     </div>
   )

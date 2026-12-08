@@ -207,7 +207,7 @@ const MobileBottomBar = ({
   return (
     <>
       <nav
-        aria-label='Mobile navigation'
+        aria-label={t('mobile_navigation')}
         className='md:hidden bg-sidebar fixed inset-x-0 bottom-0 z-40 border-t border-sidebar-border pb-[env(safe-area-inset-bottom)]'
       >
         <div className='flex items-stretch'>

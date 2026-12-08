@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useTranslation } from 'react-i18next'
 import Image from 'next/image'
 import {
   ArrowRight,
@@ -91,6 +92,7 @@ interface LandingPageProps {
 }
 
 export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
+  const { t } = useTranslation('common')
   const [isScrolled, setIsScrolled] = useState(false)
 
   useEffect(() => {
@@ -118,7 +120,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
               asChild
               className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-4 sm:px-5 py-2 h-9 rounded-lg shadow-sm active:scale-95 transition-all'
             >
-              <Link href={dashboardHref}>Go to dashboard</Link>
+              <Link href={dashboardHref}>{t('header.nav_items.go_to_dashboard')}</Link>
             </Button>
           ) : (
             <>
@@ -174,9 +176,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                   asChild
                   className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md active:scale-[0.98] transition-all flex items-center gap-2 w-full sm:w-auto'
                 >
-                  <Link href={dashboardHref}>
-                    Go to dashboard
-                    <ArrowRight className='w-4 h-4' />
+                  <Link href={dashboardHref}>{t('header.nav_items.go_to_dashboard')}<ArrowRight className='w-4 h-4' />
                   </Link>
                 </Button>
               ) : (
@@ -317,9 +317,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                   asChild
                   className='mt-2 w-fit bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-6 py-2 h-10 rounded-lg shadow-sm flex items-center gap-2'
                 >
-                  <Link href={dashboardHref}>
-                    Go to dashboard
-                    <ArrowRight className='w-4 h-4' />
+                  <Link href={dashboardHref}>{t('header.nav_items.go_to_dashboard')}<ArrowRight className='w-4 h-4' />
                   </Link>
                 </Button>
               ) : (
@@ -423,9 +421,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                 asChild
                 className='bg-white text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md flex items-center gap-2 active:scale-[0.98] transition-all'
               >
-                <Link href={dashboardHref}>
-                  Go to dashboard
-                  <ArrowRight className='w-4 h-4' />
+                <Link href={dashboardHref}>{t('header.nav_items.go_to_dashboard')}<ArrowRight className='w-4 h-4' />
                 </Link>
               </Button>
             ) : (

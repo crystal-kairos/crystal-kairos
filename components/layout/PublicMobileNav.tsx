@@ -9,16 +9,18 @@ import { Button } from '../ui/button'
 import { SquareMenu, X } from 'lucide-react'
 import { navItems } from './data'
 import NavButton from './NavButton'
+import { useTranslation } from 'react-i18next'
 
 export const PublicMobileMenuTrigger = () => {
   const dispatch = useDispatch()
+  const { t } = useTranslation('common')
 
   return (
     <Button
       type='button'
       size='icon'
       variant='outline'
-      aria-label='Open navigation menu'
+      aria-label={t('header.open_menu')}
       className='cursor-pointer'
       onClick={() => dispatch(setIsMobileNavOpen(true))}
     >
@@ -34,6 +36,7 @@ const PublicMobileNav = ({
 }) => {
   const { isMobileNavOpen } = useSelector((store: RootState) => store.nav)
   const dispatch = useDispatch()
+  const { t } = useTranslation('common')
 
   const handleClose = () => {
     dispatch(setIsMobileNavOpen(false))
@@ -66,7 +69,7 @@ const PublicMobileNav = ({
             onClick={handleClose}
             variant='outline'
             size='icon'
-            aria-label='Close navigation menu'
+            aria-label={t('header.close_menu')}
             className='cursor-pointer'
           >
             <X />

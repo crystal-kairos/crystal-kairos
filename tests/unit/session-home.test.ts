@@ -25,7 +25,13 @@ function makeMockDb(params: {
 }) {
   return {
     userSession: {
-      findUnique: vi.fn().mockResolvedValue(params.sessionRow ?? null),
+      // The session row includes its user (`checkUserSession` reads `user.isActive`).
+      findUnique: vi.fn().mockResolvedValue(
+        params.sessionRow
+          ? { ...params.sessionRow, user: params.userRow ?? { isActive: true } }
+          : null,
+      ),
+      update: vi.fn(),
     },
     user: {
       findUnique: vi.fn().mockResolvedValue(params.userRow ?? null),
@@ -73,6 +79,10 @@ describe('Unit: resolveValidSessionUser (UF-01)', () => {
       role: UserRole.USER,
       homePath: '/dashboard/mem-1',
     })
+    // Read-only: showing a page must not extend the session's idle expiry.
+    expect(
+      (db as unknown as { userSession: { update: ReturnType<typeof vi.fn> } }).userSession.update,
+    ).not.toHaveBeenCalled()
   })
 
   it('returns /admin for an MFA-verified owner or admin session', async () => {

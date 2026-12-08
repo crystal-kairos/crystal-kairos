@@ -86,7 +86,7 @@ const Sidebar = ({
       <Button
         type='button'
         size='icon'
-        aria-label={sidebarIsCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={sidebarIsCollapsed ? t('expand_sidebar') : t('collapse_sidebar')}
         className='absolute right-0 translate-x-[50%] top-2 z-10 bg-sidebar-primary text-on-primary dark:bg-background dark:text-on-surface hover:bg-primary border-surface-container-low'
         onClick={() => dispatch(setSidebarIsCollapsed(!sidebarIsCollapsed))}
       >
@@ -128,7 +128,7 @@ const Sidebar = ({
       </div>
 
       <nav
-        aria-label='Sidebar navigation'
+        aria-label={t('sidebar_navigation')}
         className='p-3 flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto'
       >
         {data.map((item) => {

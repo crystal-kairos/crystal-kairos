@@ -612,7 +612,7 @@ which are merged by now.
 
 | Step | Status | Notes |
 |---|---|---|
-| UF-01 | Done | Sticky `h-dvh` sidebar with independent nav scroll & document-level main scroll; plain `Add member` link (`MEMBERS_CREATE`); `AddPopUp` trimmed to New Member with `asChild`; 4+More mobile bottom bar with sheet for admin and member (floating `+` removed); mobile header logo; `getValidSessionUser` for `/` ("Go to dashboard" when signed in, Login/Register when MFA-pending), `not-found.tsx`, `error.tsx`, and `UnauthorizedActions` |
+| UF-01 | Done | Sticky `h-dvh` sidebar with independent nav scroll & document-level main scroll; plain `Add member` link (`MEMBERS_CREATE`); unused `AddPopUp` and `PublicHeader` removed; 4+More mobile bottom bar with sheet for admin and member (floating `+` removed); mobile header logo; `getValidSessionUser` for `/` ("Go to dashboard" when signed in, Login/Register when MFA-pending), `not-found.tsx`, `error.tsx`, and `UnauthorizedActions` |
 | UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Not started | |
 | UF-04 | Not started | |

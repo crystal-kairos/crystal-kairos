@@ -65,7 +65,6 @@ import { adminNavItems, userNavItems } from '@/components/layout/data'
 import LandingPage from '@/components/home/LandingPage'
 import MobileBottomBar from '@/components/layout/MobileBottomBar'
 import Sidebar from '@/components/layout/Sidebar'
-import AddPopUp from '@/components/layout/AddPopUp'
 import { UnauthorizedActions } from '@/components/auth/UnauthorizedActions'
 import ErrorBoundary from '@/app/error'
 
@@ -210,7 +209,7 @@ describe('Unit: UF-01 navigation helpers and app shell', () => {
     })
   })
 
-  describe('Sidebar and AddPopUp', () => {
+  describe('Sidebar', () => {
     it('renders sticky Sidebar with plain Add member link and Logo pointing to /admin', () => {
       mockSession = {
         data: { user: { id: 'own-1', role: 'OWNER', name: 'Owner' } },
@@ -260,16 +259,6 @@ describe('Unit: UF-01 navigation helpers and app shell', () => {
       )
       expect(screen.queryByRole('link', { name: 'Add member' })).toBeNull()
       expect(screen.getByRole('link', { name: 'Security' })).toHaveAttribute('href', '/security')
-    })
-
-    it('AddPopUp keeps only New Member with asChild link', () => {
-      render(<AddPopUp trigger={<button type='button'>Open Add</button>} />)
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Open Add' }))
-      const menuItem = screen.getByRole('menuitem', { name: 'New Member' })
-      expect(menuItem.tagName).toBe('A')
-      expect(menuItem).toHaveAttribute('href', '/admin/members/new')
-      expect(screen.queryByRole('menuitem', { name: /Saving/i })).toBeNull()
-      expect(screen.queryByRole('menuitem', { name: /Eajo/i })).toBeNull()
     })
   })
 

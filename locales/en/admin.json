@@ -41,5 +41,9 @@
         "new-eajo": "New Eajo Record"
       }
     }
-  }
+  },
+  "sidebar_navigation": "Sidebar navigation",
+  "expand_sidebar": "Expand sidebar",
+  "collapse_sidebar": "Collapse sidebar",
+  "mobile_navigation": "Mobile navigation"
 }

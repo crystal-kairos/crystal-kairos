@@ -2,6 +2,7 @@ import { auth } from '@/auth'
 import { UserRole } from '@/generated/prisma/enums'
 import { prisma } from '@/lib/prisma'
 import { homePathFor } from '@/lib/authz/redirects'
+import { checkSessionUser, type SessionUserClaims } from '@/lib/authz/session-user'
 
 export interface ValidSessionUser {
   id: string
@@ -10,98 +11,32 @@ export interface ValidSessionUser {
 }
 
 interface SessionLike {
-  user?: {
-    id?: string | null
-    role?: string | null
-    sessionVersion?: number | null
-    sid?: string | null
-  } | null
+  user?: SessionUserClaims | null
 }
 
 /**
  * Validates a decoded Auth.js session against the database in read-only mode
- * (without extending idle expiry) and returns the user's dashboard path.
+ * (without extending idle expiry) and returns the user's dashboard path. Uses the same
+ * check as the authorisation guards (`checkSessionUser`).
  *
- * Returns `null` when:
- * - there is no session or no valid database `UserSession`
- * - the user is inactive, deleted, or has a mismatched role / sessionVersion
- * - the user has MFA enabled and this session has not passed the MFA challenge
- *   (UF-01: MFA-pending sessions count as not signed in on public/navigation screens)
+ * Returns `null` when the guards would refuse the session, and also when the user has MFA
+ * enabled and this session has not passed the MFA challenge (UF-01: MFA-pending sessions
+ * count as not signed in on public/navigation screens).
  */
 export async function resolveValidSessionUser(
   session: SessionLike | null | undefined,
   db: typeof prisma = prisma,
   now = new Date(),
 ): Promise<ValidSessionUser | null> {
-  const sessionUser = session?.user
-  if (!sessionUser?.id) {
-    return null
-  }
-
-  let sessionMfaVerifiedAt: Date | null = null
-  if (sessionUser.sid) {
-    const userSession = await db.userSession.findUnique({
-      where: { id: sessionUser.sid },
-      select: {
-        userId: true,
-        revokedAt: true,
-        expiresAt: true,
-        idleExpiresAt: true,
-        mfaVerifiedAt: true,
-      },
-    })
-
-    if (
-      !userSession ||
-      userSession.userId !== sessionUser.id ||
-      userSession.revokedAt !== null ||
-      userSession.expiresAt <= now ||
-      userSession.idleExpiresAt <= now
-    ) {
-      return null
-    }
-    sessionMfaVerifiedAt = userSession.mfaVerifiedAt
-  } else if (process.env.NODE_ENV !== 'test') {
-    return null
-  }
-
-  const dbUser = await db.user.findUnique({
-    where: { id: sessionUser.id },
-    select: {
-      id: true,
-      role: true,
-      sessionVersion: true,
-      isActive: true,
-      mfaEnabled: true,
-    },
-  })
-
-  if (!dbUser || dbUser.isActive === false) {
-    return null
-  }
-
-  if (
-    typeof sessionUser.sessionVersion === 'number' &&
-    sessionUser.sessionVersion !== dbUser.sessionVersion
-  ) {
-    return null
-  }
-
-  if (sessionUser.role && sessionUser.role !== dbUser.role) {
-    return null
-  }
-
-  const mfaPending = Boolean(
-    sessionUser.sid && dbUser.mfaEnabled && !sessionMfaVerifiedAt,
-  )
-  if (mfaPending) {
+  const check = await checkSessionUser(session?.user, { db, now, touch: false })
+  if (!check.ok || check.mfaPending) {
     return null
   }
 
   return {
-    id: dbUser.id,
-    role: dbUser.role,
-    homePath: homePathFor(dbUser.role, dbUser.id),
+    id: check.user.id,
+    role: check.user.role,
+    homePath: homePathFor(check.user.role, check.user.id),
   }
 }
 
