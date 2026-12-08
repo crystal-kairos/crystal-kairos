@@ -684,8 +684,9 @@ model Membership {
   interests           MembershipInterest[]
   referralName        String?
   referralPhoneNumber String?
-  membershipNumber    String?              @unique
-  assumptions         Assumptions[]
+  membershipNumber       String?              @unique
+  legacyMembershipNumber String?
+  assumptions            Assumptions[]
   status              MembershipStatus     @default(PENDING)
   approvedAt          DateTime?
   approvedBy          String?

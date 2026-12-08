@@ -28,6 +28,9 @@ export interface SocietySettingsMap {
   // UF-04: trusted devices
   /** Days a browser may skip the MFA login challenge after the user ticks "don't ask"; 0 turns the option off. */
   mfaTrustedDeviceDays: number
+  // UF-07: old membership numbers
+  /** When true, members see their old membership number struck through alongside the new one; staff always see it. */
+  showLegacyMembershipNumber: boolean
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -53,6 +56,8 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   jobStaleAlertHours: 36,
   // UF-04 (owner request 2026-12-08)
   mfaTrustedDeviceDays: 7,
+  // UF-07 (owner decision 2026-12-08)
+  showLegacyMembershipNumber: true,
 }
 
 /**

@@ -244,6 +244,7 @@ Formal cooperative membership status and sequencing.
   - `id`: `String @id @default(uuid())`
   - `userId`: `String @unique`
   - `memberNumber`: `String? @unique` (Format `CK-000001` from PostgreSQL sequence)
+  - `legacyMembershipNumber`: `String?` (UF-07: optional trimmed number from pre-app society records; unique case-insensitively where non-null via partial unique index `memberships_legacyMembershipNumber_unique`)
   - `status`: `MembershipStatus` `@default(PENDING)` (`PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`)
   - `interests`: `MembershipInterest[]`
   - `sourceOfIncome`: `String[]`
@@ -261,7 +262,7 @@ Formal cooperative membership status and sequencing.
   - `createdAt`: `DateTime @default(now())`
   - `updatedAt`: `DateTime @updatedAt`
 - **Relations:** `user`: `User` (`onDelete: Restrict`), `approvedBy`: `User?` (`onDelete: Restrict`)
-- **Indexes:** `[status]`, `[memberNumber]`
+- **Indexes:** `[status]`, `[memberNumber]`, partial unique `(LOWER("legacyMembershipNumber")) WHERE "legacyMembershipNumber" IS NOT NULL`
 
 #### 3.2.2 `UserInfo`
 Personal biodata and contact information.

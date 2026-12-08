@@ -10,6 +10,7 @@ import ColumnSortRender from '../atoms/ColumnsSortRender'
 import { format } from 'date-fns'
 import { Gender } from '@/generated/prisma/enums'
 import { Checkbox } from '../ui/checkbox'
+import { MembershipNumber } from '../members/MembershipNumber'
 
 export const columns: ColumnDef<MemberTableColumns>[] = [
   {
@@ -49,12 +50,33 @@ export const columns: ColumnDef<MemberTableColumns>[] = [
     ),
   },
   {
+    accessorKey: 'membershipNumber',
+    header: ({ column }) => (
+      <ColumnSortRender
+        column={column}
+        label='table.header.membership_number'
+        ns='admin-members'
+      />
+    ),
+    cell: ({ row }) => (
+      <MembershipNumber
+        number={row.original.membershipNumber}
+        legacyNumber={row.original.legacyMembershipNumber}
+        showLegacy
+        fallback='—'
+      />
+    ),
+  },
+  {
     accessorKey: 'gender',
     header: () => (
       <TranslatedContent label='table.header.gender' ns='admin-members' />
     ),
     cell: ({ row }) => {
-      const value = row.getValue('gender') as Gender
+      const value = row.getValue('gender') as Gender | null
+      if (!value) {
+        return <span className='flex justify-center items-center text-xs text-muted-foreground'>—</span>
+      }
       return (
         <span className='flex justify-center items-center text-xs'>
           <TranslatedContent

@@ -643,6 +643,14 @@ which are merged by now.
   `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
   not the action filter alone.
 
+- **From UF-07 (members list and old membership numbers):**
+  - `Membership.legacyMembershipNumber` (nullable, trimmed, case-insensitive partial unique index `memberships_legacyMembershipNumber_unique`, migration `20261208170200_uf_07_legacy_membership_number`). Pure helpers: `normaliseLegacyMembershipNumber` and `validateLegacyMembershipNumber` in `lib/domain/membership-number.ts` (client-safe, max 64 chars, no control chars).
+  - Shared display component: `MembershipNumber` in `components/members/MembershipNumber.tsx` (`number`, `legacyNumber`, `showLegacy`, `fallback`, `copyable`). Copy always copies `number` only, never `legacyNumber`. **UF-10** uses it on `/admin/members/[memberId]` with `showLegacy={true}` and adds the edit control; **UF-11** and **UF-12** use it on member screens passing `showLegacy={await getSocietySetting('showLegacyMembershipNumber')}`.
+  - Setting `showLegacyMembershipNumber` (default `true`) is added to `lib/services/society-settings.service.ts` only; **UF-10** adds it to the society-settings field registry.
+  - New audit codes: `MEMBER.CREATED` (`AuditAction.MEMBER_CREATED`, classified `MUTATION`) and `MEMBERS.EXPORTED` (`AuditAction.MEMBERS_EXPORTED`, in `READ_AUDIT_ACTIONS`).
+  - CSV export route `GET/POST /api/admin/members/export` shares `buildMembersWhere` / `memberOrderBy` (`lib/services/members-query.service.ts`) with `getAllMembers`, requires `MEMBERS_READ`, outputs UTF-8 BOM + CRLF CSV (no bank details, includes `Old Membership Number`), and exports either selected `ids` or all matching pages.
+  - Member import (`P5-04`) now maps optional `legacy_membership_number` to `Membership.legacyMembershipNumber` with in-file and DB case-insensitive duplicate checks (`docs/operations/member-import.md`).
+
 ## Status
 
 | Step | Status | Notes |
@@ -653,7 +661,7 @@ which are merged by now.
 | UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
 | UF-05 | Not started | |
 | UF-06 | Not started | |
-| UF-07 | Not started | |
+| UF-07 | Done | `Membership.legacyMembershipNumber` migration (`20261208170200_uf_07_legacy_membership_number`) + `showLegacyMembershipNumber` setting; shared `MembershipNumber` component; `MEMBERS_READ`-guarded audited (`MEMBERS.EXPORTED`, `READ`) UTF-8 BOM CSV export (`/api/admin/members/export`, all pages or selected rows); `Add member` button (`MEMBERS_CREATE`); newest-first default sort (`createdAt desc`) & old-number search; `createMemberAction` `MEMBER.CREATED` audit, field-level duplicate errors, and success state with "Add another"; P5-04 import `legacy_membership_number` mapping; see notes |
 | UF-08 | Not started | |
 | UF-09 | Not started | |
 | UF-10 | Not started | |

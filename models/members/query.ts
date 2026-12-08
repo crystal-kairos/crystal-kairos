@@ -26,23 +26,12 @@ import {
 import { MembersLoansQueryParams } from '@/types/loans.interface'
 import { logStaffSensitiveDataView, queryMemberAuditEvents } from '@/lib/services/audit.service'
 import { normalisePage, pageMeta, pickSortDirection, pickSortField } from '@/lib/domain/pagination'
-
-/** Columns of the admin members table that can be sorted (P5-03: never sort by a browser-chosen field). */
-const MEMBER_SORT_FIELDS = ['createdAt', 'name', 'email', 'gender', 'phone', 'status'] as const
-type MemberSortField = (typeof MEMBER_SORT_FIELDS)[number]
-
-function memberOrderBy(field: MemberSortField, dir: 'asc' | 'desc'): Prisma.UserOrderByWithRelationInput[] {
-  const primary: Prisma.UserOrderByWithRelationInput =
-    field === 'gender'
-      ? { userInfo: { gender: dir } }
-      : field === 'phone'
-        ? { userInfo: { phoneNumber: dir } }
-        : field === 'status'
-          ? { membership: { status: dir } }
-          : { [field]: dir }
-  // The id breaks ties so pages never repeat or skip a member.
-  return [primary, { id: dir }]
-}
+import {
+  buildMembersWhere,
+  MEMBER_LIST_SELECT,
+  memberOrderBy,
+  resolveMemberSort,
+} from '@/lib/services/members-query.service'
 
 export const getAllMembers = async (filters: AllMembersQueryParams) => {
   try {
@@ -54,59 +43,23 @@ export const getAllMembers = async (filters: AllMembersQueryParams) => {
 
     const { status, search, createdFrom, createdTo, gender } = filters
     const { page, pageSize, skip, take } = normalisePage(filters, { defaultPageSize: 5 })
-    const sortField = pickSortField(filters.sortField, MEMBER_SORT_FIELDS, 'createdAt')
-    const sortDirection = pickSortDirection(filters.sortDirection, 'asc')
+    const { sortField, sortDirection } = resolveMemberSort(
+      filters.sortField,
+      filters.sortDirection,
+    )
 
-    const startOfCreatedFrom = createdFrom
-      ? new Date(new Date(createdFrom).setHours(0, 0, 0, 0))
-      : undefined
-    const endOfCreatedTo = createdTo
-      ? new Date(new Date(createdTo).setHours(23, 59, 59, 999))
-      : undefined
-
-    const where: Prisma.UserWhereInput = {
-      role: UserRole.USER,
-      ...(status ? { membership: { status } } : {}),
-      ...(search && {
-        OR: [
-          { name: { contains: search, mode: 'insensitive' } },
-          { email: { contains: search, mode: 'insensitive' } },
-        ],
-      }),
-      // Date range filter
-      ...((startOfCreatedFrom || endOfCreatedTo) && {
-        createdAt: {
-          ...(startOfCreatedFrom && { gte: startOfCreatedFrom }),
-          ...(endOfCreatedTo && { lte: endOfCreatedTo }),
-        },
-      }),
-      // Gender filter (lives in UserInfo)
-      ...(gender && {
-        userInfo: { gender },
-      }),
-    }
+    const where = buildMembersWhere({
+      status,
+      search,
+      createdFrom,
+      createdTo,
+      gender,
+    })
 
     const [members, total] = await prisma.$transaction([
       prisma.user.findMany({
         where,
-        select: {
-          id: true,
-          name: true,
-          email: true,
-          createdAt: true,
-          userInfo: {
-            select: {
-              phoneNumber: true,
-              gender: true,
-            },
-          },
-          membership: {
-            select: {
-              status: true,
-              interests: true,
-            },
-          },
-        },
+        select: MEMBER_LIST_SELECT,
         skip,
         take,
         orderBy: memberOrderBy(sortField, sortDirection),

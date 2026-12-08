@@ -23,9 +23,9 @@ export type AuditClassificationFilter = 'ALL' | AuditActionClass
 export const READ_AUDIT_ACTIONS = [
   'SETTLEMENT.DOCUMENT_VIEWED',
   'RECONCILIATION.EXPORTED',
+  'MEMBERS.EXPORTED',
   'SECURITY.STAFF_MEMBER_BANK_VIEWED',
   'SECURITY.STAFF_MEMBER_NOK_VIEWED',
-  // UF-07 adds 'MEMBERS.EXPORTED' here when it adds the code to `AuditAction`.
 ] as const
 
 export const AUTH_AUDIT_ACTIONS = [

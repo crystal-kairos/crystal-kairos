@@ -6,14 +6,19 @@ import {
   AllMembersQueryParams,
   MemberTableColumns,
 } from '@/types/members.interface'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { columns } from '../tables/membersColumns'
 import { useSearchParams } from 'next/navigation'
 import TablePagination from '../molecules/TablePagination'
 import DataTable from '../molecules/DataTable'
 import { useTranslation } from 'react-i18next'
-import { SortingState } from '@tanstack/react-table'
+import { RowSelectionState, SortingState } from '@tanstack/react-table'
 import MembersFilterUI from './MembersFilterUI'
+import { Button } from '../ui/button'
+import Link from 'next/link'
+import { UserPlus } from 'lucide-react'
+import { format } from 'date-fns'
+import { toast } from 'sonner'
 
 const statusEnumMap: Record<string, MembershipStatus> = {
   pending: MembershipStatus.PENDING,
@@ -22,8 +27,8 @@ const statusEnumMap: Record<string, MembershipStatus> = {
   expired: MembershipStatus.EXPIRED,
 }
 
-const statusMap = (status: string): MembershipStatus => {
-  return statusEnumMap[status.toLowerCase()] ?? MembershipStatus.PENDING
+const statusMap = (status: string): MembershipStatus | null => {
+  return statusEnumMap[status.toLowerCase()] ?? null
 }
 
 const genderEnumMap: Record<string, Gender> = {
@@ -31,40 +36,39 @@ const genderEnumMap: Record<string, Gender> = {
   female: Gender.FEMALE,
 }
 
-const genderMap = (gender: string): Gender => {
-  return genderEnumMap[gender.toLowerCase()] ?? Gender.MALE
+const genderMap = (gender: string): Gender | null => {
+  return genderEnumMap[gender.toLowerCase()] ?? null
 }
 
-const FILTER_KEYS: (keyof AllMembersQueryParams)[] = [
-  'search',
-  'createdFrom',
-  'createdTo',
-  'status',
-  'gender',
-]
-
-const hasActiveFilterValue = (
-  key: keyof AllMembersQueryParams,
-  value: AllMembersQueryParams[keyof AllMembersQueryParams],
-) => {
-  if (value === undefined || value === null) return false
-
-  if (key === 'search')
-    return typeof value === 'string' && value.trim().length > 0
-
-  if (key === 'createdFrom' || key === 'createdTo') {
-    return value instanceof Date && !Number.isNaN(value.getTime())
-  }
-
-  return true
+function formatDateParam(date: Date | undefined): string | undefined {
+  if (!date || Number.isNaN(date.getTime())) return undefined
+  return format(date, 'yyyy-MM-dd')
 }
 
-const MembersData = () => {
+function parseFilenameFromDisposition(
+  header: string | null,
+  fallback: string,
+): string {
+  if (!header) return fallback
+  const match = /filename="?([^"]+)"?/i.exec(header)
+  return match?.[1] || fallback
+}
+
+interface MembersDataProps {
+  canCreateMembers?: boolean
+  canExportMembers?: boolean
+}
+
+const MembersData = ({
+  canCreateMembers = false,
+  canExportMembers = false,
+}: MembersDataProps) => {
   const params = useSearchParams()
   const [members, setMembers] = useState<MemberTableColumns[]>([])
   const [page, setPage] = useState(Number(params.get('page')) || 1)
-  const [size, setSize] = useState(Number(params.get('size')) || 5)
+  const [size, setSize] = useState(Number(params.get('size')) || 10)
   const [loading, setLoading] = useState(true)
+  const [isDownloading, setIsDownloading] = useState(false)
   const [meta, setMeta] = useState<{
     total: number
     page: number
@@ -73,7 +77,7 @@ const MembersData = () => {
   }>({
     total: 0,
     page: 1,
-    pageSize: 5,
+    pageSize: 10,
     totalPages: 1,
   })
   const { t } = useTranslation('admin-members')
@@ -81,17 +85,21 @@ const MembersData = () => {
   const rawGender = params.get('gender')
   const rawCreatedFrom = params.get('createdFrom')
   const rawCreatedTo = params.get('createdTo')
+  const rawSearch = params.get('search') ?? ''
+
   const [status, setStatus] = useState<MembershipStatus | null>(
     rawStatus ? statusMap(rawStatus) : null,
   )
   const [gender, setGender] = useState<Gender | null>(
     rawGender ? genderMap(rawGender) : null,
   )
-  const [sorting, setSorting] = useState<SortingState>([])
-  const [search, setSearch] = useState('')
-  const [selectedMembers, setSelectedMembers] = useState<MemberTableColumns[]>(
-    [],
-  )
+  // UF-07: default sort is newest first (createdAt desc).
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: 'createdAt', desc: true },
+  ])
+  const [searchInput, setSearchInput] = useState(rawSearch)
+  const [debouncedSearch, setDebouncedSearch] = useState(rawSearch)
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
   const [createdFrom, setCreatedFrom] = useState<Date | undefined>(
     rawCreatedFrom ? new Date(rawCreatedFrom) : undefined,
   )
@@ -99,8 +107,59 @@ const MembersData = () => {
     rawCreatedTo ? new Date(rawCreatedTo) : undefined,
   )
 
+  useEffect(() => {
+    if (searchInput === '') {
+      setDebouncedSearch('')
+      return
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchInput(value)
+    setPage(1)
+  }, [])
+
+  const handleStatusChange = useCallback((value: MembershipStatus | null) => {
+    setStatus(value)
+    setPage(1)
+  }, [])
+
+  const handleGenderChange = useCallback((value: Gender | null) => {
+    setGender(value)
+    setPage(1)
+  }, [])
+
+  const handleCreatedFromChange = useCallback((value: Date | undefined) => {
+    setCreatedFrom(value)
+    setPage(1)
+  }, [])
+
+  const handleCreatedToChange = useCallback((value: Date | undefined) => {
+    setCreatedTo(value)
+    setPage(1)
+  }, [])
+
+  const handleSizeChange = useCallback((newSize: number) => {
+    setSize(newSize)
+    setPage(1)
+  }, [])
+
   const sortField = sorting[0]?.id ?? 'createdAt'
-  const sortDirection = sorting[0]?.desc ? 'desc' : 'asc'
+  const sortDirection: 'asc' | 'desc' = sorting[0]
+    ? sorting[0].desc
+      ? 'desc'
+      : 'asc'
+    : 'desc'
+
+  const createdFromParam = useMemo(
+    () => formatDateParam(createdFrom),
+    [createdFrom],
+  )
+  const createdToParam = useMemo(() => formatDateParam(createdTo), [createdTo])
 
   const filterOptions: AllMembersQueryParams = useMemo(
     () => ({
@@ -108,11 +167,11 @@ const MembersData = () => {
       pageSize: size,
       sortField,
       sortDirection,
-      status: status as MembershipStatus,
-      search,
+      status: status ?? undefined,
+      search: debouncedSearch,
       gender: gender ?? undefined,
-      createdFrom,
-      createdTo,
+      createdFrom: createdFromParam,
+      createdTo: createdToParam,
     }),
     [
       page,
@@ -120,46 +179,138 @@ const MembersData = () => {
       sortField,
       sortDirection,
       status,
-      search,
+      debouncedSearch,
       gender,
-      createdFrom,
-      createdTo,
+      createdFromParam,
+      createdToParam,
     ],
   )
 
   const isFiltered = useMemo(() => {
-    return FILTER_KEYS.some((key) =>
-      hasActiveFilterValue(key, filterOptions[key]),
+    return Boolean(
+      debouncedSearch.trim() ||
+        status ||
+        gender ||
+        createdFromParam ||
+        createdToParam,
     )
-  }, [filterOptions])
+  }, [debouncedSearch, status, gender, createdFromParam, createdToParam])
+
+  const selectedIds = useMemo(
+    () => Object.keys(rowSelection).filter((id) => rowSelection[id]),
+    [rowSelection],
+  )
 
   useEffect(() => {
+    let active = true
     const getMembers = async () => {
       setLoading(true)
-      const { data: members, meta } = await getAllMembers(filterOptions)
-      const membersData: MemberTableColumns[] = members.map((member) => {
-        return {
-          id: member.id,
-          name: member.name,
-          email: member.email,
-          phone: member.userInfo?.phoneNumber ?? 'N/A',
-          status: member.membership?.status ?? MembershipStatus.PENDING,
-          interests: member.membership?.interests ?? [],
-          createdAt: member.createdAt,
-          gender: member.userInfo?.gender ?? Gender.MALE,
-        }
-      })
+      const { data: rows, meta: nextMeta } = await getAllMembers(filterOptions)
+      if (!active) return
+      const membersData: MemberTableColumns[] = rows.map((member) => ({
+        id: member.id,
+        name: member.name,
+        membershipNumber: member.membership?.membershipNumber ?? null,
+        legacyMembershipNumber:
+          member.membership?.legacyMembershipNumber ?? null,
+        email: member.email,
+        phone: member.userInfo?.phoneNumber ?? 'N/A',
+        status: member.membership?.status ?? MembershipStatus.PENDING,
+        interests: member.membership?.interests ?? [],
+        createdAt: member.createdAt,
+        gender: member.userInfo?.gender ?? null,
+      }))
 
       setMembers(membersData)
-      setMeta(meta)
+      setMeta(nextMeta)
       setLoading(false)
     }
 
     getMembers()
+    return () => {
+      active = false
+    }
   }, [filterOptions])
 
+  const handleDownloadCsv = useCallback(async () => {
+    if (!canExportMembers || isDownloading) return
+    setIsDownloading(true)
+    try {
+      const response = await fetch('/api/admin/members/export', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          search: debouncedSearch,
+          status: status ?? undefined,
+          gender: gender ?? undefined,
+          createdFrom: createdFromParam,
+          createdTo: createdToParam,
+          sortField,
+          sortDirection,
+          ids: selectedIds.length > 0 ? selectedIds : undefined,
+        }),
+      })
+
+      if (!response.ok) {
+        const message = (await response.text()).trim()
+        toast.error(message || 'Failed to download members CSV.')
+        return
+      }
+
+      const blob = await response.blob()
+      const filename = parseFilenameFromDisposition(
+        response.headers.get('Content-Disposition'),
+        selectedIds.length > 0 ? 'members-selected.csv' : 'members.csv',
+      )
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+    } catch {
+      toast.error('Failed to download members CSV.')
+    } finally {
+      setIsDownloading(false)
+    }
+  }, [
+    canExportMembers,
+    isDownloading,
+    debouncedSearch,
+    status,
+    gender,
+    createdFromParam,
+    createdToParam,
+    sortField,
+    sortDirection,
+    selectedIds,
+  ])
+
   return (
-    <div>
+    <div className='space-y-4'>
+      <div className='flex flex-wrap items-center justify-between gap-3'>
+        <div>
+          <h1 className='text-2xl font-semibold tracking-tight'>
+            {t('page.title')}
+          </h1>
+          <p className='text-sm text-muted-foreground'>
+            {meta.total} {meta.total === 1 ? 'member' : 'members'}
+            {isFiltered ? ' matching filters' : ''}
+          </p>
+        </div>
+
+        {canCreateMembers && (
+          <Button asChild className='rounded-sm'>
+            <Link href='/admin/members/new'>
+              <UserPlus className='h-4 w-4' />
+              {t('buttons.add_member')}
+            </Link>
+          </Button>
+        )}
+      </div>
+
       <DataTable
         columns={columns}
         data={members}
@@ -167,35 +318,51 @@ const MembersData = () => {
         emptyText={t('table.body.empty')}
         sorting={sorting}
         onSortingChange={setSorting}
-        onSelectedRowsChange={setSelectedMembers}
+        getRowId={(row) => row.id}
+        rowSelection={rowSelection}
+        onRowSelectionChange={setRowSelection}
         filterUI={
           <MembersFilterUI
-            search={search}
-            setSearch={setSearch}
+            search={searchInput}
+            setSearch={handleSearchChange}
             isFiltered={isFiltered}
             gender={gender}
-            setGender={setGender}
+            setGender={handleGenderChange}
             status={status}
-            setStatus={setStatus}
+            setStatus={handleStatusChange}
             createdFrom={createdFrom}
             createdTo={createdTo}
-            setCreatedFrom={setCreatedFrom}
-            setCreatedTo={setCreatedTo}
-            selectedRows={selectedMembers}
+            setCreatedFrom={handleCreatedFromChange}
+            setCreatedTo={handleCreatedToChange}
+            selectedCount={selectedIds.length}
+            canExportMembers={canExportMembers}
+            isDownloading={isDownloading}
+            onDownload={handleDownloadCsv}
           />
         }
       />
-      {selectedMembers.length > 0 && (
-        <p className='mt-2 text-sm text-muted-foreground'>
-          {selectedMembers.length} member(s) selected
-        </p>
+
+      {selectedIds.length > 0 && (
+        <div className='flex flex-wrap items-center gap-3 text-sm text-muted-foreground'>
+          <span>{selectedIds.length} member(s) selected</span>
+          <Button
+            type='button'
+            variant='link'
+            size='sm'
+            className='h-auto p-0 text-xs'
+            onClick={() => setRowSelection({})}
+          >
+            {t('buttons.clear_selection')}
+          </Button>
+        </div>
       )}
+
       <TablePagination
         page={page}
         totalPages={meta.totalPages}
         setPage={setPage}
-        setSize={setSize}
-        rowsPerPageOption={[5, 10, 25, 50]}
+        setSize={handleSizeChange}
+        rowsPerPageOption={[10, 25, 50]}
       />
     </div>
   )

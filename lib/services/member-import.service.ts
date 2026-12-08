@@ -125,17 +125,35 @@ export async function planMemberImport(input: MemberImportInput, db: Db = prisma
 
   // New member rows must not collide with anyone already in the database.
   const newMembers = members.rows.filter((r) => !importedMember.has(r.sourceRowId))
-  const [usersByEmail, infosByPhone, membershipsByNumber] = await Promise.all([
+  const requestedLegacyNumbers = newMembers
+    .map((r) => r.legacyMembershipNumber)
+    .filter((n): n is string => !!n)
+  const [usersByEmail, infosByPhone, membershipsByNumber, membershipsByLegacy] = await Promise.all([
     db.user.findMany({ where: { email: { in: newMembers.map((r) => r.email) } }, select: { email: true, role: true } }),
     db.userInfo.findMany({ where: { phoneNumber: { in: newMembers.map((r) => r.phoneNumber) } }, select: { phoneNumber: true } }),
     db.membership.findMany({
       where: { membershipNumber: { in: newMembers.map((r) => r.membershipNumber).filter((n): n is string => !!n) } },
       select: { membershipNumber: true },
     }),
+    requestedLegacyNumbers.length > 0
+      ? db.membership.findMany({
+          where: {
+            OR: requestedLegacyNumbers.map((n) => ({
+              legacyMembershipNumber: { equals: n, mode: 'insensitive' },
+            })),
+          },
+          select: { legacyMembershipNumber: true },
+        })
+      : Promise.resolve([]),
   ])
   const emailRole = new Map(usersByEmail.map((u) => [u.email.toLowerCase(), u.role]))
   const phones = new Set(infosByPhone.map((i) => i.phoneNumber))
   const numbers = new Set(membershipsByNumber.map((m) => m.membershipNumber))
+  const legacyNumbers = new Set(
+    membershipsByLegacy
+      .map((m) => m.legacyMembershipNumber?.toLowerCase())
+      .filter((n): n is string => !!n),
+  )
   const toCreate: MemberImportRow[] = []
   for (const r of newMembers) {
     const before = issues.length
@@ -157,6 +175,9 @@ export async function planMemberImport(input: MemberImportInput, db: Db = prisma
     }
     if (r.membershipNumber && numbers.has(r.membershipNumber)) {
       issues.push({ file: 'members', line: r.line, sourceRowId: r.sourceRowId, code: 'EXISTING_MEMBERSHIP_NUMBER', message: `Membership number ${r.membershipNumber} is already in use.` })
+    }
+    if (r.legacyMembershipNumber && legacyNumbers.has(r.legacyMembershipNumber.toLowerCase())) {
+      issues.push({ file: 'members', line: r.line, sourceRowId: r.sourceRowId, code: 'EXISTING_LEGACY_MEMBERSHIP_NUMBER', message: `Old membership number ${r.legacyMembershipNumber} is already in use.` })
     }
     if (issues.length === before) toCreate.push(r)
   }
@@ -363,6 +384,7 @@ async function importOneMember(
             membership: {
               create: {
                 membershipNumber,
+                legacyMembershipNumber: p.row.legacyMembershipNumber,
                 status: MembershipStatus.APPROVED,
                 approvedAt,
                 approvedBy: p.ownerId,
@@ -390,7 +412,13 @@ async function importOneMember(
             entityType: 'User',
             entityId: user.id,
             outcome: AuditOutcome.SUCCESS,
-            metadata: { batchId: p.batchId, sourceSystem: p.sourceSystem, sourceRowId: p.row.sourceRowId, membershipNumber },
+            metadata: {
+              batchId: p.batchId,
+              sourceSystem: p.sourceSystem,
+              sourceRowId: p.row.sourceRowId,
+              membershipNumber,
+              legacyMembershipNumber: p.row.legacyMembershipNumber,
+            },
           },
           tx,
         )
@@ -398,8 +426,10 @@ async function importOneMember(
       })
     } catch (error) {
       // Another writer took the next membership number: try again with a fresh number.
-      const code = (error as { code?: string })?.code
-      if (code === 'P2002' && !p.row.membershipNumber && attempt < 3) continue
+      const errObj = error as { code?: string; meta?: unknown; message?: string }
+      const combined = `${JSON.stringify(errObj?.meta ?? '')} ${errObj?.message ?? ''}`
+      const isLegacyCollision = /legacyMembershipNumber/i.test(combined)
+      if (errObj?.code === 'P2002' && !p.row.membershipNumber && !isLegacyCollision && attempt < 3) continue
       throw error
     }
   }

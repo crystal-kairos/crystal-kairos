@@ -17,6 +17,7 @@ describe('audit action classification (UF-03)', () => {
   it('classifies read-only inspection and export actions as READ', () => {
     expect(classifyAuditAction(AuditAction.SETTLEMENT_DOCUMENT_VIEWED)).toBe('READ')
     expect(classifyAuditAction(AuditAction.RECONCILIATION_EXPORTED)).toBe('READ')
+    expect(classifyAuditAction(AuditAction.MEMBERS_EXPORTED)).toBe('READ')
     expect(classifyAuditAction(AuditAction.STAFF_MEMBER_BANK_VIEWED)).toBe('READ')
     expect(classifyAuditAction(AuditAction.STAFF_MEMBER_NOK_VIEWED)).toBe('READ')
   })
