@@ -976,7 +976,7 @@ export async function listCampaigns(params: {
   const [rows, total] = await Promise.all([
     prisma.notificationCampaign.findMany({
       where,
-      orderBy: [{ createdAt: 'desc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: {

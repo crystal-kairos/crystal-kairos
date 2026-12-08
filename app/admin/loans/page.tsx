@@ -8,10 +8,16 @@ export const metadata = {
   title: 'Loan Management | Admin Dashboard',
 }
 
-export default async function AdminLoansPage() {
+interface PageProps {
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>
+}
+
+export default async function AdminLoansPage({ searchParams }: PageProps) {
   const actor = await requireStaffSession()
   const canManageSettings = hasPermissionInSet(actor.role, actor.permissions, AdminPermission.LOAN_SETTINGS_MANAGE)
-  const result = await getAllLoansQuery()
+  const sp = await searchParams
+  // P5-03: filter and page in the database; the query validates every value from the URL.
+  const result = await getAllLoansQuery({ status: sp.status, search: sp.q, page: sp.page })
 
   if (!result.success || !result.data) {
     return (
@@ -21,5 +27,14 @@ export default async function AdminLoansPage() {
     )
   }
 
-  return <AdminLoansClient loans={result.data as any} canManageSettings={canManageSettings} />
+  return (
+    <AdminLoansClient
+      loans={result.data.items}
+      meta={result.data.meta}
+      counts={result.data.counts}
+      statusFilter={result.data.status ?? 'ALL'}
+      search={result.data.search}
+      canManageSettings={canManageSettings}
+    />
+  )
 }

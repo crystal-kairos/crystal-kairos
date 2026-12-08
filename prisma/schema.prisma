@@ -467,6 +467,7 @@ model User {
   // P5-04 member import
   importBatchesApproved        ImportBatch[]             @relation("ImportBatchApprover")
 
+  @@index([role, createdAt]) // P5-03: admin members list
   @@map("users")
 }
 
@@ -1129,6 +1130,7 @@ model Savings {
   @@index([status])
   @@index([productId])
   @@index([status, maturityDate])
+  @@index([createdAt]) // P5-03: admin savings plans list, newest first
   @@map("savings")
 }
 
@@ -1257,6 +1259,7 @@ model Loan {
   @@index([guarantorId])
   @@index([status])
   @@index([status, offerExpiresAt])
+  @@index([createdAt]) // P5-03: admin loans list, newest first
   @@map("loans")
 }
 
@@ -1750,6 +1753,8 @@ model PaymentSubmission {
   @@index([paidOn])
   @@index([fileHash])
   @@index([bankReference, claimedAmount, paidOn])
+  @@index([status, submittedAt]) // P5-03: review queue, oldest first
+  @@index([confirmedAt]) // P5-03: recently confirmed / dashboard decisions, newest first
   @@map("payment_submissions")
 }
 
@@ -1795,6 +1800,7 @@ model Payment {
   @@index([memberId, valueDate])
   @@index([valueDate])
   @@index([status])
+  @@index([confirmedAt]) // P5-03: reversals page, newest first
   @@map("payments")
 }
 

@@ -14,6 +14,7 @@ import { toLagosDateString } from '@/lib/domain/dates'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
 import { findFirstDepositConflicts } from '@/lib/services/savings.service'
 import { listOpenReversalWork, reversalNeedsOwner } from '@/lib/services/reversal.service'
+import { normalisePage } from '@/lib/domain/pagination'
 
 const PAGE_SIZE = 20
 
@@ -37,7 +38,7 @@ function memberFilter(q?: string): Prisma.UserWhereInput | undefined {
 
 export async function searchReversals(params: { q?: string; page?: number }) {
   const q = params.q?.trim() || undefined
-  const page = Math.max(1, params.page ?? 1)
+  const page = normalisePage({ page: params.page }).page
   const threshold = await getSocietySetting('reversalOwnerThreshold')
   const now = new Date()
 
@@ -47,7 +48,7 @@ export async function searchReversals(params: { q?: string; page?: number }) {
   const [payments, totalPayments, disbursements, work] = await Promise.all([
     prisma.payment.findMany({
       where: paymentWhere,
-      orderBy: { confirmedAt: 'desc' },
+      orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       include: {
@@ -65,7 +66,7 @@ export async function searchReversals(params: { q?: string; page?: number }) {
           ? { OR: [{ disbursementNumber: { contains: q, mode: 'insensitive' } }, { recipient: memberFilter(q) }] }
           : {}),
       },
-      orderBy: { disbursedAt: 'desc' },
+      orderBy: [{ disbursedAt: 'desc' }, { id: 'desc' }],
       take: PAGE_SIZE,
       include: { recipient: { select: { id: true, name: true, username: true } } },
     }),

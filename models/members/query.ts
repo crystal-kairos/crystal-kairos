@@ -25,6 +25,24 @@ import {
 } from '@/lib/authz/guards'
 import { MembersLoansQueryParams } from '@/types/loans.interface'
 import { logStaffSensitiveDataView, queryMemberAuditEvents } from '@/lib/services/audit.service'
+import { normalisePage, pageMeta, pickSortDirection, pickSortField } from '@/lib/domain/pagination'
+
+/** Columns of the admin members table that can be sorted (P5-03: never sort by a browser-chosen field). */
+const MEMBER_SORT_FIELDS = ['createdAt', 'name', 'email', 'gender', 'phone', 'status'] as const
+type MemberSortField = (typeof MEMBER_SORT_FIELDS)[number]
+
+function memberOrderBy(field: MemberSortField, dir: 'asc' | 'desc'): Prisma.UserOrderByWithRelationInput[] {
+  const primary: Prisma.UserOrderByWithRelationInput =
+    field === 'gender'
+      ? { userInfo: { gender: dir } }
+      : field === 'phone'
+        ? { userInfo: { phoneNumber: dir } }
+        : field === 'status'
+          ? { membership: { status: dir } }
+          : { [field]: dir }
+  // The id breaks ties so pages never repeat or skip a member.
+  return [primary, { id: dir }]
+}
 
 export const getAllMembers = async (filters: AllMembersQueryParams) => {
   try {
@@ -34,17 +52,10 @@ export const getAllMembers = async (filters: AllMembersQueryParams) => {
       AdminPermission.MEMBERS_CREATE,
     ])
 
-    const {
-      page = 1,
-      pageSize = 5,
-      sortField = 'createdAt',
-      sortDirection = 'asc',
-      status,
-      search,
-      createdFrom,
-      createdTo,
-      gender,
-    } = filters
+    const { status, search, createdFrom, createdTo, gender } = filters
+    const { page, pageSize, skip, take } = normalisePage(filters, { defaultPageSize: 5 })
+    const sortField = pickSortField(filters.sortField, MEMBER_SORT_FIELDS, 'createdAt')
+    const sortDirection = pickSortDirection(filters.sortDirection, 'asc')
 
     const startOfCreatedFrom = createdFrom
       ? new Date(new Date(createdFrom).setHours(0, 0, 0, 0))
@@ -96,11 +107,9 @@ export const getAllMembers = async (filters: AllMembersQueryParams) => {
             },
           },
         },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: {
-          [sortField]: sortDirection,
-        },
+        skip,
+        take,
+        orderBy: memberOrderBy(sortField, sortDirection),
       }),
       prisma.user.count({
         where,
@@ -110,7 +119,7 @@ export const getAllMembers = async (filters: AllMembersQueryParams) => {
     return {
       success: true,
       data: members,
-      meta: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) },
+      meta: pageMeta(total, { page, pageSize }),
     }
   } catch (error) {
     return {
@@ -140,34 +149,6 @@ export const getMembersCount = async () => {
   }
 }
 
-export const getMembersLastMonth = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.MEMBERS_READ,
-      AdminPermission.MEMBERS_APPROVE,
-      AdminPermission.MEMBERS_CREATE,
-    ])
-    const members = await prisma.user.findMany({
-      where: {
-        role: UserRole.USER,
-        createdAt: {
-          lte: new Date(new Date().setMonth(new Date().getMonth() - 1)),
-        },
-      },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        createdAt: true,
-      },
-    })
-    return { success: true, data: members }
-  } catch (error) {
-    return { success: false, data: [], error: error as Error }
-  }
-}
-
 export const getLastMonthMembersCount = async () => {
   try {
     await requireAnyPermission([
@@ -186,23 +167,6 @@ export const getLastMonthMembersCount = async () => {
     return { success: true, data: membersCount }
   } catch (error) {
     return { success: false, data: 0, error: error as Error }
-  }
-}
-
-export const getPendingApprovals = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.MEMBERS_READ,
-      AdminPermission.MEMBERS_APPROVE,
-    ])
-    const pendingApprovals = await prisma.membership.findMany({
-      where: {
-        status: MembershipStatus.PENDING,
-      },
-    })
-    return { success: true, data: pendingApprovals }
-  } catch (error) {
-    return { success: false, data: [], error: error as Error }
   }
 }
 
@@ -386,20 +350,10 @@ export const getLoanRecords = async (
       AdminPermission.MEMBERS_READ,
     ])
 
-    const {
-      page = 1,
-      pageSize = 5,
-      sortField = 'createdAt',
-      sortDirection = 'asc',
-      createdFrom,
-      createdTo,
-      status,
-    } = filters
-
-    const allowedSortFields = ['createdAt', 'approvedAmount', 'status']
-    const activeSortField = allowedSortFields.includes(sortField)
-      ? sortField
-      : 'createdAt'
+    const { createdFrom, createdTo, status } = filters
+    const { page, pageSize, skip, take } = normalisePage(filters, { defaultPageSize: 5 })
+    const activeSortField = pickSortField(filters.sortField, ['createdAt', 'approvedAmount', 'status'] as const, 'createdAt')
+    const sortDirection = pickSortDirection(filters.sortDirection, 'asc')
 
     const startOfCreatedFrom = createdFrom
       ? new Date(new Date(createdFrom).setHours(0, 0, 0, 0))
@@ -423,11 +377,9 @@ export const getLoanRecords = async (
     const [loanRecords, total] = await prisma.$transaction([
       prisma.loan.findMany({
         where,
-        skip: (page - 1) * pageSize,
-        take: pageSize,
-        orderBy: {
-          [activeSortField]: sortDirection,
-        },
+        skip,
+        take,
+        orderBy: [{ [activeSortField]: sortDirection }, { id: sortDirection }],
       }),
       prisma.loan.count({
         where,
@@ -437,7 +389,7 @@ export const getLoanRecords = async (
     return {
       success: true,
       data: loanRecords,
-      meta: { total, page, pageSize, totalPages: Math.ceil(total / pageSize) },
+      meta: pageMeta(total, { page, pageSize }),
     }
   } catch (error) {
     return {
