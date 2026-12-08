@@ -1,4 +1,5 @@
 import { prisma } from '@/lib/prisma'
+import { Prisma, UserRole } from '@/generated/prisma/client'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
 
 export interface SocietySettingsMap {
@@ -28,6 +29,11 @@ export interface SocietySettingsMap {
   // UF-04: trusted devices
   /** Days a browser may skip the MFA login challenge after the user ticks "don't ask"; 0 turns the option off. */
   mfaTrustedDeviceDays: number
+  // UF-05: staff enrol-on-behalf switches (OQ-23)
+  /** Allow staff with SAVINGS_MANAGE to subscribe an approved member to a savings plan on their behalf. */
+  allowStaffEnrolSavings: boolean
+  /** Allow staff with EAJO_MANAGE to file an e-ajo application for an approved member on their behalf. */
+  allowStaffEnrolEAjo: boolean
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -53,6 +59,34 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   jobStaleAlertHours: 36,
   // UF-04 (owner request 2026-12-08)
   mfaTrustedDeviceDays: 7,
+  // UF-05: off by default; owner enables in Settings -> Society (OQ-23)
+  allowStaffEnrolSavings: false,
+  allowStaffEnrolEAjo: false,
+}
+
+function unwrapSettingValue<K extends keyof SocietySettingsMap>(
+  key: K,
+  raw: unknown,
+  fallback?: SocietySettingsMap[K],
+): SocietySettingsMap[K] {
+  if (raw === null || raw === undefined) {
+    return (fallback ?? DEFAULT_SOCIETY_SETTINGS[key]) as SocietySettingsMap[K]
+  }
+  if (typeof raw === 'object' && 'value' in raw) {
+    const inner = (raw as { value: unknown }).value
+    if (inner !== null && inner !== undefined) {
+      return inner as SocietySettingsMap[K]
+    }
+    return (fallback ?? DEFAULT_SOCIETY_SETTINGS[key]) as SocietySettingsMap[K]
+  }
+  return raw as SocietySettingsMap[K]
+}
+
+export interface SocietySettingSnapshot<V = unknown> {
+  value: V
+  updatedAt: Date | null
+  updatedBy: string | null
+  isDefault: boolean
 }
 
 /**
@@ -71,50 +105,107 @@ export async function getSocietySetting<K extends keyof SocietySettingsMap>(
       return (fallback ?? DEFAULT_SOCIETY_SETTINGS[key]) as SocietySettingsMap[K]
     }
 
-    // JSON value can be raw scalar or wrapped
-    const val = record.value as any
-    if (typeof val === 'object' && val !== null && 'value' in val) {
-      return val.value as SocietySettingsMap[K]
-    }
-    return val as SocietySettingsMap[K]
-  } catch (error) {
+    return unwrapSettingValue(key, record.value, fallback)
+  } catch {
     return (fallback ?? DEFAULT_SOCIETY_SETTINGS[key]) as SocietySettingsMap[K]
   }
 }
 
 /**
- * Sets a typed society setting with updater audit tracking.
+ * Batch-reads a set of society settings in one query, falling back to `DEFAULT_SOCIETY_SETTINGS`.
+ */
+export async function getSocietySettings<K extends keyof SocietySettingsMap>(
+  keys: readonly K[],
+): Promise<Record<K, SocietySettingSnapshot<SocietySettingsMap[K]>>> {
+  const uniqueKeys = Array.from(new Set(keys))
+  const records =
+    uniqueKeys.length > 0
+      ? await prisma.societySetting.findMany({
+          where: { key: { in: uniqueKeys as string[] } },
+        })
+      : []
+
+  const byKey = new Map(records.map((r) => [r.key, r]))
+  const result = {} as Record<K, SocietySettingSnapshot<SocietySettingsMap[K]>>
+
+  for (const key of uniqueKeys) {
+    const record = byKey.get(key as string)
+    if (!record || record.value === null || record.value === undefined) {
+      result[key] = {
+        value: DEFAULT_SOCIETY_SETTINGS[key],
+        updatedAt: null,
+        updatedBy: null,
+        isDefault: true,
+      }
+    } else {
+      result[key] = {
+        value: unwrapSettingValue(key, record.value),
+        updatedAt: record.updatedAt,
+        updatedBy: record.updatedBy,
+        isDefault: false,
+      }
+    }
+  }
+
+  return result
+}
+
+export interface SetSocietySettingOptions {
+  actorRole?: UserRole | null
+}
+
+/**
+ * Sets a typed society setting with updater audit tracking (recording old and new value).
  */
 export async function setSocietySetting<K extends keyof SocietySettingsMap>(
   key: K,
   value: SocietySettingsMap[K],
-  updatedById?: string
-): Promise<void> {
-  const existing = await prisma.societySetting.findUnique({
-    where: { key: key as string },
-  })
+  updatedById?: string,
+  options?: SetSocietySettingOptions,
+): Promise<{ oldValue: SocietySettingsMap[K]; newValue: SocietySettingsMap[K] }> {
+  const jsonValue = value as unknown as Prisma.InputJsonValue
 
-  await prisma.societySetting.upsert({
-    where: { key: key as string },
-    create: {
-      key: key as string,
-      value: value as any,
-      updatedBy: updatedById,
-    },
-    update: {
-      value: value as any,
-      updatedBy: updatedById,
-    },
-  })
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.societySetting.findUnique({
+      where: { key: key as string },
+    })
+    const oldValue = existing
+      ? unwrapSettingValue(key, existing.value)
+      : DEFAULT_SOCIETY_SETTINGS[key]
 
-  await recordAuditEvent({
-    actorId: updatedById ?? null,
-    action: AuditAction.SETTING_CHANGED,
-    entityType: 'SocietySetting',
-    entityId: key as string,
-    outcome: AuditOutcome.SUCCESS,
-    beforeState: existing ? { key, value: existing.value } : null,
-    afterState: { key, value },
-    metadata: { key, updatedById },
-  }).catch(() => {})
+    await tx.societySetting.upsert({
+      where: { key: key as string },
+      create: {
+        key: key as string,
+        value: jsonValue,
+        updatedBy: updatedById ?? null,
+      },
+      update: {
+        value: jsonValue,
+        updatedBy: updatedById ?? null,
+      },
+    })
+
+    await recordAuditEvent(
+      {
+        actorId: updatedById ?? null,
+        actorRole: options?.actorRole ?? null,
+        action: AuditAction.SETTING_CHANGED,
+        entityType: 'SocietySetting',
+        entityId: key as string,
+        outcome: AuditOutcome.SUCCESS,
+        beforeState: { key, value: oldValue, isDefault: !existing },
+        afterState: { key, value },
+        metadata: {
+          key,
+          oldValue,
+          newValue: value,
+          updatedById: updatedById ?? null,
+        },
+      },
+      tx,
+    )
+
+    return { oldValue, newValue: value }
+  })
 }

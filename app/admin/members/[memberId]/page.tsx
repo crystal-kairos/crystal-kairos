@@ -13,6 +13,7 @@ import { hasPermissionInSet } from '@/lib/authz/permissions'
 import { AdminPermission } from '@/generated/prisma/enums'
 import { getAllSavingsProducts } from '@/models/admin/query'
 import { getOpenEAjoGroups } from '@/models/eajo/query'
+import { getSocietySetting } from '@/lib/services/society-settings.service'
 
 const MemberDetailsPage = async ({
   params,
@@ -40,11 +41,23 @@ const MemberDetailsPage = async ({
 
   const nextOfKin = memberDetails.nextOfKin
 
-  // OQ-23: staff may enrol an approved member on their behalf (savings plan, e-ajo application).
+  // OQ-23 / UF-05: staff may enrol an approved member on their behalf only when enabled in society settings.
   const actor = await requireStaffSession()
   const isApprovedMember = memberDetails.membership?.status === MembershipStatus.APPROVED
-  const canSavings = isApprovedMember && hasPermissionInSet(actor.role, actor.permissions, AdminPermission.SAVINGS_MANAGE)
-  const canEAjo = isApprovedMember && hasPermissionInSet(actor.role, actor.permissions, AdminPermission.EAJO_MANAGE)
+  const [allowStaffEnrolSavings, allowStaffEnrolEAjo] = isApprovedMember
+    ? await Promise.all([
+        getSocietySetting('allowStaffEnrolSavings'),
+        getSocietySetting('allowStaffEnrolEAjo'),
+      ])
+    : [false, false]
+  const canSavings =
+    isApprovedMember &&
+    allowStaffEnrolSavings &&
+    hasPermissionInSet(actor.role, actor.permissions, AdminPermission.SAVINGS_MANAGE)
+  const canEAjo =
+    isApprovedMember &&
+    allowStaffEnrolEAjo &&
+    hasPermissionInSet(actor.role, actor.permissions, AdminPermission.EAJO_MANAGE)
   const [productsRes, groupsRes] = await Promise.all([
     canSavings ? getAllSavingsProducts() : Promise.resolve(null),
     canEAjo ? getOpenEAjoGroups() : Promise.resolve(null),
@@ -93,7 +106,7 @@ const MemberDetailsPage = async ({
         adminId={adminId}
         userEmail={memberDetails.email}
       />
-      <div className='max-w-md mt-4'>
+      <div className='max-w-md mt-4 mb-6'>
         <PassportPhotoCard photoUrl={memberDetails.photoUrl ?? null} canEdit={false} />
       </div>
       <EnrolOnBehalf

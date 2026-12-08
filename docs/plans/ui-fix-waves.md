@@ -643,6 +643,21 @@ which are merged by now.
   `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
   not the action filter alone.
 
+- **From UF-05 (society settings tab & enrol-on-behalf switches):**
+  - **UF-09 / UF-10:** append new settings to `SOCIETY_SETTINGS_FIELDS` in `lib/domain/society-settings-fields.ts`
+    (pure, client-safe). Supported field types are `'boolean'`, `'number'` (`min`/`max`/`step`/`integer`/`unit`)
+    and `'select'` (`options: [{ value, label, description? }]`), with sections `'enrolment'`, `'banking'`,
+    `'security'`, `'membership'`, `'general'`. Both `components/admin/SocietySettingsTab.tsx` (in
+    `AdminSettingsClient.tsx` -> **Society** tab) and `models/admin/society-settings-actions.ts`
+    (`getSocietySettingsAction`, `updateSocietySettingAction`, `updateSocietySettingsAction` — OWNER + step-up,
+    auditing old and new value via `setSocietySetting`) read the registry automatically.
+  - `allowStaffEnrolSavings` and `allowStaffEnrolEAjo` default to `false` (OQ-23 updated). When off,
+    `app/admin/members/[memberId]/page.tsx` hides the buttons in `EnrolOnBehalf` and
+    `createSavingsForMemberAction` / `addMemberToEAjoGroupAction` refuse with `STAFF_ENROLMENT_DISABLED`
+    (after `requirePermission` and D-15 `assertTargetUserIsMember`).
+  - Tests that mutate `allowStaffEnrolSavings` / `allowStaffEnrolEAjo` take
+    `acquireSuiteLock('society-settings-enrolment')`.
+
 ## Status
 
 | Step | Status | Notes |
@@ -651,7 +666,7 @@ which are merged by now.
 | UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
 | UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
-| UF-05 | Not started | |
+| UF-05 | Done | Society settings field registry (`lib/domain/society-settings-fields.ts`), OWNER + step-up actions (`models/admin/society-settings-actions.ts`), **Society** tab (`SocietySettingsTab.tsx` in `AdminSettingsClient.tsx`), `allowStaffEnrolSavings`/`allowStaffEnrolEAjo` default-off switches hiding buttons & gating server actions (`STAFF_ENROLMENT_DISABLED`), `EnrolOnBehalf` bottom spacing, OQ-23 updated; see notes |
 | UF-06 | Not started | |
 | UF-07 | Not started | |
 | UF-08 | Not started | |
