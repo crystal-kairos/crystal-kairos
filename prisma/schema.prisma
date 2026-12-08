@@ -1459,6 +1459,18 @@ model LoginAttempt {
   @@map("login_attempts")
 }
 
+/// Fixed-window request counter for public, unauthenticated endpoints (UF-02).
+/// `key` = `<scope>:<sha256 of the identifier>` (an IP or an email, never stored in clear).
+model RateLimitCounter {
+  key         String   @id
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@index([updatedAt])
+  @@map("rate_limit_counters")
+}
+
 model SocietySetting {
   key       String   @id
   value     Json

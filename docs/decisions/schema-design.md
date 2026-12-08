@@ -1306,6 +1306,22 @@ The guide's other suggestions already existed: `(status, dueDate)` on `loan_inst
 `e_ajo_contribution_periods`; `(affectedUserId, createdAt)`, `(actorId, createdAt)`, `(entityType, entityId, createdAt)`
 and `(action, createdAt)` on `audit_events`; `(recipientId, channel, readAt)` on `notifications`.
 
+### 3.14 Public endpoint rate limits (UF-02)
+
+Migration `uf_02_rate_limit_counters` adds `RateLimitCounter` (`rate_limit_counters`), a fixed-window counter used by
+`consumeRateLimit` (`lib/services/rate-limit.service.ts`) for public, unauthenticated endpoints. First user: the
+registration bank lookup (per IP and per email, OQ-39).
+
+| Column | Type | Notes |
+|---|---|---|
+| `key` | `TEXT` PK | `<scope>:<sha256(identifier)>`; IPs and emails are never stored in clear |
+| `windowStart` | `TIMESTAMP(3)` | start of the current window; a call after `windowStart + window` starts a new one |
+| `count` | `INT` default 0 | calls in the current window |
+| `updatedAt` | `TIMESTAMP(3)` | indexed; rows idle for a day are deleted opportunistically by the service |
+
+Each call is one `INSERT … ON CONFLICT DO UPDATE … RETURNING`, so concurrent calls cannot both pass the limit. The
+table holds no financial data and nothing references it.
+
 ---
 
 ## 4. PostgreSQL Raw-SQL `CHECK` Constraints Registry

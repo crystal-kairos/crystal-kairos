@@ -9,6 +9,8 @@ export const PUBLIC_ACTION_ALLOWLIST = new Set<string>([
   'models/auth/query.ts:verifyToken',
   'models/auth/query.ts:verifyPasswordSetToken',
   'models/auth/query.ts:setPassword',
+  // UF-02: registration bank lookup; no session by design, rate-limited per IP and email.
+  'models/auth/registration-bank.ts:resolveRegistrationAccountNameAction',
   'models/auth/mfaActions.ts:verifyMfaChallengeAction',
   'models/members/actions.ts:getSessionHelper',
 ])

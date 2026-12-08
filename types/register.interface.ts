@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import {
-  bankInfoSchema,
+  registrationBankSchema,
   membershipInfoSchema,
   nextOfKinSchema,
   personalInfoSchema,
@@ -25,7 +25,7 @@ export interface InitialState {
 
 export type RegistrationStepSchema =
   | typeof personalInfoSchema
-  | typeof bankInfoSchema
+  | typeof registrationBankSchema
   | typeof nextOfKinSchema
   | typeof membershipInfoSchema
   | typeof reviewAndSubmitSchema
@@ -33,7 +33,7 @@ export type RegistrationStepSchema =
 /** Values for any registration step (union); use with per-step `currentSchema` + resolver assertion. */
 export type RegistrationFormValues =
   | z.infer<typeof personalInfoSchema>
-  | z.infer<typeof bankInfoSchema>
+  | z.infer<typeof registrationBankSchema>
   | z.infer<typeof nextOfKinSchema>
   | z.infer<typeof membershipInfoSchema>
   | z.infer<typeof reviewAndSubmitSchema>
@@ -43,8 +43,10 @@ export interface Step1State {
     name: string
     email: string
     phoneNumber: string
+    /** Calendar date `YYYY-MM-DD`, or '' when not chosen yet (UF-02). */
     dateOfBirth: string
-    gender: Gender
+    /** '' until the member picks one (UF-02: no pre-selected gender). */
+    gender: Gender | ''
     address: string
     occupation: string
   }
@@ -53,6 +55,8 @@ export interface Step1State {
 
 export interface Step2State {
   data: {
+    /** Code from the bank list; the server resolves the account with it (UF-02). */
+    bankCode: string
     bankName: string
     accountNumber: string
     accountName: string

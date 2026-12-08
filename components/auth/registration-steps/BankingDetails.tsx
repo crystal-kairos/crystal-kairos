@@ -1,16 +1,9 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxInput,
-  ComboboxItem,
-  ComboboxList,
-} from '@/components/ui/combobox'
+import { useEffect, useRef, useState } from 'react'
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -20,149 +13,187 @@ import banksList from '@/data/bank-list.json'
 import { RegistrationFormValues } from '@/types/register.interface'
 import { Control, Controller, useWatch, UseFormSetValue } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { resolveAccountNameAction } from '@/models/members/actions'
+import { useSelector } from 'react-redux'
+import { RootState } from '@/store'
 import { Loader2, ShieldCheck } from 'lucide-react'
-import { toast } from 'sonner'
+import { BankSelectCombobox } from '@/components/banking/BankSelectCombobox'
+import type { Bank } from '@/lib/banking/provider'
+import { resolveRegistrationAccountNameAction } from '@/models/auth/registration-bank'
 
 interface BankingDetailsProps {
   control: Control<RegistrationFormValues>
-  setValue?: UseFormSetValue<RegistrationFormValues>
+  setValue: UseFormSetValue<RegistrationFormValues>
 }
 
+const BANKS: Bank[] = (banksList as Bank[])
+  .filter((bank) => bank.active !== false)
+  .sort((a, b) => a.name.localeCompare(b.name))
+
+const lookupKey = (bankCode?: string, accountNumber?: string) =>
+  `${bankCode ?? ''}:${accountNumber ?? ''}`
+
+/**
+ * Registration bank step (UF-02). The bank comes from the bank list (stored by code), and the
+ * account name is looked up through the public, rate-limited registration path. The name cannot be
+ * typed: `register` resolves the account again on the server and stores the bank's name.
+ */
 const BankingDetails = ({ control, setValue }: BankingDetailsProps) => {
   const { t } = useTranslation('auth')
+  const email = useSelector((store: RootState) => store.register.step1.data.email)
   const [isResolving, setIsResolving] = useState(false)
+  const [lookupError, setLookupError] = useState<string | null>(null)
 
-  const bankName = useWatch({ control, name: 'bankName' })
-  const accountNumber = useWatch({ control, name: 'accountNumber' })
+  const bankCode = useWatch({ control, name: 'bankCode' }) as string | undefined
+  const bankName = useWatch({ control, name: 'bankName' }) as string | undefined
+  const accountNumber = useWatch({ control, name: 'accountNumber' }) as string | undefined
+  const accountName = useWatch({ control, name: 'accountName' }) as string | undefined
+
+  // A name saved with this bank and number (e.g. coming Back to this step) needs no new lookup.
+  const lastLookup = useRef<string | null>(
+    accountName ? lookupKey(bankCode, accountNumber) : null,
+  )
+  const requestId = useRef(0)
+
+  const key = lookupKey(bankCode, accountNumber?.trim())
+  const ready = Boolean(bankCode) && /^\d{10}$/.test(accountNumber?.trim() ?? '')
 
   useEffect(() => {
-    if (!setValue) return
+    if (!ready || lastLookup.current === key) return
+    lastLookup.current = key
+    const id = ++requestId.current
 
-    const resolve = async () => {
-      if (bankName && accountNumber && accountNumber.trim().length === 10) {
-        setIsResolving(true)
-        const res = await resolveAccountNameAction(bankName, accountNumber.trim())
-        setIsResolving(false)
-
-        if (res.success && res.accountName) {
-          setValue('accountName', res.accountName, { shouldValidate: true })
-          toast.success(`Account resolved: ${res.accountName}`)
-        } else if (res.error) {
-          toast.error(res.error)
-        }
+    const lookup = async () => {
+      setIsResolving(true)
+      setLookupError(null)
+      const res = await resolveRegistrationAccountNameAction({
+        bankCode: bankCode ?? '',
+        accountNumber: accountNumber?.trim() ?? '',
+        email: email ?? '',
+      })
+      if (id !== requestId.current) return
+      setIsResolving(false)
+      if (res.success) {
+        setValue('accountName', res.accountName, { shouldValidate: true })
+      } else {
+        setValue('accountName', '')
+        setLookupError(res.error ?? t('register.form.banking_details.account_name_hint'))
+        // Allow another try with the same details (e.g. after waiting out a rate limit).
+        lastLookup.current = null
       }
     }
 
-    resolve()
-  }, [bankName, accountNumber, setValue])
+    void lookup()
+  }, [ready, key, bankCode, accountNumber, email, setValue, t])
 
   return (
     <FieldGroup>
       <FieldGroup className='flex flex-col gap-1 md:flex-row'>
         <Controller
-          name='bankName'
+          name='bankCode'
           control={control}
-          render={({ field, fieldState }) => {
-            return (
-              <Field>
-                <FieldLabel>
-                  {t('register.form.banking_details.bank_name')}
-                </FieldLabel>
-                <Combobox
-                  items={banksList}
-                  itemToStringLabel={(item: any) => item?.name || ''}
-                  name={field.name}
-                  value={field.value}
-                  onValueChange={field.onChange}
-                >
-                  <ComboboxInput
-                    placeholder={t('register.form.banking_details.bank_name')}
-                  />
-                  <ComboboxContent>
-                    <ComboboxEmpty>
-                      {t('register.form.banking_details.no_account_found')}
-                    </ComboboxEmpty>
-                    <ComboboxList>
-                      {(item) => (
-                        <ComboboxItem
-                          key={`${item.id ?? ''}-${item.code ?? ''}-${item.name}`}
-                          value={item.name}
-                        >
-                          {item.name}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
-                {fieldState.invalid && (
-                  <FieldError errors={[fieldState.error]} />
-                )}
-              </Field>
-            )
-          }}
+          render={({ fieldState }) => (
+            <Field>
+              <FieldLabel htmlFor='registration-bank'>
+                {t('register.form.banking_details.bank_name')}
+              </FieldLabel>
+              <BankSelectCombobox
+                id='registration-bank'
+                banks={BANKS}
+                selectedBankCode={bankCode}
+                selectedBankName={bankName}
+                placeholder={t('register.form.banking_details.bank_placeholder')}
+                className='h-9 text-sm bg-input'
+                onSelectBank={(bank) => {
+                  setValue('bankCode', bank.code, { shouldValidate: true })
+                  setValue('bankName', bank.name)
+                  setValue('accountName', '')
+                  setLookupError(null)
+                }}
+              />
+              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            </Field>
+          )}
         />
 
         <Controller
           name='accountNumber'
           control={control}
-          render={({ field, fieldState }) => {
-            return (
-              <Field>
-                <FieldLabel>
-                  {t('register.form.banking_details.account_number')}
-                </FieldLabel>
-                <div className='relative'>
-                  <Input
-                    {...field}
-                    maxLength={10}
-                    className='rounded-sm font-mono tracking-wider pr-9'
-                    placeholder={t(
-                      'register.form.banking_details.account_number',
-                    )}
-                    onChange={(e) => field.onChange(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  />
-                  {isResolving && (
-                    <Loader2 className='w-4 h-4 animate-spin text-primary absolute right-3 top-2.5' />
-                  )}
-                </div>
-                {fieldState.invalid && (
-                  <FieldError errors={[fieldState.error]} />
+          render={({ field, fieldState }) => (
+            <Field>
+              <FieldLabel htmlFor='registration-account-number'>
+                {t('register.form.banking_details.account_number')}
+              </FieldLabel>
+              <div className='relative'>
+                <Input
+                  {...field}
+                  id='registration-account-number'
+                  value={(field.value as string | undefined) ?? ''}
+                  inputMode='numeric'
+                  autoComplete='off'
+                  maxLength={10}
+                  className='rounded-sm font-mono tracking-wider pr-9'
+                  placeholder={t('register.form.banking_details.account_number')}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 10)
+                    field.onChange(digits)
+                    if (digits !== accountNumber) {
+                      setValue('accountName', '')
+                      setLookupError(null)
+                    }
+                  }}
+                />
+                {isResolving && (
+                  <Loader2 className='w-4 h-4 animate-spin text-primary absolute right-3 top-2.5' />
                 )}
-              </Field>
-            )
-          }}
+              </div>
+              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            </Field>
+          )}
         />
       </FieldGroup>
 
-      <FieldGroup className='flex flex-col gap-1 md:flex-row'>
-        <Controller
-          name='accountName'
-          control={control}
-          render={({ field, fieldState }) => {
-            return (
-              <Field>
-                <FieldLabel>
-                  {t('register.form.banking_details.account_name')}
-                </FieldLabel>
-                <Input
-                  {...field}
-                  className='rounded-sm uppercase'
-                  placeholder={isResolving ? 'Resolving account name...' : t('register.form.banking_details.account_name')}
-                />
-                {fieldState.invalid && (
-                  <FieldError errors={[fieldState.error]} />
-                )}
-                {field.value && !isResolving && (
-                  <span className='text-[11px] text-success flex items-center gap-1 font-medium mt-1'>
-                    <ShieldCheck className='w-3.5 h-3.5' /> Account name verified
-                  </span>
-                )}
-              </Field>
-            )
-          }}
-        />
-      </FieldGroup>
+      <Controller
+        name='accountName'
+        control={control}
+        render={({ field, fieldState }) => (
+          <Field>
+            <FieldLabel htmlFor='registration-account-name'>
+              {t('register.form.banking_details.account_name')}
+            </FieldLabel>
+            <Input
+              id='registration-account-name'
+              name={field.name}
+              value={(field.value as string | undefined) ?? ''}
+              readOnly
+              aria-readonly='true'
+              tabIndex={-1}
+              className='rounded-sm uppercase bg-muted/40 cursor-default'
+              placeholder={
+                isResolving
+                  ? t('register.form.banking_details.account_name_resolving')
+                  : t('register.form.banking_details.account_name_placeholder')
+              }
+            />
+            {field.value && !isResolving ? (
+              <span className='text-xs text-success flex items-center gap-1 font-medium'>
+                <ShieldCheck className='w-3.5 h-3.5' />{' '}
+                {t('register.form.banking_details.account_name_verified')}
+              </span>
+            ) : (
+              <FieldDescription>
+                {t('register.form.banking_details.account_name_hint')}
+              </FieldDescription>
+            )}
+            {lookupError ? (
+              <p role='alert' className='text-sm text-destructive'>
+                {lookupError}
+              </p>
+            ) : (
+              fieldState.invalid && <FieldError errors={[fieldState.error]} />
+            )}
+          </Field>
+        )}
+      />
     </FieldGroup>
   )
 }

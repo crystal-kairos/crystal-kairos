@@ -590,12 +590,30 @@ which are merged by now.
   - `Logo` now supports `size='compact'` and `textClassName` (default `text-on-primary` for dark sidebar; pass `text-primary dark:text-foreground` on light surfaces) in addition to `href`.
   - Mobile bottom bar uses 4 primary items + `More` Radix Dialog sheet (Admin: Dashboard, Payments, Members, Payouts + More with Add member / remaining permitted sections / Settings / Security / Logout; Member: Home, Savings, Loans, E-ajo + More with Wallet / Guarantees / Notifications / Profile / Bank accounts / Security / Logout). UF-11/UF-12/UF-14 can rely on this bottom bar and mobile header logo.
 
+- **From UF-02 (registration form):**
+  - **UF-09:** the registration path is `resolveRegistrationAccount` (`lib/services/registration-bank.service.ts`), used by
+    the public lookup `resolveRegistrationAccountNameAction` (`models/auth/registration-bank.ts`) and by `register`
+    (`models/auth/query.ts`). No name-match rule is applied there yet: add `matchesNamePolicy` in `register` (against the
+    registrant's name) and, if the form should warn early, return the match result from the public action. The public
+    action must keep returning no other account data.
+  - **UF-13:** the next-of-kin bank on the registration form now uses `BankSelectCombobox` and stores the bank **name**
+    only (no code); `register` still stores `'Not Specified'` for a missing next-of-kin account. Reuse
+    `findListedBank` / the rate limiter (`consumeRateLimit`, `lib/services/rate-limit.service.ts`) for a public
+    next-of-kin lookup.
+  - Rate limiter: `consumeRateLimit(rule, identifier)` with table `rate_limit_counters` (hashed keys). Client IP for
+    limits: `getRequestClientIp()` (`lib/authz/client-ip.ts`). Reuse both for any other public endpoint.
+  - Date-of-birth rules (18 to 100, Lagos calendar, `YYYY-MM-DD`) are in `lib/domain/date-of-birth.ts`; reuse them if a
+    date-of-birth field is ever added to the profile or profile-change forms (none exists today, OQ-39).
+  - Registration wizard: each step has its own form instance (`RegistrationForm` keys it by step); values are saved to
+    the store on Back, Next, Skip (clears the step) and "complete later" (`registration-steps/step-values.ts`). The
+    store's `step2` now has `bankCode`; `resetRegistration` clears the store after a successful registration.
+
 ## Status
 
 | Step | Status | Notes |
 |---|---|---|
 | UF-01 | Done | Sticky `h-dvh` sidebar with independent nav scroll & document-level main scroll; plain `Add member` link (`MEMBERS_CREATE`); `AddPopUp` trimmed to New Member with `asChild`; 4+More mobile bottom bar with sheet for admin and member (floating `+` removed); mobile header logo; `getValidSessionUser` for `/` ("Go to dashboard" when signed in, Login/Register when MFA-pending), `not-found.tsx`, `error.tsx`, and `UnauthorizedActions` |
-| UF-02 | Not started | |
+| UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Not started | |
 | UF-04 | Not started | |
 | UF-05 | Not started | |
