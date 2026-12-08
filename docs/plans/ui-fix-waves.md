@@ -643,6 +643,21 @@ which are merged by now.
   `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
   not the action filter alone.
 
+- **From UF-06 (admin dashboard):**
+  - Many services call `recordAuditEvent` without `actorRole` (e.g. `PAYMENT.CONFIRMED`, `FINANCIAL.POSTING`,
+    `SAVINGS.PLAN_ACTIVATED`), so "staff events" are filtered on the actor's account role
+    (`actor: { role: { in: [OWNER, ADMIN] } }`), not on `AuditEvent.actorRole`. Do the same in any other
+    staff-activity view.
+  - Link helpers in `lib/domain/admin-dashboard.ts` (`buildActivityEventHref`, `shortEntityId`,
+    `formatDashboardEventTime` in Lagos time). **UF-14** can reuse the dashboard's list-of-links rows (no table)
+    for other admin lists on phones.
+  - The dashboard used colour classes that are not in the theme (`text-warning-amber`, `bg-light-red`,
+    `text-success-green`, `text-on-primary-container`, …), so they rendered uncoloured. UF-06 switched its
+    own file to the theme tokens (`warning`, `error`, `success`, `on-primary`, `*-container`); **UF-15**
+    should sweep the rest of the app for the same dead classes.
+  - `getLastMonthMembersCount` (`models/members/query.ts`, UF-07's file) is no longer used by the dashboard;
+    UF-07 may remove it.
+
 ## Status
 
 | Step | Status | Notes |
@@ -652,7 +667,7 @@ which are merged by now.
 | UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
 | UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
 | UF-05 | Not started | |
-| UF-06 | Not started | |
+| UF-06 | Done | Dashboard reads real data only: recent admin actions = latest 8 staff `AuditEvent`s that changed data (`getChangesDataWhere`, actor account role OWNER/ADMIN), each linking to `/admin/activity?q=<eventId>`, shown only with `AUDIT_READ`; queue card counts receipts / pending applications (`/admin/members?status=pending`) / profile changes with readable links; system health removed; 2 × 2 stat cards on phones; "+N approved this week" from `Membership.approvedAt`; see notes |
 | UF-07 | Not started | |
 | UF-08 | Not started | |
 | UF-09 | Not started | |
