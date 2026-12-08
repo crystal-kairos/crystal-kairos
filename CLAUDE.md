@@ -63,6 +63,10 @@ session, then the relevant section of the implementation guide.
     the amount needed (`describeWalletApplication`, `lib/domain/wallet-apply.ts`). `applyWallet` in `MEMBER` mode with
     per-target amounts but no total is now capped at those amounts (a smaller wallet is applied in full) instead of
     spending the whole wallet.
+- **UI fix waves FW1–FW4 (before guide wave 9):** the owner's UI review of 2026-12-08 is planned in
+  `docs/plans/ui-fix-waves.md` (steps UF-01 … UF-15, branches `fix/uf-NN-…`). Commands: `Start fix wave FWn[, step UF-NN]`,
+  `Continue fix wave FWn`, `Rebase fix wave FWn`. Fix-wave rules, file ownership and status are in that file; P5-05 waits
+  until FW4 is merged.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 
