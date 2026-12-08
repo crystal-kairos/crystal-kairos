@@ -7,6 +7,8 @@ import { decryptMfaSecret, encryptMfaSecret, hashSha256 } from '@/lib/authz/cryp
 import { getOptionalEnv } from '@/lib/env'
 import { AppError } from '@/lib/errors/app-error'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 export interface BackupCodeItem {
   hash: string
@@ -217,6 +219,12 @@ export async function enrollMfa(params: {
   const encryptedSecret = encryptMfaSecret(params.secret)
   const { plaintextCodes, hashedCodes } = generateBackupCodes(10)
 
+  // UF-04: new backup codes (and a new authenticator) revoke every trusted device (first: fail-safe).
+  await revokeAllTrustedDevices(db, {
+    userId: params.userId,
+    reason: TrustedDeviceRevokeReason.BACKUP_CODES_REPLACED,
+  })
+
   await db.user.update({
     where: { id: params.userId },
     data: {
@@ -252,6 +260,14 @@ export async function resetUserMfa(
   _resetByUserId?: string,
   db: typeof prisma = prisma,
 ): Promise<void> {
+  // UF-04: an MFA reset (or disable) revokes every trusted device of the user (first: fail-safe).
+  await revokeAllTrustedDevices(db, {
+    userId,
+    reason: TrustedDeviceRevokeReason.MFA_RESET,
+    // The CLI reset has no staff actor (audit actorId must be a user).
+    actorId: _resetByUserId && _resetByUserId !== 'CLI_SCRIPT' ? _resetByUserId : userId,
+  })
+
   await db.user.update({
     where: { id: userId },
     data: {

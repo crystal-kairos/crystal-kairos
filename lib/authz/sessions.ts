@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { UserRole } from '@/generated/prisma/enums'
 import { hashSha256 } from '@/lib/authz/crypto'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 export interface SessionLifetimes {
   idleMinutes: number
@@ -71,6 +73,37 @@ export async function validateAndTouchUserSession(
   now = new Date(),
   db: typeof prisma = prisma,
 ) {
+  const result = await checkUserSession(sessionId, now, db)
+  if (!result.valid || !result.session) {
+    return result
+  }
+  const { session } = result
+
+  // Extend idle expiration based on user role
+  const config = getSessionConfigForRole(session.user.role)
+  const newIdleExpiresAt = new Date(now.getTime() + config.idleMinutes * 60 * 1000)
+
+  // Touch session in DB
+  await db.userSession.update({
+    where: { id: session.id },
+    data: {
+      lastSeenAt: now,
+      idleExpiresAt: newIdleExpiresAt,
+    },
+  })
+
+  return result
+}
+
+/**
+ * Read-only version of `validateAndTouchUserSession`: the same checks, without extending the
+ * idle expiry. Used where merely showing a page must not keep a session alive (UF-01).
+ */
+export async function checkUserSession(
+  sessionId: string,
+  now = new Date(),
+  db: typeof prisma = prisma,
+) {
   const session = await db.userSession.findUnique({
     where: { id: sessionId },
     include: {
@@ -104,21 +137,8 @@ export async function validateAndTouchUserSession(
     return { valid: false, reason: 'USER_DEACTIVATED' as const }
   }
 
-  // Extend idle expiration based on user role
-  const config = getSessionConfigForRole(session.user.role)
-  const newIdleExpiresAt = new Date(now.getTime() + config.idleMinutes * 60 * 1000)
-
-  // Touch session in DB
-  await db.userSession.update({
-    where: { id: session.id },
-    data: {
-      lastSeenAt: now,
-      idleExpiresAt: newIdleExpiresAt,
-    },
-  })
-
   return {
-    valid: true,
+    valid: true as const,
     session,
     user: session.user,
   }
@@ -168,6 +188,12 @@ export async function revokeAllUserSessions(
   db: typeof prisma = prisma,
 ) {
   const now = new Date()
+  // UF-04: "sign out all sessions" also forgets every trusted device (revoked first: fail-safe).
+  await revokeAllTrustedDevices(db, {
+    userId,
+    reason: TrustedDeviceRevokeReason.ALL_SESSIONS_REVOKED,
+    now,
+  })
   await db.$transaction([
     db.userSession.updateMany({
       where: { userId, revokedAt: null },

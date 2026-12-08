@@ -73,6 +73,8 @@ import { enqueueNotificationsSafely } from '@/features/notification/notification
 import { getStaffRecipientIds } from '@/features/notification/recipients'
 import { bankProvider } from '@/lib/banking/paystack.provider'
 import { checkNameSimilarity, type IBankProvider } from '@/lib/banking/provider'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 type Tx = Prisma.TransactionClient
 type Db = typeof prisma
@@ -287,6 +289,12 @@ export async function openSettlementCase(tx: Tx, params: OpenSettlementCaseParam
     },
   })
   await tx.userSession.updateMany({ where: { userId: member.id, revokedAt: null }, data: { revokedAt: new Date() } })
+  // UF-04: the frozen account loses every trusted device.
+  await revokeAllTrustedDevices(tx, {
+    userId: member.id,
+    reason: TrustedDeviceRevokeReason.ACCOUNT_DEACTIVATED,
+    actorId: params.actor.id,
+  })
 
   // Open wallet withdrawals are rejected so their holds are released (P3-08 hand-over).
   const withdrawals = await tx.walletWithdrawal.findMany({

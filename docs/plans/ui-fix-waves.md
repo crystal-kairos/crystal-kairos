@@ -584,7 +584,46 @@ which are merged by now.
 
 ## Notes for later steps
 
-(Each step adds its hand-over notes here in its own PR.)
+- **From UF-01 (app shell, sidebar and navigation):**
+  - Authenticated layouts (`app/admin/layout.tsx`, `app/dashboard/[users]/layout.tsx`) now use document scrolling (`min-h-dvh`, no inner `overflow-auto`) with `Sidebar` pinned (`sticky top-0 h-dvh`, scrollable `<nav className='flex-1 min-h-0 overflow-y-auto'>`). Main content has bottom clearance `pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6` for the fixed mobile bottom bar.
+  - `getValidSessionUser()` / `resolveValidSessionUser()` in `lib/authz/session-home.ts` validates the live `UserSession` read-only and returns `null` while MFA is pending; reuse it anywhere a public/account/error screen needs to know whether a session is fully signed in (e.g. UF-04 back link or public screens).
+  - `Logo` now supports `size='compact'` and `textClassName` (default `text-on-primary` for dark sidebar; pass `text-primary dark:text-foreground` on light surfaces) in addition to `href`.
+  - Mobile bottom bar uses 4 primary items + `More` Radix Dialog sheet (Admin: Dashboard, Payments, Members, Payouts + More with Add member / remaining permitted sections / Settings / Security / Logout; Member: Home, Savings, Loans, E-ajo + More with Wallet / Guarantees / Notifications / Profile / Bank accounts / Security / Logout). UF-11/UF-12/UF-14 can rely on this bottom bar and mobile header logo.
+
+- **From UF-02 (registration form):**
+  - **UF-09:** the registration path is `resolveRegistrationAccount` (`lib/services/registration-bank.service.ts`), used by
+    the public lookup `resolveRegistrationAccountNameAction` (`models/auth/registration-bank.ts`) and by `register`
+    (`models/auth/query.ts`). No name-match rule is applied there yet: add `matchesNamePolicy` in `register` (against the
+    registrant's name) and, if the form should warn early, return the match result from the public action. The public
+    action must keep returning no other account data.
+  - **UF-13:** the next-of-kin bank on the registration form now uses `BankSelectCombobox` and stores the bank **name**
+    only (no code); `register` still stores `'Not Specified'` for a missing next-of-kin account. Reuse
+    `findListedBank` / the rate limiter (`consumeRateLimit`, `lib/services/rate-limit.service.ts`) for a public
+    next-of-kin lookup.
+  - Rate limiter: `consumeRateLimit(rule, identifier)` with table `rate_limit_counters` (hashed keys). Client IP for
+    limits: `getRequestClientIp()` (`lib/authz/client-ip.ts`). Reuse both for any other public endpoint.
+  - Date-of-birth rules (18 to 100, Lagos calendar, `YYYY-MM-DD`) are in `lib/domain/date-of-birth.ts`; reuse them if a
+    date-of-birth field is ever added to the profile or profile-change forms (none exists today, OQ-39).
+  - Registration wizard: each step has its own form instance (`RegistrationForm` keys it by step); values are saved to
+    the store on Back, Next, Skip (clears the step) and "complete later" (`registration-steps/step-values.ts`). The
+    store's `step2` now has `bankCode`; `resetRegistration` clears the store after a successful registration.
+
+**From UF-04 (security, trusted devices):**
+- Setting `mfaTrustedDeviceDays` (default 7, `0` = off, capped at 30 by `normaliseTrustedDeviceDays`) is only in
+  `society-settings.service.ts`. **UF-09** adds it to the society-settings field registry (FW3), as planned.
+- Any new flow that changes a password, resets/disables MFA, replaces backup codes, deactivates or locks an account must
+  call `revokeAllTrustedDevices(tx, { userId, reason })` (`lib/services/trusted-device.service.ts`). Already wired:
+  `consumePasswordSetupTokenAndSetPassword`, `resetUserMfa`, `enrollMfa`, `revokeAllUserSessions`, `recordLoginAttempt`
+  (lockout), `deactivateUserAction`, settlement case opening.
+- There is no MFA-reset screen yet: `resetMfaAction` (OWNER for staff) already revokes the target's devices; whoever builds
+  the screen gets that for free.
+- New audit codes `AUTH.TRUSTED_DEVICE_ADDED`, `AUTH.TRUSTED_DEVICE_REVOKED`, `AUTH.MFA_SKIPPED_TRUSTED_DEVICE`; **UF-03**'s
+  classifier should count them as "Sign-in & security".
+- Sign-in sessions now carry a browser label (`UserSession.userAgentLabel`, e.g. "Chrome on Windows").
+- "Revoke All" sessions on `/security` now says it signs out this session too and signs the user out (it always revoked the
+  current session; the old text said "all other sessions").
+- `/security` links home with `prefetch={false}`: a prefetched `/admin` before MFA enrolment caches the proxy's redirect back
+  to `/security` and breaks the post-enrolment navigation. Keep that if the page moves into a layout (UF-01's shell).
 
 - **UF-03 → UF-06 / UF-04 / UF-07:** `lib/domain/audit-classification.ts` exports
   `classifyAuditAction(action)` (`'READ' | 'MUTATION' | 'AUTH'`), `READ_AUDIT_ACTIONS`,
@@ -598,10 +637,10 @@ which are merged by now.
 
 | Step | Status | Notes |
 |---|---|---|
-| UF-01 | Not started | |
-| UF-02 | Not started | |
+| UF-01 | Done | Sticky `h-dvh` sidebar with independent nav scroll & document-level main scroll; plain `Add member` link (`MEMBERS_CREATE`); unused `AddPopUp` and `PublicHeader` removed; 4+More mobile bottom bar with sheet for admin and member (floating `+` removed); mobile header logo; `getValidSessionUser` for `/` ("Go to dashboard" when signed in, Login/Register when MFA-pending), `not-found.tsx`, `error.tsx`, and `UnauthorizedActions` |
+| UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
-| UF-04 | Not started | |
+| UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
 | UF-05 | Not started | |
 | UF-06 | Not started | |
 | UF-07 | Not started | |

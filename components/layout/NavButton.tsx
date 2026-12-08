@@ -7,29 +7,39 @@ import { useTranslation } from 'react-i18next'
 import { useDispatch } from 'react-redux'
 import { setIsMobileNavOpen } from '@/store/nav.store'
 
-const NavButton = ({ href, label }: { href: string; label: string }) => {
+const NavButton = ({
+  href,
+  label,
+  variant,
+}: {
+  href: string
+  label: string
+  variant?: 'default' | 'secondary' | 'link'
+}) => {
   const { t } = useTranslation('common')
   const dispatch = useDispatch()
+  const resolvedVariant =
+    variant ??
+    (href === '/register'
+      ? 'default'
+      : href === '/login'
+        ? 'secondary'
+        : 'link')
 
   return (
-    <Link href={href} onClick={() => dispatch(setIsMobileNavOpen(false))}>
-      <Button
-        variant={
-          href === '/register'
-            ? 'default'
-            : href === '/login'
-              ? 'secondary'
-              : 'link'
-        }
-        className={cn(
-          'w-full cursor-pointer',
-          href === '/register' && 'text-on-primary',
-          href === '/login' && 'text-on-secondary',
-        )}
-      >
+    <Button
+      asChild
+      variant={resolvedVariant}
+      className={cn(
+        'w-full cursor-pointer',
+        resolvedVariant === 'default' && 'text-on-primary',
+        resolvedVariant === 'secondary' && 'text-on-secondary',
+      )}
+    >
+      <Link href={href} onClick={() => dispatch(setIsMobileNavOpen(false))}>
         {t(label)}
-      </Button>
-    </Link>
+      </Link>
+    </Button>
   )
 }
 

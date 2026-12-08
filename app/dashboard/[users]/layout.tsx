@@ -3,7 +3,9 @@ import MobileBottomBar from '@/components/layout/MobileBottomBar'
 import UserSidebar from '@/components/layout/UserSidebar'
 import { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
+import { UserRole } from '@/generated/prisma/enums'
 import { AuthzError, requireMemberSession } from '@/lib/authz/guards'
+import { homePathFor } from '@/lib/authz/redirects'
 import { countUnreadInApp } from '@/features/notification/channels/in-app.channel'
 
 interface MemberDashboardLayoutProps {
@@ -25,18 +27,22 @@ const Layout = async ({ children, params }: MemberDashboardLayoutProps) => {
   }
 
   const unreadCount = await countUnreadInApp(memberId).catch(() => 0)
+  const homeHref = homePathFor(UserRole.USER, memberId)
 
   return (
-    <div className='flex h-screen'>
-      <UserSidebar />
-      <div className='flex-1 flex flex-col overflow-auto'>
+    <div className='flex min-h-dvh'>
+      <UserSidebar homeHref={homeHref} />
+      <div className='flex-1 min-w-0 flex flex-col'>
         <Header
-          notificationsHref={`/dashboard/${memberId}/notifications`}
+          homeHref={homeHref}
+          notificationsHref={`${homeHref}/notifications`}
           unreadCount={unreadCount}
           refreshScope='member'
         />
-        <div className='flex-1 p-3 mb-20'>{children}</div>
-        <MobileBottomBar />
+        <main className='flex-1 p-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6'>
+          {children}
+        </main>
+        <MobileBottomBar role={UserRole.USER} homeHref={homeHref} />
       </div>
     </div>
   )

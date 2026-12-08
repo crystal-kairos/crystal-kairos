@@ -24,6 +24,13 @@ test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and cus
     await page.getByRole('button', { name: 'Activate MFA' }).click()
 
     await expect(page.getByText('Save Your Emergency Backup Codes')).toBeVisible({ timeout: 20_000 })
+    // UF-04: the codes can be downloaded as a dated .txt file.
+    await expect(page.getByRole('button', { name: 'Copy all' })).toBeVisible()
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download .txt' }).click(),
+    ])
+    expect(download.suggestedFilename()).toMatch(/^crystal-kairos-backup-codes-\d{4}-\d{2}-\d{2}\.txt$/)
     await page.getByRole('button', { name: 'I have saved these codes' }).click()
     await page.waitForURL('**/admin**', { timeout: 20_000 })
 
@@ -41,8 +48,29 @@ test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and cus
 
       const nextCode = await generateNextTotpForUser(E2E_STAFF.adminNoMfa.email, enrolledSecret)
       await freshPage.locator('#mfa-code').fill(nextCode)
+      // UF-04: trust this browser so the next sign-in skips the code.
+      await freshPage.getByLabel(/Don.t ask for a code on this device for 7 days/).check()
       await freshPage.getByRole('button', { name: 'Verify Code' }).click()
       await freshPage.waitForURL('**/admin**', { timeout: 20_000 })
+
+      // 4. Sign out and back in on the same browser: password only, no MFA challenge.
+      await freshPage.context().clearCookies({ name: /authjs/ })
+      await freshPage.goto('/login')
+      await freshPage.locator('#login-email').fill(E2E_STAFF.adminNoMfa.email)
+      await freshPage.locator('#login-password').fill(E2E_PASSWORD)
+      await freshPage.getByRole('button', { name: 'Login', exact: true }).click()
+      await freshPage.waitForURL('**/admin**', { timeout: 20_000 })
+      expect(new URL(freshPage.url()).pathname.startsWith('/login')).toBe(false)
+
+      // 5. The security page lists the device; revoking it brings the challenge back.
+      await freshPage.goto('/security')
+      await expect(freshPage.getByRole('heading', { name: 'Trusted devices' })).toBeVisible({ timeout: 20_000 })
+      await expect(freshPage.getByText('This device')).toBeVisible()
+      freshPage.once('dialog', (d) => void d.accept())
+      await freshPage.getByRole('button', { name: 'Revoke all', exact: true }).click()
+      await expect(freshPage.getByText('No trusted devices. Every sign-in asks for a code.')).toBeVisible({
+        timeout: 20_000,
+      })
     } finally {
       await freshCtx.close()
     }

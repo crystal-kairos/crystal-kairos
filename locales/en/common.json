@@ -11,8 +11,11 @@
       "join_a_savings": "Join A Savings",
       "start_eajo": "Start EAjo",
       "become_a_member": "Become A Member",
-      "login": "Login"
-    }
+      "login": "Login",
+      "go_to_dashboard": "Go to dashboard"
+    },
+    "open_menu": "Open navigation menu",
+    "close_menu": "Close navigation menu"
   },
   "footer": {
     "app_slogan": "Redefining cooperative financial services for the digital age. Secure, transparent, and community-driven.",
@@ -56,5 +59,9 @@
       "hide_all_columns": "Hide All",
       "show_all_columns": "Show All"
     }
+  },
+  "errors_page": {
+    "return_to_dashboard": "Return to dashboard",
+    "return_home": "Return home"
   }
 }

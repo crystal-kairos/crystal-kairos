@@ -22,12 +22,19 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { RegistrationFormValues } from '@/types/register.interface'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Control, Controller, UseFormSetValue } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { genderData } from './data'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
+import {
+  dateOfBirthBounds,
+  localDateToYmd,
+  MIN_MEMBER_AGE_YEARS,
+  ymdToLocalDate,
+} from '@/lib/domain/date-of-birth'
 
 function dateOfBirthToDate(value: unknown): Date | undefined {
   if (value == null || value === '') return undefined
@@ -49,6 +56,14 @@ const PersonalInfo = ({
 }) => {
   const { t } = useTranslation('auth')
   const [calendarIsOpen, setCalendarIsOpen] = useState(false)
+  // UF-02: members are 18 to 100 years old; later and earlier days are disabled.
+  const { earliestDob, latestDob } = useMemo(() => {
+    const bounds = dateOfBirthBounds(localDateToYmd(new Date()))
+    return {
+      earliestDob: ymdToLocalDate(bounds.earliest) as Date,
+      latestDob: ymdToLocalDate(bounds.latest) as Date,
+    }
+  }, [])
 
   return (
     <FieldGroup>
@@ -130,12 +145,20 @@ const PersonalInfo = ({
                 </FieldLabel>
                 <Select
                   name={field.name}
-                  value={field.value}
-                  onValueChange={field.onChange}
+                  value={(field.value as string | undefined) ?? ''}
+                  // Radix can report '' while the form re-renders; never let that clear a choice.
+                  onValueChange={(value) => {
+                    if (value) field.onChange(value)
+                  }}
                 >
-                  <SelectTrigger className='rounded-sm'>
+                  <SelectTrigger
+                    className='rounded-sm'
+                    aria-label={t('register.form.personal_details.gender')}
+                  >
                     <SelectValue
-                      placeholder={t('register.form.personal_details.gender')}
+                      placeholder={t(
+                        'register.form.personal_details.gender_placeholder',
+                      )}
                     />
                   </SelectTrigger>
                   <SelectContent position='popper' className='rounded-md'>
@@ -195,28 +218,45 @@ const PersonalInfo = ({
                 <Popover open={calendarIsOpen} onOpenChange={setCalendarIsOpen}>
                   <PopoverTrigger asChild>
                     <Button
+                      type='button'
                       variant='outline'
-                      className='rounded-sm justify-start font-normal bg-input cursor-pointer'
+                      aria-label={t('register.form.personal_details.date_of_birth')}
+                      className={cn(
+                        'rounded-sm justify-start font-normal bg-input cursor-pointer',
+                        !dob && 'text-muted-foreground',
+                      )}
                     >
                       {dob
                         ? format(dob, 'dd/MM/yyyy')
-                        : t('register.form.personal_details.date_of_birth')}
+                        : t('register.form.personal_details.date_of_birth_placeholder')}
                     </Button>
                   </PopoverTrigger>
 
-                  <PopoverContent className='rounded-md'>
+                  <PopoverContent className='rounded-md w-auto p-0' align='start'>
                     <Calendar
                       mode='single'
                       selected={dob}
-                      defaultMonth={dob}
+                      defaultMonth={dob ?? latestDob}
+                      startMonth={earliestDob}
+                      endMonth={latestDob}
+                      disabled={[{ after: latestDob }, { before: earliestDob }]}
                       captionLayout='dropdown'
                       onSelect={(date) => {
-                        onDateSelected('dateOfBirth', date as Date)
+                        if (!date) return
+                        onDateSelected('dateOfBirth', date, {
+                          shouldValidate: true,
+                          shouldDirty: true,
+                        })
                         setCalendarIsOpen(false)
                       }}
                     />
                   </PopoverContent>
                 </Popover>
+                <p className='text-xs text-muted-foreground'>
+                  {t('register.form.personal_details.date_of_birth_hint', {
+                    age: MIN_MEMBER_AGE_YEARS,
+                  })}
+                </p>
                 {fieldState.invalid && (
                   <FieldError errors={[fieldState.error]} />
                 )}

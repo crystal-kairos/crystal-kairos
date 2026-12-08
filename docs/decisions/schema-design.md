@@ -39,6 +39,7 @@ erDiagram
     User ||--o{ BankAccount : "registers"
     User ||--o| NextOfKin : "designates"
     User ||--o{ UserSession : "establishes"
+    User ||--o{ TrustedDevice : "trusts"
     User ||--o{ LoginAttempt : "logs"
     User ||--o{ PasswordSetupToken : "receives"
     User ||--o{ AdminPermissionGrant : "granted"
@@ -134,6 +135,7 @@ Primary identity entity for members and staff.
   - `loans`: `Loan[]` (`onDelete: Restrict`)
   - `eAjoMembers`: `EAjoMember[]` (`onDelete: Restrict`)
   - `userSessions`: `UserSession[]` (`onDelete: Cascade`)
+  - `trustedDevices`: `TrustedDevice[]` (`onDelete: Cascade`, UF-04)
   - `loginAttempts`: `LoginAttempt[]` (`onDelete: Cascade`)
   - `passwordSetupTokens`: `PasswordSetupToken[]` (`onDelete: Cascade`)
   - `adminPermissionGrants`: `AdminPermissionGrant[]` (`onDelete: Restrict`)
@@ -158,6 +160,29 @@ Revocable, idle-timeout-aware session store.
 - **Relations:** `user`: `User` (`onDelete: Cascade`)
 - **Indexes:** `[userId, revokedAt, expiresAt]`, `[expiresAt]`
 - **Rule (P1-07):** a session of a user with `mfaEnabled = true` may only use protected pages and actions once `mfaVerifiedAt` is set. Step-up never sets `mfaVerifiedAt`.
+
+#### 3.1.2a `TrustedDevice` (UF-04)
+A browser on which a user with MFA chose "don't ask for a code on this device" at the MFA login challenge.
+Table `trusted_devices`, migration `20261208134947_uf_04_trusted_devices`.
+- **Fields:**
+  - `id`: `String @id @default(uuid())`
+  - `userId`: `String`
+  - `tokenHash`: `String @unique` (SHA-256 of the random 32-byte cookie token; the raw token is only in the browser's
+    `httpOnly`, `SameSite=Lax`, `Secure` cookie `__Host-ck-trusted-device` — `ck-trusted-device` on plain-http local runs)
+  - `label`: `String?` (browser and OS from the user agent, e.g. "Chrome on Windows"; no version numbers)
+  - `createdAt`: `DateTime @default(now())`
+  - `expiresAt`: `DateTime` (`createdAt` + setting `mfaTrustedDeviceDays`, default 7, capped at 30; the cookie expires then too)
+  - `lastUsedAt`: `DateTime?` (last sign-in that skipped the challenge with this device)
+  - `revokedAt`: `DateTime?`, `revokedReason`: `String?` (`TrustedDeviceRevokeReason` in `lib/domain/trusted-device.ts`:
+    `USER_REVOKED`, `USER_REVOKED_ALL`, `PASSWORD_CHANGED`, `MFA_RESET`, `BACKUP_CODES_REPLACED`, `ALL_SESSIONS_REVOKED`,
+    `ACCOUNT_DEACTIVATED`, `ACCOUNT_LOCKED`)
+- **Relations:** `user`: `User` (`onDelete: Cascade`)
+- **Indexes:** `[userId, revokedAt, expiresAt]`
+- **Rules:** at sign-in (`auth.ts`), after the password check, a cookie token matching an active, unexpired row **of the same
+  user** creates the `UserSession` with `mfaVerifiedAt` set (audit `AUTH.MFA_SKIPPED_TRUSTED_DEVICE`, `lastUsedAt` updated).
+  Step-up never uses it. With `mfaTrustedDeviceDays = 0` no device is created or honoured. Every device of a user is revoked
+  (rows kept) on password set/reset, MFA reset, MFA (re-)enrolment (new backup codes), "sign out all sessions", deactivation
+  (including a settlement-case freeze) and lockout. Not a status enum: no entry in `state-machines.md`.
 
 #### 3.1.3 `LoginAttempt`
 Rate-limiting and credential stuffing audit record.
@@ -1305,6 +1330,22 @@ Migration `p5_03_query_indexes` adds six plain b-tree indexes, each checked with
 The guide's other suggestions already existed: `(status, dueDate)` on `loan_instalments`, `savings_periods` and
 `e_ajo_contribution_periods`; `(affectedUserId, createdAt)`, `(actorId, createdAt)`, `(entityType, entityId, createdAt)`
 and `(action, createdAt)` on `audit_events`; `(recipientId, channel, readAt)` on `notifications`.
+
+### 3.14 Public endpoint rate limits (UF-02)
+
+Migration `uf_02_rate_limit_counters` adds `RateLimitCounter` (`rate_limit_counters`), a fixed-window counter used by
+`consumeRateLimit` (`lib/services/rate-limit.service.ts`) for public, unauthenticated endpoints. First user: the
+registration bank lookup (per IP and per email, OQ-39).
+
+| Column | Type | Notes |
+|---|---|---|
+| `key` | `TEXT` PK | `<scope>:<sha256(identifier)>`; IPs and emails are never stored in clear |
+| `windowStart` | `TIMESTAMP(3)` | start of the current window; a call after `windowStart + window` starts a new one |
+| `count` | `INT` default 0 | calls in the current window |
+| `updatedAt` | `TIMESTAMP(3)` | indexed; rows idle for a day are deleted opportunistically by the service |
+
+Each call is one `INSERT … ON CONFLICT DO UPDATE … RETURNING`, so concurrent calls cannot both pass the limit. The
+table holds no financial data and nothing references it.
 
 ---
 

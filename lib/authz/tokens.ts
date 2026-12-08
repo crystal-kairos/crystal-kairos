@@ -1,6 +1,8 @@
 import crypto from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { PasswordSetupTokenPurpose } from '@/generated/prisma/enums'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 export const DEFAULT_TOKEN_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 export const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000 // 1 hour
@@ -346,6 +348,13 @@ export async function consumePasswordSetupTokenAndSetPassword(
         passwordHash: params.passwordHash,
         hasSetPassword: true,
       },
+    })
+
+    // UF-04: a new password (set or reset) revokes every trusted device.
+    await revokeAllTrustedDevices(tx, {
+      userId: user.id,
+      reason: TrustedDeviceRevokeReason.PASSWORD_CHANGED,
+      now,
     })
 
     return {

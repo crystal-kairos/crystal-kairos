@@ -34,6 +34,8 @@ import { findSettlementCaseForMember } from '@/lib/services/settlement-freeze'
 import { checkNameSimilarity, NameMatchResult } from '@/lib/banking/provider'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
 import { notifySecurityEvent } from '@/lib/services/security-notifications'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 assertMockSessionAllowed()
 
@@ -681,6 +683,12 @@ export const deactivateUserAction = async (data: {
       await tx.userSession.updateMany({
         where: { userId: data.userId, revokedAt: null },
         data: { revokedAt: new Date() },
+      })
+      // UF-04: a deactivated account loses every trusted device.
+      await revokeAllTrustedDevices(tx, {
+        userId: data.userId,
+        reason: TrustedDeviceRevokeReason.ACCOUNT_DEACTIVATED,
+        actorId: actor.id,
       })
 
       await recordAuditEvent(

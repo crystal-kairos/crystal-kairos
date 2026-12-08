@@ -28,6 +28,12 @@ test.describe('Member registration, pending access, and approval', () => {
     await page.getByPlaceholder('Phone Number').fill(newPhone)
     await page.getByPlaceholder('Address').fill('25 Marina Street, Lagos Island, Lagos')
     await page.getByPlaceholder('Occupation').fill('Product Designer')
+    // UF-02: gender and date of birth have no defaults; the calendar only offers adults' dates.
+    await page.getByRole('combobox', { name: 'Gender' }).click()
+    await page.getByRole('option', { name: 'Female' }).click()
+    await page.getByRole('button', { name: 'Date of Birth' }).click()
+    await page.locator('[role="grid"] button:not([disabled])').first().click()
+    await expect(page.getByRole('button', { name: 'Date of Birth' })).toHaveText(/\d{2}\/\d{2}\/\d{4}/)
     if ((await nameInput.inputValue()) !== fullName) {
       await nameInput.fill(fullName)
     }

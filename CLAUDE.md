@@ -78,8 +78,11 @@ session, then the relevant section of the implementation guide.
   step's branch.
 - One guide step per branch; don't bundle unrelated refactors (guide §0). Open a PR only when the
   owner asks.
-- If a Claude cloud session is only allowed to push to a session-specific branch, ask the owner to
-  allow the plan's branch name before pushing anywhere else.
+- **Push only to the branch named for the step** (Delivery plan table, or `docs/plans/ui-fix-waves.md`
+  for fix waves). Never create or push any other branch: no session-named branches (`claude/…`), no
+  temporary or "backup" branches (owner, 2026-12-08: the repository must not collect meaningless
+  branch names). If a Claude cloud session is told it may only push to a session-specific branch, do
+  not push there: ask the owner for permission to push the step's branch, and wait.
 
 ## Delivery plan (remaining guide steps)
 

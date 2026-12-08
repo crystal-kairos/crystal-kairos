@@ -411,6 +411,7 @@ model User {
   accounts                     Account[]
   sessions                     Session[]
   userSessions                 UserSession[]
+  trustedDevices               TrustedDevice[]
   loginAttempts                LoginAttempt[]
   passwordSetupTokens          PasswordSetupToken[]
   adminPermissionGrants        AdminPermissionGrant[]    @relation("AdminPermissionGrants")
@@ -1445,6 +1446,24 @@ model UserSession {
   @@map("user_sessions")
 }
 
+/// UF-04: a browser on which the user chose to skip the MFA login challenge for a while.
+/// Only the SHA-256 of the cookie token is stored. Revoked rows are kept for the audit trail.
+model TrustedDevice {
+  id            String    @id @default(uuid())
+  userId        String
+  tokenHash     String    @unique
+  label         String?
+  createdAt     DateTime  @default(now())
+  expiresAt     DateTime
+  lastUsedAt    DateTime?
+  revokedAt     DateTime?
+  revokedReason String?
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@map("trusted_devices")
+}
+
 model LoginAttempt {
   id        String   @id @default(uuid())
   userId    String?
@@ -1457,6 +1476,18 @@ model LoginAttempt {
   @@index([emailHash, createdAt])
   @@index([ipHash, createdAt])
   @@map("login_attempts")
+}
+
+/// Fixed-window request counter for public, unauthenticated endpoints (UF-02).
+/// `key` = `<scope>:<sha256 of the identifier>` (an IP or an email, never stored in clear).
+model RateLimitCounter {
+  key         String   @id
+  windowStart DateTime
+  count       Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@index([updatedAt])
+  @@map("rate_limit_counters")
 }
 
 model SocietySetting {
