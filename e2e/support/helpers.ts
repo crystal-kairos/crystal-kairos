@@ -37,9 +37,16 @@ export async function loginAs(
  * instead of retrying, so wait until React has moved the content into place.
  */
 export async function waitForStreamedContent(page: Page) {
-  await page.waitForFunction(() => !document.querySelector('div[hidden][id^="S:"]'), undefined, {
-    timeout: 15_000,
-  })
+  // A boundary that ended in a redirect/error can leave an empty `S:` div behind (only a
+  // `<template>` placeholder), which is harmless: wait only for copies holding real elements.
+  await page.waitForFunction(
+    () =>
+      Array.from(document.querySelectorAll('div[hidden][id^="S:"]')).every(
+        (div) => !div.querySelector(':not(template)'),
+      ),
+    undefined,
+    { timeout: 15_000 },
+  )
 }
 
 /** Makes every `page.goto` wait for streamed content to settle (used by the `test` fixture). */
