@@ -5,7 +5,7 @@ import {
   ALL_ADMIN_PERMISSIONS,
   hasPermissionInSet,
 } from '@/lib/authz/permissions'
-import { validateAndTouchUserSession } from '@/lib/authz/sessions'
+import { checkSessionUser, type SessionUserFailure } from '@/lib/authz/session-user'
 import { assertMockSessionAllowed } from '@/lib/authz/mock-session-guard'
 
 assertMockSessionAllowed()
@@ -51,14 +51,6 @@ export interface LoadActorOptions {
   allowMfaPending?: boolean
 }
 
-/**
- * Sessions without a database session id (`sid`) only exist in unit/integration tests,
- * where the Auth.js session is mocked. Real sign-ins always create a UserSession (P1-07).
- */
-function isSessionlessTestContext(): boolean {
-  return process.env.NODE_ENV === 'test'
-}
-
 export interface MemberActor extends AuthenticatedActor {
   role: typeof UserRole.USER
 }
@@ -83,76 +75,12 @@ async function loadLiveActor(
       }
     | undefined
 
-  if (!sessionUser?.id) {
-    throw new AuthzError('UNAUTHENTICATED', 'Please sign in.')
+  const check = await checkSessionUser(sessionUser, { db, touch: true })
+  if (!check.ok) {
+    throw sessionCheckError(check.reason)
   }
 
-  // 1. Every real session is backed by a UserSession row (P1-07): validate it.
-  let sessionMfaVerifiedAt: Date | null = null
-  if (sessionUser.sid) {
-    const sessionValidation = await validateAndTouchUserSession(
-      sessionUser.sid,
-      new Date(),
-      db,
-    )
-    if (
-      !sessionValidation.valid ||
-      !sessionValidation.session ||
-      sessionValidation.session.userId !== sessionUser.id
-    ) {
-      throw new AuthzError(
-        'UNAUTHENTICATED',
-        'Your session has expired or been revoked. Please sign in again.',
-      )
-    }
-    sessionMfaVerifiedAt = sessionValidation.session.mfaVerifiedAt
-  } else if (!isSessionlessTestContext()) {
-    throw new AuthzError('UNAUTHENTICATED', 'Your session is no longer valid. Please sign in again.')
-  }
-
-  const dbUser = (await db.user.findUnique({
-    where: { id: sessionUser.id },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      sessionVersion: true,
-      mfaEnabled: true,
-      isActive: true,
-    },
-  })) as (AuthenticatedActor & { isActive?: boolean; mfaEnabled?: boolean }) | null
-
-  if (!dbUser) {
-    throw new AuthzError('UNAUTHENTICATED', 'Please sign in.')
-  }
-
-  if (dbUser.isActive === false) {
-    throw new AuthzError(
-      'FORBIDDEN',
-      'This account has been deactivated.',
-    )
-  }
-
-  if (
-    typeof sessionUser.sessionVersion === 'number' &&
-    sessionUser.sessionVersion !== dbUser.sessionVersion
-  ) {
-    throw new AuthzError(
-      'UNAUTHENTICATED',
-      'Your session is no longer valid. Please sign in again.',
-    )
-  }
-
-  if (sessionUser.role && sessionUser.role !== dbUser.role) {
-    throw new AuthzError(
-      'UNAUTHENTICATED',
-      'Your session role has changed. Please sign in again.',
-    )
-  }
-
-  // 2. MFA login challenge (P1-07, D-16): an MFA-enabled user's session must have passed it.
-  const mfaPending = Boolean(sessionUser.sid && dbUser.mfaEnabled && !sessionMfaVerifiedAt)
+  const { user: dbUser, mfaPending } = check
   if (mfaPending && !options.allowMfaPending) {
     throw new AuthzError(
       'MFA_CHALLENGE_REQUIRED',
@@ -163,8 +91,31 @@ async function loadLiveActor(
   return {
     ...dbUser,
     mfaEnabled: dbUser.mfaEnabled ?? true,
-    sessionId: sessionUser.sid,
+    sessionId: sessionUser?.sid,
     mfaPending,
+  }
+}
+
+function sessionCheckError(reason: SessionUserFailure): AuthzError {
+  switch (reason) {
+    case 'NO_SESSION':
+    case 'USER_NOT_FOUND':
+      return new AuthzError('UNAUTHENTICATED', 'Please sign in.')
+    case 'SESSION_INVALID':
+      return new AuthzError(
+        'UNAUTHENTICATED',
+        'Your session has expired or been revoked. Please sign in again.',
+      )
+    case 'USER_DEACTIVATED':
+      return new AuthzError('FORBIDDEN', 'This account has been deactivated.')
+    case 'ROLE_CHANGED':
+      return new AuthzError('UNAUTHENTICATED', 'Your session role has changed. Please sign in again.')
+    case 'NO_SESSION_ROW':
+    case 'SESSION_VERSION_CHANGED':
+      return new AuthzError(
+        'UNAUTHENTICATED',
+        'Your session is no longer valid. Please sign in again.',
+      )
   }
 }
 

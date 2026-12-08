@@ -6,6 +6,7 @@ import { signOut } from 'next-auth/react'
 import { Button } from '@/components/ui/button'
 import { ArrowLeft, LogOut, LayoutDashboard } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
+import { homePathFor } from '@/lib/authz/redirects'
 
 interface UnauthorizedActionsProps {
   user?: {
@@ -26,12 +27,8 @@ export const UnauthorizedActions = ({ user }: UnauthorizedActionsProps) => {
     }
   }
 
-  const dashboardHref =
-    user?.role === 'ADMIN' || user?.role === 'OWNER'
-      ? '/admin'
-      : user?.id
-      ? `/dashboard/${user.id}`
-      : null
+  const resolvedHome = homePathFor(user?.role, user?.id)
+  const dashboardHref = resolvedHome !== '/' ? resolvedHome : null
 
   const dashboardLabel =
     user?.role === 'ADMIN' || user?.role === 'OWNER'
@@ -71,15 +68,17 @@ export const UnauthorizedActions = ({ user }: UnauthorizedActionsProps) => {
         )}
       </Button>
 
-      <Button
-        asChild
-        className='w-full py-5 font-medium hover:-translate-y-0.5 active:scale-[0.98] transition-all'
-        variant='outline'
-      >
-        <Link href='/'>
-          <ArrowLeft className='w-4 h-4 mr-2' /> Back to Home
-        </Link>
-      </Button>
+      {!dashboardHref && (
+        <Button
+          asChild
+          className='w-full py-5 font-medium hover:-translate-y-0.5 active:scale-[0.98] transition-all'
+          variant='outline'
+        >
+          <Link href='/'>
+            <ArrowLeft className='w-4 h-4 mr-2' /> Back to Home
+          </Link>
+        </Button>
+      )}
     </div>
   )
 }

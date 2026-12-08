@@ -584,7 +584,11 @@ which are merged by now.
 
 ## Notes for later steps
 
-(Each step adds its hand-over notes here in its own PR.)
+- **From UF-01 (app shell, sidebar and navigation):**
+  - Authenticated layouts (`app/admin/layout.tsx`, `app/dashboard/[users]/layout.tsx`) now use document scrolling (`min-h-dvh`, no inner `overflow-auto`) with `Sidebar` pinned (`sticky top-0 h-dvh`, scrollable `<nav className='flex-1 min-h-0 overflow-y-auto'>`). Main content has bottom clearance `pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-6` for the fixed mobile bottom bar.
+  - `getValidSessionUser()` / `resolveValidSessionUser()` in `lib/authz/session-home.ts` validates the live `UserSession` read-only and returns `null` while MFA is pending; reuse it anywhere a public/account/error screen needs to know whether a session is fully signed in (e.g. UF-04 back link or public screens).
+  - `Logo` now supports `size='compact'` and `textClassName` (default `text-on-primary` for dark sidebar; pass `text-primary dark:text-foreground` on light surfaces) in addition to `href`.
+  - Mobile bottom bar uses 4 primary items + `More` Radix Dialog sheet (Admin: Dashboard, Payments, Members, Payouts + More with Add member / remaining permitted sections / Settings / Security / Logout; Member: Home, Savings, Loans, E-ajo + More with Wallet / Guarantees / Notifications / Profile / Bank accounts / Security / Logout). UF-11/UF-12/UF-14 can rely on this bottom bar and mobile header logo.
 
 - **From UF-02 (registration form):**
   - **UF-09:** the registration path is `resolveRegistrationAccount` (`lib/services/registration-bank.service.ts`), used by
@@ -608,7 +612,7 @@ which are merged by now.
 
 | Step | Status | Notes |
 |---|---|---|
-| UF-01 | Not started | |
+| UF-01 | Done | Sticky `h-dvh` sidebar with independent nav scroll & document-level main scroll; plain `Add member` link (`MEMBERS_CREATE`); unused `AddPopUp` and `PublicHeader` removed; 4+More mobile bottom bar with sheet for admin and member (floating `+` removed); mobile header logo; `getValidSessionUser` for `/` ("Go to dashboard" when signed in, Login/Register when MFA-pending), `not-found.tsx`, `error.tsx`, and `UnauthorizedActions` |
 | UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Not started | |
 | UF-04 | Not started | |

@@ -1,12 +1,27 @@
 import { navItems } from './data'
 import NavButton from './NavButton'
 
-const PublicDesktopNav = () => {
+const PublicDesktopNav = ({
+  dashboardHref = null,
+}: {
+  dashboardHref?: string | null
+}) => {
+  const visibleItems = dashboardHref
+    ? navItems.filter((item) => item.id !== 'login' && item.id !== 'register')
+    : navItems
+
   return (
     <div className='flex gap-1 items-center'>
-      {navItems.map((item) => {
-        return <NavButton key={item.id} href={item.href} label={item.label} />
-      })}
+      {visibleItems.map((item) => (
+        <NavButton key={item.id} href={item.href} label={item.label} />
+      ))}
+      {dashboardHref ? (
+        <NavButton
+          href={dashboardHref}
+          label='header.nav_items.go_to_dashboard'
+          variant='default'
+        />
+      ) : null}
     </div>
   )
 }

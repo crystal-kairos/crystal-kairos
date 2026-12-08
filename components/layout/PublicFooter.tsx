@@ -20,7 +20,7 @@ const PublicFooter = () => {
         '
         >
           <div className='flex flex-col items-start'>
-            <Logo />
+            <Logo href='/' textClassName='text-primary dark:text-foreground' />
             <p className='mt-2 text-muted-foreground'>
               {t('footer.app_slogan')}
             </p>
