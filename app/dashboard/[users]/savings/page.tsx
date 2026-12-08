@@ -2,6 +2,7 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { getMemberSavingsPlans, getSavingsProducts } from '@/models/savings/query'
 import { SavingsHubClient } from '@/components/savings/SavingsHubClient'
+import { summariseSavingsTermRates } from '@/lib/domain/rate-policy'
 import { ShieldAlert } from 'lucide-react'
 
 interface PageProps {
@@ -37,7 +38,9 @@ const SavingsHubPage = async ({ params }: PageProps) => {
   ])
 
   const savingsPlans = plansResult.success ? plansResult.data : []
-  const availableProducts = productsResult.success && productsResult.data ? productsResult.data : []
+  const availableProducts = (productsResult.success && productsResult.data ? productsResult.data : []).map(
+    (p) => ({ ...p, rateSummary: summariseSavingsTermRates(p.termRates) }),
+  )
 
   return <SavingsHubClient userId={profileId} savingsPlans={savingsPlans} availableProducts={availableProducts} />
 }

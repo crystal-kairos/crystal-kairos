@@ -643,6 +643,19 @@ which are merged by now.
   `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
   not the action filter alone.
 
+- **From UF-08 (savings product cards):**
+  - Product cards no longer show the stored `SavingsProduct.rates` string; they use `summariseSavingsTermRates(termRates)`
+    (`lib/domain/rate-policy.ts`): 3+ consecutive terms → "1–12 months", up to 4 other terms → "3, 6, 12 months", more →
+    "5 terms, 1–12 months"; rates as "1%–12%" (at most two decimals, trailing zeros dropped by `formatRatePercent`).
+    The helper uses `Prisma.Decimal`, so **call it on the server** (both savings pages do) and pass the plain
+    `SavingsRateSummary` to the client; `components/savings/RateSummary.tsx` only imports its type.
+  - `app/admin/savings/page.tsx` now maps products to plain values before passing them to `AdminSavingsClient`
+    (the client props no longer have `rates`, `createdAt`, `createdByUser`).
+  - **UF-11:** the hub's product grid is `md:grid-cols-2 lg:grid-cols-3`; the "See all rates" sheet is a `Dialog` styled as
+    a bottom sheet below `sm`. The e2e selector "Configure Plan" is unchanged.
+  - The shared `DropdownMenuItem` has no padding of its own; UF-08 passes `px-3 py-2` per item rather than changing
+    `components/ui/dropdown-menu.tsx` (also used by `MembersFilterUI`, UF-07). UF-14/UF-15 may move it into the component.
+
 ## Status
 
 | Step | Status | Notes |
@@ -654,7 +667,7 @@ which are merged by now.
 | UF-05 | Not started | |
 | UF-06 | Not started | |
 | UF-07 | Not started | |
-| UF-08 | Not started | |
+| UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
 | UF-09 | Not started | |
 | UF-10 | Not started | |
 | UF-11 | Not started | |
