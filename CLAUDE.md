@@ -687,6 +687,27 @@ performance work (P5-03) waits for it.
     exists yet; `.github/workflows/scheduler.yml` is the only workflow); the restore drill is in
     `docs/operations/backup-restore.md`; `DROP SCHEMA legacy_archive` after launch is an owner decision.
 
+- **From P5-02 (browser E2E tests):**
+  - Playwright config `playwright.config.ts` (`pnpm test:e2e`, Chromium, 1 worker, Africa/Lagos) runs a local in-memory
+    mock server (`e2e/support/mock-providers.ts` on `127.0.0.1:4010`) alongside `next start -p 3000`: Cloudinary SDK
+    uses `CLOUDINARY_URL=...&upload_prefix=http://127.0.0.1:4010/cloudinary` and Resend SDK uses
+    `RESEND_BASE_URL=http://127.0.0.1:4010/resend`, so zero production code mocks are needed; Paystack uses its existing
+    deterministic mock (`PAYSTACK_SECRET_KEY` unset). Test-DB lookups in specs also route through `/__e2e/db` on that
+    `tsx` server (guarded by `assertIsolatedTestDatabase()`).
+  - Idempotent, service-backed fixture seed `e2e/seed.ts` (`pnpm e2e:seed`, called by `e2e/global-setup.ts`) creates
+    isolated test staff (D-15, single OWNER) and member accounts with real domain-service balances so
+    `pnpm invariants:check` and `pnpm reconcile:ledger` hold with 0 violations before and after the full 20-test suite.
+  - Specs cover registration with skipped steps + pending-member gate + email set-password, profile completion + bank
+    resolution + profile-change approval/rejection, savings subscription + D-08 first deposit + schedule, receipt
+    rejection/re-upload + MFA step-up reversal + unidentified deposit assignment, loan guarantor decline + PDF evidence
+    authz + smaller-amount re-consent + dual-control disbursement + past value-date receipt + under-review shield + early
+    wallet settlement, e-ajo slot 1 early-slot payout, partial wallet allocation confirmation + dual-control withdrawal,
+    overdue cron recovery waterfall + full member settlement case, staff MFA enrolment + 5-failure lockout + policy-update
+    draft broadcast + scheduled reminder cancellation, and permission denial across all 32 `AdminPermission` values.
+  - CI job `browser-e2e` added to `.github/workflows/ci.yml` (fresh Postgres 16 -> migrate -> build -> Playwright ->
+    `pnpm invariants:check`). Live Cloudinary, Resend, and Paystack credentials still require staging/manual verification
+    in P5-05.
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -712,7 +733,7 @@ performance work (P5-03) waits for it.
 | P5-01 | Done | Financial-invariant library `lib/invariants/financial-invariants.ts` (`checkFinancialInvariants`, scoped by `memberIds` or whole DB), `pnpm invariants:check`, suites in `tests/integration/{ledger,wallet,savings,loans,eajo,guarantees,members,recovery,property}/` (`pnpm test:invariants`), builders/mocks/DB guard in `tests/support/`; see hand-over notes |
 | P4-07 | Done | Policy-update drafts & announcements (`lib/services/policy-notice.service.ts`, `lib/domain/policy-notice.ts`, `/admin/policy-updates`, `POLICY_NOTICES_MANAGE`), `policy-update` system email template (P4-03 editable), pending-draft banners on loan/savings rate pages, sends via P4-05 bulk pipeline with per-recipient retry; see hand-over notes |
 | P5-04 | Done | Legacy `Transaction`/`EAjo`/`AjoFeeConfig`/`LoanSettings`/tier removed by forward migration (tables moved to `legacy_archive`, OQ-09 resolved); dashboard/admin stats read the new models; safe seed (staff without passwords, settings, rates, example plan and e-ajo group); CSV member import with dry run, OWNER approval hash, `ImportedRecord` idempotency and wallet opening balances to `OPENING_BALANCE_EQUITY` (`pnpm import:members`), `pnpm reconcile:ledger`, runbooks `member-import.md`/`backup-restore.md`; OQ-38 open; see hand-over notes |
-| P5-02 | Not started | |
+| P5-02 | Done | Playwright browser E2E suite (`playwright.config.ts`, `e2e/seed.ts`, 10 spec files / 20 journeys, local mock Cloudinary & Resend server `e2e/support/mock-providers.ts`), `browser-e2e` CI job in `.github/workflows/ci.yml` + post-E2E `pnpm invariants:check`; see hand-over notes |
 | P5-03 | Not started | |
 | P5-05 | Not started | |
 
