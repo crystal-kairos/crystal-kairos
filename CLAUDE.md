@@ -67,6 +67,11 @@ session, then the relevant section of the implementation guide.
   `docs/plans/ui-fix-waves.md` (steps UF-01 … UF-15, branches `fix/uf-NN-…`). Commands: `Start fix wave FWn[, step UF-NN]`,
   `Continue fix wave FWn`, `Rebase fix wave FWn`. Fix-wave rules, file ownership and status are in that file; P5-05 waits
   until FW4 is merged.
+  - **UF-07:** the audit code `MEMBERS.EXPORTED` does not exist yet. When the members CSV export is built, add it to
+    `AuditAction` (`lib/services/audit.service.ts`) **and** to `READ_AUDIT_ACTIONS` (`lib/domain/audit-classification.ts`),
+    or exports show up as "Changes data" (a unit test checks the lists against `AuditAction`).
+  - **UF-06:** "recent actions that changed data" must use `getChangesDataWhere()` / `isDataChangingAuditEvent()` from
+    `lib/domain/audit-classification.ts`: failed, denied and blocked attempts changed nothing and are left out.
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 

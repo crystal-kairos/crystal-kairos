@@ -6,6 +6,8 @@ import {
   type AuditActionClass,
   classifyAuditAction,
   getAuditActionFilterForClass,
+  isUnappliedAuditOutcome,
+  UNAPPLIED_AUDIT_OUTCOMES,
 } from '@/lib/domain/audit-classification'
 
 /**
@@ -437,6 +439,16 @@ export async function queryAuditEvents(params: AuditQueryParams = {}) {
 
   if (params.outcome) {
     where.outcome = params.outcome
+  }
+
+  // "Changes data" only lists events that changed something: refused or failed
+  // attempts (FAILURE / DENIED / BLOCKED) are left out, also when asked for by outcome.
+  if (params.classification === 'MUTATION') {
+    if (params.outcome) {
+      if (isUnappliedAuditOutcome(params.outcome)) where.action = { in: [] }
+    } else {
+      where.outcome = { notIn: [...UNAPPLIED_AUDIT_OUTCOMES] }
+    }
   }
 
   const term = params.search?.trim()

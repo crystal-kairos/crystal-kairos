@@ -4,7 +4,11 @@ import {
   AUTH_AUDIT_ACTIONS,
   NON_MUTATION_AUDIT_ACTIONS,
   READ_AUDIT_ACTIONS,
+  UNAPPLIED_AUDIT_OUTCOMES,
   classifyAuditAction,
+  getAuditEventClassLabel,
+  getChangesDataWhere,
+  isDataChangingAuditEvent,
   getAuditActionFilterForClass,
   parseAuditClassificationFilter,
 } from '@/lib/domain/audit-classification'
@@ -15,7 +19,6 @@ describe('audit action classification (UF-03)', () => {
     expect(classifyAuditAction(AuditAction.RECONCILIATION_EXPORTED)).toBe('READ')
     expect(classifyAuditAction(AuditAction.STAFF_MEMBER_BANK_VIEWED)).toBe('READ')
     expect(classifyAuditAction(AuditAction.STAFF_MEMBER_NOK_VIEWED)).toBe('READ')
-    expect(classifyAuditAction('MEMBERS.EXPORTED')).toBe('READ')
   })
 
   it('classifies sign-in, MFA challenge, step-up, sign-out and auth security actions as AUTH', () => {
@@ -31,10 +34,9 @@ describe('audit action classification (UF-03)', () => {
     expect(classifyAuditAction(AuditAction.AUTH_PASSWORD_RESET)).toBe('AUTH')
     expect(classifyAuditAction(AuditAction.AUTH_STEP_UP_CONFIRMED)).toBe('AUTH')
     expect(classifyAuditAction(AuditAction.AUTH_STEP_UP_FAILED)).toBe('AUTH')
-    expect(classifyAuditAction('AUTH.SIGN_OUT')).toBe('AUTH')
-    expect(classifyAuditAction('AUTH.MFA_SKIPPED_TRUSTED_DEVICE')).toBe('AUTH')
-    expect(classifyAuditAction('AUTH.TRUSTED_DEVICE_ADDED')).toBe('AUTH')
-    expect(classifyAuditAction('AUTH.TRUSTED_DEVICE_REVOKED')).toBe('AUTH')
+    expect(classifyAuditAction(AuditAction.AUTH_MFA_SKIPPED_TRUSTED_DEVICE)).toBe('AUTH')
+    expect(classifyAuditAction(AuditAction.AUTH_TRUSTED_DEVICE_ADDED)).toBe('AUTH')
+    expect(classifyAuditAction(AuditAction.AUTH_TRUSTED_DEVICE_REVOKED)).toBe('AUTH')
   })
 
   it('classifies financial, product, member, staff and setting mutations as MUTATION', () => {
@@ -100,6 +102,62 @@ describe('audit action classification (UF-03)', () => {
         expect(cls).toBe('MUTATION')
       }
     }
+  })
+
+  it('lists only real audit codes and covers every AUTH and read-only code of AuditAction', () => {
+    const catalogue = new Set<string>(Object.values(AuditAction))
+
+    // Every listed code exists in AuditAction (a typo or a planned code would silently
+    // leak its events into "Changes data").
+    const unknown = [...READ_AUDIT_ACTIONS, ...AUTH_AUDIT_ACTIONS].filter((a) => !catalogue.has(a))
+    expect(unknown).toEqual([])
+
+    // No duplicates inside the lists.
+    expect(new Set(NON_MUTATION_AUDIT_ACTIONS).size).toBe(NON_MUTATION_AUDIT_ACTIONS.length)
+
+    const authSet = new Set<string>(AUTH_AUDIT_ACTIONS)
+    const readSet = new Set<string>(READ_AUDIT_ACTIONS)
+    const missingAuth = [...catalogue].filter((a) => a.startsWith('AUTH.') && !authSet.has(a))
+    expect(missingAuth).toEqual([])
+    // AUTH list holds only AUTH.* codes.
+    expect(AUTH_AUDIT_ACTIONS.filter((a) => !a.startsWith('AUTH.'))).toEqual([])
+
+    // Codes named like a read (…VIEWED, …EXPORTED, …DOWNLOADED) must be in the READ list.
+    const readLike = /(^|[._])(VIEWED|EXPORTED|DOWNLOADED)$/
+    const missingRead = [...catalogue].filter(
+      (a) => !a.startsWith('AUTH.') && readLike.test(a) && !readSet.has(a),
+    )
+    expect(missingRead).toEqual([])
+  })
+
+  it('treats failed, denied and blocked mutation attempts as not changing data', () => {
+    expect(UNAPPLIED_AUDIT_OUTCOMES).toEqual(['FAILURE', 'DENIED', 'BLOCKED'])
+
+    expect(isDataChangingAuditEvent(AuditAction.PAYMENT_CONFIRMED, 'SUCCESS')).toBe(true)
+    expect(isDataChangingAuditEvent(AuditAction.PAYMENT_CONFIRMED, 'PENDING')).toBe(true)
+    expect(isDataChangingAuditEvent(AuditAction.AD_HOC_CREATION_BLOCKED, 'BLOCKED')).toBe(false)
+    expect(isDataChangingAuditEvent(AuditAction.ADMIN_PERMISSION_GRANTED, 'DENIED')).toBe(false)
+    expect(isDataChangingAuditEvent(AuditAction.PAYMENT_CONFIRMED, 'FAILURE')).toBe(false)
+    expect(isDataChangingAuditEvent(AuditAction.AUTH_SIGN_IN_SUCCESS, 'SUCCESS')).toBe(false)
+    expect(isDataChangingAuditEvent(AuditAction.SETTLEMENT_DOCUMENT_VIEWED, 'SUCCESS')).toBe(false)
+
+    expect(getChangesDataWhere()).toEqual({
+      action: { notIn: [...NON_MUTATION_AUDIT_ACTIONS] },
+      outcome: { notIn: ['FAILURE', 'DENIED', 'BLOCKED'] },
+    })
+
+    expect(getAuditEventClassLabel(AuditAction.AD_HOC_CREATION_BLOCKED, 'BLOCKED')).toEqual({
+      actionClass: 'MUTATION',
+      attempted: true,
+      label: 'Attempted change (not applied)',
+    })
+    expect(getAuditEventClassLabel(AuditAction.PAYMENT_CONFIRMED, 'SUCCESS').label).toBe('Changes data')
+    // A failed sign-in stays a sign-in event, not an "attempted change".
+    expect(getAuditEventClassLabel(AuditAction.AUTH_SIGN_IN_FAILURE, 'FAILURE')).toEqual({
+      actionClass: 'AUTH',
+      attempted: false,
+      label: 'Sign-in & security',
+    })
   })
 
   it('normalises URL and client filter values with parseAuditClassificationFilter', () => {

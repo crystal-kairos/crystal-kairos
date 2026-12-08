@@ -450,4 +450,59 @@ describe('PR P2-06 Integration Tests: Immutable Audit Events & Access Controls',
     expect(byId.total).toBe(1)
     expect(byId.events[0]?.id).toBe(mutationEvt.id)
   })
+
+  it('leaves failed, denied and blocked attempts out of "Changes data" (UF-03)', async () => {
+    const corrPrefix = `uf03-outcome-${timestamp}`
+    const base = {
+      actorId: adminUser.id,
+      actorRole: UserRole.ADMIN,
+      entityType: 'Payment',
+      entityId: 'pay-outcome',
+    }
+
+    const [applied, pending, blocked, denied, failed] = await Promise.all([
+      recordAuditEvent({ ...base, action: AuditAction.PAYMENT_CONFIRMED, correlationId: `${corrPrefix}-1` }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.PAYMENT_CONFIRMED,
+        outcome: AuditOutcome.PENDING,
+        correlationId: `${corrPrefix}-2`,
+      }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.AD_HOC_CREATION_BLOCKED,
+        outcome: AuditOutcome.BLOCKED,
+        correlationId: `${corrPrefix}-3`,
+      }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.ADMIN_PERMISSION_GRANTED,
+        outcome: AuditOutcome.DENIED,
+        correlationId: `${corrPrefix}-4`,
+      }),
+      recordAuditEvent({
+        ...base,
+        action: AuditAction.PAYMENT_CONFIRMED,
+        outcome: AuditOutcome.FAILURE,
+        correlationId: `${corrPrefix}-5`,
+      }),
+    ])
+
+    const changes = await queryAuditEvents({ search: corrPrefix, classification: 'MUTATION' })
+    expect(changes.events.map((e) => e.id).sort()).toEqual([applied.id, pending.id].sort())
+
+    // Asking for a refused outcome under "Changes data" returns nothing.
+    const blockedChanges = await queryAuditEvents({
+      search: corrPrefix,
+      classification: 'MUTATION',
+      outcome: AuditOutcome.BLOCKED,
+    })
+    expect(blockedChanges.total).toBe(0)
+
+    // The attempts are still in the full log.
+    const all = await queryAuditEvents({ search: corrPrefix })
+    expect(all.events.map((e) => e.id).sort()).toEqual(
+      [applied.id, pending.id, blocked.id, denied.id, failed.id].sort(),
+    )
+  })
 })

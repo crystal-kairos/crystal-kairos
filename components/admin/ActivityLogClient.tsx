@@ -18,11 +18,10 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { UserRole } from '@/generated/prisma/enums'
 import {
-  AUDIT_CLASSIFICATION_LABELS,
   AUDIT_CLASSIFICATION_OPTIONS,
   type AuditActionClass,
   type AuditClassificationFilter,
-  classifyAuditAction,
+  getAuditEventClassLabel,
   parseAuditClassificationFilter,
 } from '@/lib/domain/audit-classification'
 
@@ -103,6 +102,8 @@ const CLASSIFICATION_TEXT_STYLES: Record<AuditActionClass, string> = {
   READ: 'text-slate-500 dark:text-slate-400',
   AUTH: 'text-blue-700 dark:text-blue-400',
 }
+
+const ATTEMPTED_CHANGE_TEXT_STYLE = 'text-amber-700 dark:text-amber-400'
 
 function getActionBadgeColor(action: string): string {
   if (action.startsWith('AUTH.'))
@@ -438,7 +439,7 @@ export function ActivityLogClient({
                       timeStyle: 'short',
                     },
                   )
-                  const actionClass = classifyAuditAction(evt.action)
+                  const classLabel = getAuditEventClassLabel(evt.action, evt.outcome)
 
                   return (
                     <tr
@@ -458,9 +459,13 @@ export function ActivityLogClient({
                           {evt.action}
                         </span>
                         <div
-                          className={`text-[10px] font-medium mt-0.5 ${CLASSIFICATION_TEXT_STYLES[actionClass]}`}
+                          className={`text-[10px] font-medium mt-0.5 ${
+                            classLabel.attempted
+                              ? ATTEMPTED_CHANGE_TEXT_STYLE
+                              : CLASSIFICATION_TEXT_STYLES[classLabel.actionClass]
+                          }`}
                         >
-                          {AUDIT_CLASSIFICATION_LABELS[actionClass]}
+                          {classLabel.label}
                         </div>
                       </td>
 
@@ -648,7 +653,7 @@ export function ActivityLogClient({
                     Activity Type
                   </span>
                   <span className='text-foreground font-sans'>
-                    {AUDIT_CLASSIFICATION_LABELS[classifyAuditAction(selectedEvent.action)]}
+                    {getAuditEventClassLabel(selectedEvent.action, selectedEvent.outcome).label}
                   </span>
                 </div>
                 <div>

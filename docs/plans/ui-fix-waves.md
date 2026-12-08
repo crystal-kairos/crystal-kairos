@@ -313,6 +313,9 @@ Why the steps are grouped this way:
   - CSV export of exactly what the table shows: the same filters, search and sort, all pages (not only
     the current page), or only the selected rows when rows are selected.
   - Put it behind a permission (the members-view permission plus an audited `MEMBERS.EXPORTED` event).
+    The code does not exist yet: add `MEMBERS_EXPORTED: 'MEMBERS.EXPORTED'` to `AuditAction` **and** to
+    `READ_AUDIT_ACTIONS` in `lib/domain/audit-classification.ts` (otherwise exports count as "Changes data";
+    `tests/unit/audit-classification.test.ts` fails on a `…EXPORTED` code missing from that list).
   - Mask account numbers the way list views do; include no bank details unless the owner asks.
   - Open the CSV in Excel (UTF-8 BOM) and test it.
   - An `.xlsx` is optional; CSV is enough unless the owner wants Excel formatting.
@@ -631,7 +634,14 @@ which are merged by now.
   (`{ notIn: [...] }` for Prisma). `queryAuditEvents` accepts `classification` and searches by event
   `id` as well as `correlationId`. `/admin/activity` reads `?q=&type=&outcome=&from=&to=&page=` from
   the URL, so UF-06 dashboard rows can link directly to `/admin/activity?q=<correlationId or eventId>`.
-  UF-04's trusted-device codes and UF-07's `MEMBERS.EXPORTED` are already included in the classifier lists.
+  The lists hold only real `AuditAction` codes; a unit test fails if one is unknown, if an `AUTH.*` code
+  is missing from the AUTH list or a `…VIEWED` / `…EXPORTED` / `…DOWNLOADED` code from the READ list.
+  UF-07 must add `MEMBERS.EXPORTED` to both `AuditAction` and `READ_AUDIT_ACTIONS`.
+  **"Changes data" = MUTATION action with an outcome other than FAILURE / DENIED / BLOCKED** (refused
+  attempts such as `SECURITY.AD_HOC_CREATION_BLOCKED` changed nothing; the log labels them "Attempted
+  change (not applied)"). UF-06's "recent actions that changed data" must use
+  `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
+  not the action filter alone.
 
 ## Status
 
