@@ -637,6 +637,29 @@ performance work (P5-03) waits for it.
   - **P5-02 / P5-03:** ops doc `docs/operations/live-refresh.md` notes near-live (not instantaneous) semantics and the
     private-channel adapter boundary for any future realtime provider.
 
+- **From P4-07 (policy-update notices):**
+  - `PolicyUpdateDraft` (`DRAFT → SENT | DISCARDED`) in `lib/services/policy-notice.service.ts` (pure rules/escaping in
+    `lib/domain/policy-notice.ts`), actions `models/notifications/policy-notices.ts`, pages `/admin/policy-updates` and
+    `/admin/policy-updates/[id]` (`POLICY_NOTICES_MANAGE`, sidebar entry `policy-updates`, `badge-only` polling so edits
+    are never clobbered).
+  - `setLoanTermRate` and `setSavingsProductTermRates` append to the single open `DRAFT` under
+    `pg_advisory_xact_lock(hashtext('policy_update_draft'))`, never auto-sending; manual edits (`editedAt`) are preserved
+    when later rate changes arrive. Unsent drafts show via `PendingPolicyDraftBanner` on `/admin/loans/settings`,
+    `/admin/savings`, `/admin/savings/new`, and `/admin/savings/[id]/edit`.
+  - Email template: system template `'policy-update'` in `SYSTEM_TEMPLATES` (`eventType: POLICY_UPDATE`, editable in the
+    P4-03 editor; `resolveEventTemplate` resolves event assignment → `'policy-update'` → `'standard'`).
+  - Sending requires explicit confirmation (`confirmed: true`, `expectedRecipientCount`), atomically claims `DRAFT → SENT`,
+    and dispatches 1 email + 1 in-app `POLICY_UPDATE` notification per active member via P4-05 `sendBulkMemberNotification`
+    (`eventDedupeKey: policy-update:<draftId>`; staff and inactive accounts excluded), linking `PolicyUpdateDraft.campaignId`
+    for per-recipient delivery status and failed-email retry (`retryPolicyUpdateEmailAction`).
+  - Audit codes `POLICY_NOTICE.{DRAFTED,UPDATED,DISCARDED,TEST_SENT,SENT}`.
+  - Every draft writer (rate-change append, edit, regenerate, discard, send claim) takes the same advisory lock; the send
+    claim also requires the draft's `updatedAt` to equal the one the admin reviewed (`expectedUpdatedAt`), so a rate change
+    that arrives while the admin is reviewing makes the send `STALE_STATE` instead of being left out of the announcement.
+    A failed send returns the draft to `DRAFT`; re-sending is safe (rows are unique per dedupe key × recipient × channel).
+  - **Tests:** suites that touch the single open draft (`rate-policies`, `policy-notices`) take
+    `acquireSuiteLock('policy-update-drafts')` (`tests/support/suite-lock.ts`) so they never run at the same time.
+
 - **From P5-04 (schema cleanup & import):**
   - Removed from the schema: `Transaction` (+ its three enums), single-user `EAjo`, `AjoFeeConfig`, `LoanSettings`,
     `Membership.tier`/`MembershipTier`, the free-text guarantor/bank columns of `EAjoMember`. Migration
@@ -687,7 +710,7 @@ performance work (P5-03) waits for it.
 | P4-05 | Done | Controlled custom & bulk notifications (`features/notification/campaigns/*`, `NotificationCampaign`, `/admin/notifications/broadcasts`, `NOTIFICATIONS_MANAGE`): 5 defined member filters, preview + large-send confirmation, separate send-now vs schedule + cancellation, `scheduled-campaigns` job, per-recipient delivery tracking/retry, `sendBulkMemberNotification` hook for P4-07; see hand-over notes |
 | P4-06 | Done | Near-live visibility-aware polling (`hooks/useRefreshWhenVisible.ts`, `features/realtime/refresh-policy.ts`, `LiveRefreshController`), badge-only polling on form/archive pages, optimistic updates with error rollback in queues/notifications/receipt uploads, tightened dashboard queries, ops doc `docs/operations/live-refresh.md`; see hand-over notes |
 | P5-01 | Done | Financial-invariant library `lib/invariants/financial-invariants.ts` (`checkFinancialInvariants`, scoped by `memberIds` or whole DB), `pnpm invariants:check`, suites in `tests/integration/{ledger,wallet,savings,loans,eajo,guarantees,members,recovery,property}/` (`pnpm test:invariants`), builders/mocks/DB guard in `tests/support/`; see hand-over notes |
-| P4-07 | Not started | |
+| P4-07 | Done | Policy-update drafts & announcements (`lib/services/policy-notice.service.ts`, `lib/domain/policy-notice.ts`, `/admin/policy-updates`, `POLICY_NOTICES_MANAGE`), `policy-update` system email template (P4-03 editable), pending-draft banners on loan/savings rate pages, sends via P4-05 bulk pipeline with per-recipient retry; see hand-over notes |
 | P5-04 | Done | Legacy `Transaction`/`EAjo`/`AjoFeeConfig`/`LoanSettings`/tier removed by forward migration (tables moved to `legacy_archive`, OQ-09 resolved); dashboard/admin stats read the new models; safe seed (staff without passwords, settings, rates, example plan and e-ajo group); CSV member import with dry run, OWNER approval hash, `ImportedRecord` idempotency and wallet opening balances to `OPENING_BALANCE_EQUITY` (`pnpm import:members`), `pnpm reconcile:ledger`, runbooks `member-import.md`/`backup-restore.md`; OQ-38 open; see hand-over notes |
 | P5-02 | Not started | |
 | P5-03 | Not started | |

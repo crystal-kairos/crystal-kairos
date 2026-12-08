@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest'
 import {
   AdminPermission,
   EAjoDuration,
@@ -40,10 +40,17 @@ import {
 import { createEAjoGroupAction, activateEAjoGroupAction } from '@/models/admin/eajoActions'
 import { GuaranteeState, GuaranteeType } from '@/generated/prisma/enums'
 import { toLagosDateString } from '@/lib/domain/dates'
+import { acquireSuiteLock, type SuiteLock } from '../support/suite-lock'
 
 describe('PR P2-05 Integration Tests: Rates, Penalties, Savings Plan Terms & E-Ajo Policies', () => {
   let adminUser: any
   let memberUser: any
+
+  // Shares the single open PolicyUpdateDraft with policy-notices.test.ts (P4-07): run one at a time.
+  let draftLock: SuiteLock | null = null
+  beforeAll(async () => {
+    draftLock = await acquireSuiteLock('policy-update-drafts')
+  }, 120_000)
 
   const cleanUpTestData = async () => {
     await prisma.policyUpdateDraft.deleteMany()
@@ -163,7 +170,11 @@ describe('PR P2-05 Integration Tests: Rates, Penalties, Savings Plan Terms & E-A
   })
 
   afterAll(async () => {
-    await cleanUpTestData()
+    try {
+      await cleanUpTestData()
+    } finally {
+      await draftLock?.release()
+    }
   })
 
   it('versions loan term rates, snapshots on loan, and appends to policy update draft', async () => {

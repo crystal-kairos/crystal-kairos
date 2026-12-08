@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { Prisma } from '@/generated/prisma/client'
-import { PenaltyCapType, PolicyUpdateStatus, UserRole } from '@/generated/prisma/enums'
+import { PenaltyCapType, UserRole } from '@/generated/prisma/enums'
 import {
   validateLoanTermRateInput,
   LoanTermRateInput,
@@ -8,89 +8,15 @@ import {
   resolveActiveLoanRate,
 } from '@/lib/domain/rate-policy'
 import {
-  parseDateOnly,
   toLagosDateString,
   addDays,
 } from '@/lib/domain/dates'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { appendPolicyUpdateDraft } from '@/lib/services/policy-notice.service'
+import type { PolicyChangeEntry } from '@/lib/domain/policy-notice'
 
-export interface PolicyChangeEntry {
-  kind: 'LOAN_RATE' | 'SAVINGS_RATE' | 'EAJO_RATE'
-  productOrTerm: string
-  oldSummary: string
-  newSummary: string
-  effectiveFrom: string
-  recordedAt: string
-}
-
-/**
- * Appends a policy rate change to the current open PolicyUpdateDraft (or creates one) (§2.5, §2.9, P4-07).
- * Draft notices are never sent automatically.
- */
-export async function appendPolicyUpdateDraft(
-  change: PolicyChangeEntry,
-  tx: Prisma.TransactionClient = prisma
-): Promise<void> {
-  const existingDraft = await tx.policyUpdateDraft.findFirst({
-    where: { status: PolicyUpdateStatus.DRAFT },
-    orderBy: { createdAt: 'desc' },
-  })
-
-  const changesList: PolicyChangeEntry[] = existingDraft
-    ? (Array.isArray(existingDraft.changes)
-        ? (existingDraft.changes as unknown as PolicyChangeEntry[])
-        : [])
-    : []
-
-  changesList.push(change)
-
-  const generatedHtml = generateDraftNoticeHtml(changesList)
-  const title = 'Important Policy Update: Terms & Rates Revision'
-
-  if (existingDraft) {
-    await tx.policyUpdateDraft.update({
-      where: { id: existingDraft.id },
-      data: {
-        title,
-        bodyHtml: generatedHtml,
-        changes: changesList as any,
-      },
-    })
-  } else {
-    await tx.policyUpdateDraft.create({
-      data: {
-        status: PolicyUpdateStatus.DRAFT,
-        title,
-        bodyHtml: generatedHtml,
-        changes: changesList as any,
-      },
-    })
-  }
-}
-
-function generateDraftNoticeHtml(changes: PolicyChangeEntry[]): string {
-  const items = changes
-    .map(
-      (c) =>
-        `<li><strong>${c.productOrTerm}</strong>: Revised from ${c.oldSummary} to <strong>${c.newSummary}</strong> (Effective from ${c.effectiveFrom}).</li>`
-    )
-    .join('\n')
-
-  return `
-    <div style="font-family: sans-serif; line-height: 1.6; color: #1e293b;">
-      <h2 style="color: #0f172a;">Important Notice: Cooperative Terms & Rates Update</h2>
-      <p>Dear Valued Member,</p>
-      <p>Please be advised that the cooperative management has revised certain terms and rate policies:</p>
-      <ul>
-        ${items}
-      </ul>
-      <p style="font-size: 0.9em; color: #475569;">
-        <em>Note: Existing active loan contracts and ongoing savings subscriptions maintain their snapshotted terms and are not affected by this change.</em>
-      </p>
-      <p>Warm regards,<br/><strong>Crystal Cooperative Management</strong></p>
-    </div>
-  `.trim()
-}
+export { appendPolicyUpdateDraft }
+export type { PolicyChangeEntry }
 
 /**
  * Retrieves all active loan term rates across durations 1..12 as of target date.
@@ -193,7 +119,8 @@ export async function setLoanTermRate(
         effectiveFrom: toLagosDateString(validated.effectiveFrom),
         recordedAt: new Date().toISOString(),
       },
-      tx
+      tx,
+      actorId,
     )
 
     await recordAuditEvent(
@@ -302,7 +229,8 @@ export async function setSavingsProductTermRates(
               effectiveFrom: toLagosDateString(new Date()),
               recordedAt: new Date().toISOString(),
             },
-            tx
+            tx,
+            actorId,
           )
         }
       } else {
@@ -327,7 +255,8 @@ export async function setSavingsProductTermRates(
             effectiveFrom: toLagosDateString(new Date()),
             recordedAt: new Date().toISOString(),
           },
-          tx
+          tx,
+          actorId,
         )
       }
     }

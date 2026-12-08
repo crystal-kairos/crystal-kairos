@@ -516,3 +516,23 @@ stateDiagram-v2
 - `deactivateUserAction` refuses reasons `DECEASED`/`EXITED` for members (`SETTLEMENT_CASE_REQUIRED`): those go through a case.
   `reactivateUserAction` is refused while a case exists.
 
+---
+
+### 2.12 Policy Update Draft Lifecycle (`PolicyUpdateStatus`) — as implemented in P4-07
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: Loan or savings rate / penalty change recorded (advisory-locked append)
+    DRAFT --> DRAFT: Additional rate change appended, or copy edited (POLICY_NOTICES_MANAGE)
+    DRAFT --> SENT: Explicit admin send with confirmation (POLICY_NOTICES_MANAGE)
+    DRAFT --> DISCARDED: Explicit admin discard (POLICY_NOTICES_MANAGE)
+```
+
+| From | To | Who / guard | Effect |
+|---|---|---|---|
+| — | `DRAFT` | Any `LOAN_SETTINGS_MANAGE` or `SAVINGS_MANAGE` rate/penalty change | Creates open draft (if none exists) under `pg_advisory_xact_lock`; generates plain-text copy + escaped HTML; audits `POLICY_NOTICE.DRAFTED`. Never sends automatically. |
+| `DRAFT` | `DRAFT` | Rate change append, or `POLICY_NOTICES_MANAGE` edit (`expectedUpdatedAt` optimistic check) | Appends change line (preserving manual edits if `editedAt` is set) or saves edited title/body/template; audits `POLICY_NOTICE.DRAFTED` / `POLICY_NOTICE.UPDATED`. |
+| `DRAFT` | `SENT` | `POLICY_NOTICES_MANAGE`, `confirmed: true`, non-empty active-member audience, matching `expectedRecipientCount`, conditional `updateMany(status = DRAFT)` | Dispatches 1 email (`policy-update` template) + 1 in-app `POLICY_UPDATE` notification per active member via P4-05 `sendBulkMemberNotification` with `eventDedupeKey: policy-update:<draftId>` (staff and inactive accounts excluded); links `campaignId`, records `sentAt`/`sentById`/`recipientCount`, audits `POLICY_NOTICE.SENT`. |
+| `DRAFT` | `DISCARDED` | `POLICY_NOTICES_MANAGE`, conditional `updateMany(status = DRAFT)` | Closes draft without sending; records `discardedAt`/`discardedById`/`discardReason`; audits `POLICY_NOTICE.DISCARDED`. Subsequent rate changes open a new `DRAFT`. |
+
+

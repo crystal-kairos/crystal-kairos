@@ -3,10 +3,7 @@
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
 import { AdminPermission, PenaltyCapType, PolicyUpdateStatus } from '@/generated/prisma/enums'
-import {
-  requireAuthenticatedSession,
-  requirePermission,
-} from '@/lib/authz/guards'
+import { requirePermission } from '@/lib/authz/guards'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import {
   getActiveLoanTermRates,
@@ -26,35 +23,12 @@ export interface LoanTermRateDto {
   effectiveTo: string | null
 }
 
-/**
- * Ensures initial default rates (1..12 months) exist if none configured.
- */
-async function ensureDefaultRatesSeeded(actorId: string) {
-  const count = await prisma.loanTermRate.count()
-  if (count === 0) {
-    const today = toLagosDateString(new Date())
-    for (let m = 1; m <= 12; m++) {
-      await prisma.loanTermRate.create({
-        data: {
-          durationMonths: m,
-          monthlyInterestPercent: 5.0,
-          latePenaltyDailyPercent: 0.5,
-          penaltyCapType: PenaltyCapType.PERCENT_OF_PRINCIPAL,
-          penaltyCapValue: 10.0,
-          version: 1,
-          effectiveFrom: new Date(today),
-          effectiveTo: null,
-          createdById: actorId,
-        },
-      })
-    }
-  }
-}
-
 export const getLoanTermRatesAction = async () => {
   try {
-    const user = await requireAuthenticatedSession()
-    await ensureDefaultRatesSeeded(user.id)
+    // Staff with LOAN_SETTINGS_MANAGE only (the settings page is the only caller). Rates are never
+    // created here: missing terms are shown empty on the page and set through saveLoanTermRateAction
+    // (audited, appended to the policy-update draft); the seed script provides example rates.
+    await requirePermission(AdminPermission.LOAN_SETTINGS_MANAGE)
 
     const activeRates = await getActiveLoanTermRates()
     const openDraft = await prisma.policyUpdateDraft.findFirst({
@@ -124,6 +98,7 @@ export const saveLoanTermRateAction = async (data: {
     try {
       revalidatePath('/admin/loans')
       revalidatePath('/admin/loans/settings')
+      revalidatePath('/admin/policy-updates')
     } catch {}
 
     return {

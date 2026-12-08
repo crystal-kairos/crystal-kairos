@@ -379,6 +379,10 @@ model User {
   triggeredNotifications         Notification[]          @relation("TriggeredNotifications")
   createdNotificationCampaigns   NotificationCampaign[]  @relation("NotificationCampaignsCreated")
   cancelledNotificationCampaigns NotificationCampaign[]  @relation("NotificationCampaignsCancelled")
+  createdPolicyUpdateDrafts      PolicyUpdateDraft[]     @relation("PolicyUpdateDraftCreator")
+  editedPolicyUpdateDrafts       PolicyUpdateDraft[]     @relation("PolicyUpdateDraftEditor")
+  sentPolicyUpdateDrafts         PolicyUpdateDraft[]     @relation("PolicyUpdateDraftSender")
+  discardedPolicyUpdateDrafts    PolicyUpdateDraft[]     @relation("PolicyUpdateDraftDiscarder")
 
   // Relations
   deactivatedBy                User?                     @relation("UserDeactivations", fields: [deactivatedById], references: [id], onDelete: Restrict)
@@ -722,8 +726,9 @@ model NotificationTemplate {
 
   notifications Notification[]
   versions      NotificationTemplateVersion[]
-  assignments   NotificationTemplateAssignment[]
-  campaigns     NotificationCampaign[]
+  assignments        NotificationTemplateAssignment[]
+  campaigns          NotificationCampaign[]
+  policyUpdateDrafts PolicyUpdateDraft[]
 
   @@map("notification_templates")
 }
@@ -795,8 +800,9 @@ model NotificationCampaign {
 
   createdBy     User                  @relation("NotificationCampaignsCreated", fields: [createdById], references: [id], onDelete: Restrict)
   cancelledBy   User?                 @relation("NotificationCampaignsCancelled", fields: [cancelledById], references: [id], onDelete: Restrict)
-  template      NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
-  notifications Notification[]
+  template          NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  notifications     Notification[]
+  policyUpdateDraft PolicyUpdateDraft?
 
   @@index([status, scheduledFor])
   @@index([createdAt])
@@ -1389,14 +1395,31 @@ model PolicyUpdateDraft {
   id             String             @id @default(uuid())
   status         PolicyUpdateStatus @default(DRAFT)
   title          String
-  bodyHtml       String // editable copy generated from the changes
-  changes        Json // [{kind, productOrTerm, old, new, effectiveFrom}]
+  bodyText       String             @default("") // editable plain-text copy used for email ({{message}}) and in-app notices
+  bodyHtml       String // escaped HTML rendering of bodyText (reference/preview)
+  changes        Json // [{kind, productOrTerm, oldSummary, newSummary, effectiveFrom, recordedAt}]
+  templateId     String? // optional NotificationTemplate override (defaults to policy-update template / assignment)
+  campaignId     String?            @unique // P4-05 NotificationCampaign created when sent
+  createdById    String?
+  editedById     String?
+  editedAt       DateTime?
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
   sentAt         DateTime?
   sentById       String?
   recipientCount Int?
+  discardedAt    DateTime?
+  discardedById  String?
+  discardReason  String?
 
+  createdBy   User?                 @relation("PolicyUpdateDraftCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  editedBy    User?                 @relation("PolicyUpdateDraftEditor", fields: [editedById], references: [id], onDelete: SetNull)
+  sentBy      User?                 @relation("PolicyUpdateDraftSender", fields: [sentById], references: [id], onDelete: SetNull)
+  discardedBy User?                 @relation("PolicyUpdateDraftDiscarder", fields: [discardedById], references: [id], onDelete: SetNull)
+  template    NotificationTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  campaign    NotificationCampaign? @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+
+  @@index([status, updatedAt])
   @@map("policy_update_drafts")
 }
 

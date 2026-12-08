@@ -10,7 +10,7 @@ import { NotificationEventType } from '@/generated/prisma/enums'
 import type { TemplateContent } from '../blocks'
 import type { AccountEmailKey } from '../variables'
 
-export type SystemTemplateKey = 'standard' | AccountEmailKey
+export type SystemTemplateKey = 'standard' | 'policy-update' | AccountEmailKey
 
 export interface SystemTemplateDefinition {
   key: SystemTemplateKey
@@ -38,6 +38,28 @@ export const SYSTEM_TEMPLATES: Record<SystemTemplateKey, SystemTemplateDefinitio
         { type: 'button', label: 'Open in Crystal Kairos', url: '{{actionUrl}}' },
         { type: 'divider' },
         { type: 'note', text: 'Crystal Kairos Cooperative Society · {{eventLabel}}. {{inAppNotice}}' },
+      ],
+    },
+  },
+  'policy-update': {
+    key: 'policy-update',
+    name: 'Policy update announcement',
+    description:
+      'Default template for policy-update announcements sent to members after loan or savings rate and penalty revisions (P4-07).',
+    eventType: NotificationEventType.POLICY_UPDATE,
+    content: {
+      subject: '{{title}} – Crystal Kairos',
+      previewText: 'Important cooperative policy and rate update from Crystal Kairos.',
+      blocks: [
+        { type: 'heading', text: '{{title}}' },
+        { type: 'paragraph', text: 'Dear {{recipientName}},' },
+        { type: 'paragraph', text: '{{message}}' },
+        { type: 'button', label: 'Open in Crystal Kairos', url: '{{actionUrl}}' },
+        { type: 'divider' },
+        {
+          type: 'note',
+          text: 'Crystal Kairos Cooperative Society · {{eventLabel}}. Existing active loan contracts and ongoing savings subscriptions keep their original terms. {{inAppNotice}}',
+        },
       ],
     },
   },
