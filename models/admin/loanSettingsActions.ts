@@ -2,11 +2,8 @@
 
 import { prisma } from '@/lib/prisma'
 import { revalidatePath } from 'next/cache'
-import { AdminPermission, PenaltyCapType, PolicyUpdateStatus, UserRole } from '@/generated/prisma/enums'
-import {
-  requireAuthenticatedSession,
-  requirePermission,
-} from '@/lib/authz/guards'
+import { AdminPermission, PenaltyCapType, PolicyUpdateStatus } from '@/generated/prisma/enums'
+import { requirePermission } from '@/lib/authz/guards'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import {
   getActiveLoanTermRates,
@@ -26,46 +23,18 @@ export interface LoanTermRateDto {
   effectiveTo: string | null
 }
 
-/**
- * Ensures initial default rates (1..12 months) exist if none configured.
- */
-async function ensureDefaultRatesSeeded(actorId: string) {
-  const count = await prisma.loanTermRate.count()
-  if (count === 0) {
-    const today = toLagosDateString(new Date())
-    for (let m = 1; m <= 12; m++) {
-      await prisma.loanTermRate.create({
-        data: {
-          durationMonths: m,
-          monthlyInterestPercent: 5.0,
-          latePenaltyDailyPercent: 0.5,
-          penaltyCapType: PenaltyCapType.PERCENT_OF_PRINCIPAL,
-          penaltyCapValue: 10.0,
-          version: 1,
-          effectiveFrom: new Date(today),
-          effectiveTo: null,
-          createdById: actorId,
-        },
-      })
-    }
-  }
-}
-
 export const getLoanTermRatesAction = async () => {
   try {
-    const user = await requireAuthenticatedSession()
-    await ensureDefaultRatesSeeded(user.id)
+    // Staff with LOAN_SETTINGS_MANAGE only (the settings page is the only caller). Rates are never
+    // created here: missing terms are shown empty on the page and set through saveLoanTermRateAction
+    // (audited, appended to the policy-update draft); the seed script provides example rates.
+    await requirePermission(AdminPermission.LOAN_SETTINGS_MANAGE)
 
     const activeRates = await getActiveLoanTermRates()
-    // Unsent policy-update drafts are internal: only staff see them (this action is callable by
-    // any signed-in user, members included).
-    const isStaff = user.role === UserRole.OWNER || user.role === UserRole.ADMIN
-    const openDraft = isStaff
-      ? await prisma.policyUpdateDraft.findFirst({
-          where: { status: PolicyUpdateStatus.DRAFT },
-          orderBy: { createdAt: 'desc' },
-        })
-      : null
+    const openDraft = await prisma.policyUpdateDraft.findFirst({
+      where: { status: PolicyUpdateStatus.DRAFT },
+      orderBy: { createdAt: 'desc' },
+    })
 
     return {
       success: true,

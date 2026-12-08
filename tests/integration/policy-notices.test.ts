@@ -56,6 +56,7 @@ import {
   sendPolicyUpdateTestAction,
   updatePolicyUpdateDraftAction,
 } from '@/models/notifications/policy-notices'
+import { getLoanTermRatesAction } from '@/models/admin/loanSettingsActions'
 import { assertIsolatedTestDatabase } from '../support/test-db'
 import { acquireSuiteLock, type SuiteLock } from '../support/suite-lock'
 
@@ -670,7 +671,8 @@ describe('P4-07 policy-update drafts and member announcements', () => {
       title: reviewed.data.title,
       bodyText: reviewed.data.bodyText,
       confirmed: true,
-      expectedRecipientCount: previewRes.data.recipientCount,
+      // No recipient count: other suites add active members in parallel, and that check would refuse
+      // first (AUDIENCE_CHANGED). This send must be refused for the draft change alone.
       expectedUpdatedAt: reviewed.data.updatedAt,
     })
     expect(staleSend.success).toBe(false)
@@ -691,5 +693,32 @@ describe('P4-07 policy-update drafts and member announcements', () => {
     expect(discardRes.success).toBe(true)
     const afterDiscard = await sendPolicyUpdateDraftAction({ id: draft.id, confirmed: true })
     expect(afterDiscard.success).toBe(false)
+  })
+
+  it('loan settings read action is staff-only (LOAN_SETTINGS_MANAGE) and never creates rates', async () => {
+    mockSession.session = null
+    const anon = await getLoanTermRatesAction()
+    expect(anon.success).toBe(false)
+    expect(!anon.success && anon.code).toBe('UNAUTHENTICATED')
+
+    sessionFor(memberAId, UserRole.USER)
+    const asMember = await getLoanTermRatesAction()
+    expect(asMember.success).toBe(false)
+    expect(!asMember.success && asMember.code).toBe('FORBIDDEN')
+
+    sessionFor(notifOnlyAdminId, UserRole.ADMIN)
+    const asOtherAdmin = await getLoanTermRatesAction()
+    expect(asOtherAdmin.success).toBe(false)
+    expect(!asOtherAdmin.success && asOtherAdmin.code).toBe('FORBIDDEN')
+
+    sessionFor(ratesOnlyAdminId, UserRole.ADMIN)
+    const asRatesAdmin = await getLoanTermRatesAction()
+    expect(asRatesAdmin.success).toBe(true)
+
+    // Reading never writes rate rows on anyone's behalf.
+    const createdByCallers = await prisma.loanTermRate.count({
+      where: { createdById: { in: [memberAId, notifOnlyAdminId] } },
+    })
+    expect(createdByCallers).toBe(0)
   })
 })
