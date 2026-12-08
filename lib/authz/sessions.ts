@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { UserRole } from '@/generated/prisma/enums'
 import { hashSha256 } from '@/lib/authz/crypto'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 export interface SessionLifetimes {
   idleMinutes: number
@@ -168,6 +170,12 @@ export async function revokeAllUserSessions(
   db: typeof prisma = prisma,
 ) {
   const now = new Date()
+  // UF-04: "sign out all sessions" also forgets every trusted device (revoked first: fail-safe).
+  await revokeAllTrustedDevices(db, {
+    userId,
+    reason: TrustedDeviceRevokeReason.ALL_SESSIONS_REVOKED,
+    now,
+  })
   await db.$transaction([
     db.userSession.updateMany({
       where: { userId, revokedAt: null },

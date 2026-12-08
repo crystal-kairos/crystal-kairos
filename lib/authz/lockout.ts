@@ -2,6 +2,8 @@ import { prisma } from '@/lib/prisma'
 import { hashSha256 } from '@/lib/authz/crypto'
 import { UserRole } from '@/generated/prisma/enums'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 import { notifySecurityEvent } from '@/lib/services/security-notifications'
 
 export const LOCKOUT_CONFIG = {
@@ -156,6 +158,13 @@ export async function recordLoginAttempt(params: {
 
     const nextLockoutCount = (user?.lockoutCount ?? 0) + 1
     const lockedUntil = calculateLockoutExpiry(nextLockoutCount, now)
+
+    // UF-04: a locked account loses every trusted device (revoked first: fail-safe).
+    await revokeAllTrustedDevices(db, {
+      userId: resolvedUserId,
+      reason: TrustedDeviceRevokeReason.ACCOUNT_LOCKED,
+      now,
+    })
 
     await db.user.update({
       where: { id: resolvedUserId },

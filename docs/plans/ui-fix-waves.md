@@ -586,6 +586,23 @@ which are merged by now.
 
 (Each step adds its hand-over notes here in its own PR.)
 
+**From UF-04 (security, trusted devices):**
+- Setting `mfaTrustedDeviceDays` (default 7, `0` = off, capped at 30 by `normaliseTrustedDeviceDays`) is only in
+  `society-settings.service.ts`. **UF-09** adds it to the society-settings field registry (FW3), as planned.
+- Any new flow that changes a password, resets/disables MFA, replaces backup codes, deactivates or locks an account must
+  call `revokeAllTrustedDevices(tx, { userId, reason })` (`lib/services/trusted-device.service.ts`). Already wired:
+  `consumePasswordSetupTokenAndSetPassword`, `resetUserMfa`, `enrollMfa`, `revokeAllUserSessions`, `recordLoginAttempt`
+  (lockout), `deactivateUserAction`, settlement case opening.
+- There is no MFA-reset screen yet: `resetMfaAction` (OWNER for staff) already revokes the target's devices; whoever builds
+  the screen gets that for free.
+- New audit codes `AUTH.TRUSTED_DEVICE_ADDED`, `AUTH.TRUSTED_DEVICE_REVOKED`, `AUTH.MFA_SKIPPED_TRUSTED_DEVICE`; **UF-03**'s
+  classifier should count them as "Sign-in & security".
+- Sign-in sessions now carry a browser label (`UserSession.userAgentLabel`, e.g. "Chrome on Windows").
+- "Revoke All" sessions on `/security` now says it signs out this session too and signs the user out (it always revoked the
+  current session; the old text said "all other sessions").
+- `/security` links home with `prefetch={false}`: a prefetched `/admin` before MFA enrolment caches the proxy's redirect back
+  to `/security` and breaks the post-enrolment navigation. Keep that if the page moves into a layout (UF-01's shell).
+
 ## Status
 
 | Step | Status | Notes |
@@ -593,7 +610,7 @@ which are merged by now.
 | UF-01 | Not started | |
 | UF-02 | Not started | |
 | UF-03 | Not started | |
-| UF-04 | Not started | |
+| UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
 | UF-05 | Not started | |
 | UF-06 | Not started | |
 | UF-07 | Not started | |
