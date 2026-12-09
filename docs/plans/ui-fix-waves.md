@@ -832,6 +832,16 @@ which are merged by now.
     when reworking that table for phones. **UF-15:** `NextOfKinCard` still shows the full account number on the
     member's own profile (pre-existing; mask it if the owner wants list-style masking there too).
 
+- **From UF-16 (theme tokens):**
+  - `app/globals.css` `@theme inline` now defines the shadcn names as aliases of the theme: `muted`/`accent` →
+    `surface-container`, `card`/`popover` → `surface`, `*-foreground` → `on-surface` / `on-primary` / `on-secondary`,
+    `destructive` → `error`, `border` → a new `--border` variable (light: `outline-variant` at 35 %, dark: the dark
+    `outline-variant`, 12 % white). Dark mode follows because the aliases point at the variables `.dark` already overrides.
+  - Effect: filter "segmented" controls, table headers, hover rows, menu highlights, cards and explicit `border-border`
+    borders now show their intended subtle colours; the base "ghost" border (`outline-variant/15`) is unchanged.
+  - Use theme names (`surface-container`, `on-surface`, `error`, …) in new code; the shadcn names stay for the shared
+    `components/ui/*`. Before/after screenshots of admin and member screens at 393 px and 1366 px are in the PR.
+
 ## Status
 
 | Step | Status | Notes |
@@ -851,3 +861,4 @@ which are merged by now.
 | UF-13 | Done | Next-of-kin bank account resolved with the bank on registration step 3, the member's change dialog and the staff direct update (bank from the list, read-only account name, server re-resolves; `lib/services/next-of-kin-bank.service.ts`, `lib/domain/next-of-kin.ts`); no name-match rule, warning only when the name shares nothing with the next of kin (OQ-41: owner chose warn, 2026-12-09); `register` no longer stores `'Not Specified'` (skipped or complete), legacy rows shown as "Not provided"; pre-UF-13 pending change requests cannot be approved (`NEXT_OF_KIN_UNVERIFIED_REQUEST`); see notes |
 | UF-14 | Not started | |
 | UF-15 | Done | Untrue marketing/dummy copy removed (landing stats, testimonials, payout card, encryption/guarantee claims, login "2,500+ members" and "Regulated", savings "physical asset backing", "Just now"); mock "Notification preferences" settings tab removed, staff status from `isActive`; `style-test` page deleted; "e-ajo" / "plan" wording and sentence-case buttons; member hub container from the page; dead colour classes in app code replaced; see notes |
+| UF-16 | Done | Theme tokens (owner follow-up to UF-15): shadcn colour names (`muted`, `card`, `popover`, `accent`, `destructive`, `border`, `*-foreground`) mapped onto the theme in `app/globals.css`, light and dark; see notes |

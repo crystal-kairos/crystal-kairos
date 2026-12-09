@@ -88,9 +88,8 @@ session, then the relevant section of the implementation guide.
     (`'+234…`): the shared `csvCell` (`lib/domain/csv.ts`) prefixes it so Excel never reads `+…` as a formula, and Excel
     shows it. Ask the owner whether to keep it (and explain it next to the Download button) or export phones without the
     `+` (`234…`, which needs no prefix). Don't remove the prefix from `csvCell` itself: the reconciliation export relies on it.
-  - **Theme tokens (owner, 2026-12-09):** right after UF-15 is merged, fix the shadcn colour classes that render nothing
-    (`muted`, `card`, `border`, `accent`, `popover`, `destructive`, `*-foreground`: no `--color-*` in `app/globals.css`) in
-    its own branch `fix/uf-16-theme-tokens`; see the UF-15 notes in `docs/plans/ui-fix-waves.md`.
+  - **UF-16 (done, theme tokens):** the shadcn colour names (`muted`, `card`, `border`, `accent`, `popover`, `destructive`,
+    `*-foreground`) are aliases of the theme in `app/globals.css`; prefer the theme names in new code.
   - **UF-06:** "recent actions that changed data" must use `getChangesDataWhere()` / `isDataChangingAuditEvent()` from
     `lib/domain/audit-classification.ts`: failed, denied and blocked attempts changed nothing and are left out.
   - **UF-14:** on a phone (393 px) the `/admin/settings` tab strip (`AdminSettingsClient.tsx`, five tabs, scrolls
