@@ -118,8 +118,8 @@ export const AdminSettingsClient = ({
             System Settings
           </h2>
           <p className='text-muted-foreground text-xs mt-1'>
-            Manage administrative access, staff permissions, and system-wide
-            notifications.
+            Manage staff, their permissions, receiving accounts and society
+            settings.
           </p>
         </div>
 
