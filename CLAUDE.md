@@ -80,6 +80,17 @@ session, then the relevant section of the implementation guide.
     (`showLegacy` defaults to `true`, the staff view). On every member screen pass
     `showLegacy` = `await getSocietySetting('showLegacyMembershipNumber')`, read on the server, so turning the setting
     off hides the old number from members everywhere. Copy (and the payment narration) must keep using the new number.
+  - **UF-14 (from the UF-07 review, 2026-12-09), members list and export** (`MembersData.tsx`,
+    `lib/services/members-query.service.ts`):
+    - The CSV export stops at 50,000 rows (`EXPORT_MAX_ROWS`) without saying so. Tell staff when the export was cut
+      short (e.g. an `X-Export-Truncated` header the client turns into a toast, or a refusal asking them to filter first).
+    - Ticked rows stay ticked when the search or filters change, and "Download selected" then exports those rows and
+      ignores the filters. Clear the selection when a filter changes, or show which selected rows are outside the
+      current results.
+  - **UF-15 (from the UF-07 review, 2026-12-09):** in the members CSV, phone numbers start with an apostrophe
+    (`'+234…`): the shared `csvCell` (`lib/domain/csv.ts`) prefixes it so Excel never reads `+…` as a formula, and Excel
+    shows it. Ask the owner whether to keep it (and explain it next to the Download button) or export phones without the
+    `+` (`234…`, which needs no prefix). Don't remove the prefix from `csvCell` itself: the reconciliation export relies on it.
   - **UF-06:** "recent actions that changed data" must use `getChangesDataWhere()` / `isDataChangingAuditEvent()` from
     `lib/domain/audit-classification.ts`: failed, denied and blocked attempts changed nothing and are left out.
   - **UF-14:** on a phone (393 px) the `/admin/settings` tab strip (`AdminSettingsClient.tsx`, five tabs, scrolls
