@@ -82,6 +82,8 @@ async function handleExport(params: ExportRequestParams) {
       outcome: AuditOutcome.SUCCESS,
       metadata: {
         rowCount: result.rowCount,
+        truncated: result.truncated,
+        maxRows: result.maxRows,
         scope: result.scope,
         selectedCount: params.ids?.length ?? 0,
         hasSearch: Boolean(params.search?.trim()),
@@ -100,13 +102,20 @@ async function handleExport(params: ExportRequestParams) {
         ? `members-selected-${today}.csv`
         : `members-${today}.csv`
 
+    const headers: Record<string, string> = {
+      ...NO_STORE,
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'X-Export-Row-Count': String(result.rowCount),
+    }
+    if (result.truncated) {
+      headers['X-Export-Truncated'] = 'true'
+      headers['X-Export-Limit'] = String(result.maxRows)
+    }
+
     return new NextResponse(result.csv, {
       status: 200,
-      headers: {
-        ...NO_STORE,
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-      },
+      headers,
     })
   } catch (error) {
     if (error instanceof AuthzError) {

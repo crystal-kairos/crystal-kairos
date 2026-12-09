@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { useStepUp } from '@/components/auth/StepUpDialog'
 import {
   executeRecoveryAction,
@@ -62,46 +63,90 @@ export function RecoveryQueueTable({ rows }: { rows: RecoveryCaseListRow[] }) {
     return <Card className="p-6 text-sm text-muted-foreground text-center">No recovery cases in this list.</Card>
   }
   return (
-    <Card className="overflow-x-auto p-0">
-      <table className="w-full text-sm">
-        <thead className="bg-muted/50 text-xs text-muted-foreground">
-          <tr>
-            <th className="text-left p-3">Member</th>
-            <th className="text-left p-3">Obligation</th>
-            <th className="text-left p-3">Due date</th>
-            <th className="text-right p-3">Days overdue</th>
-            <th className="text-right p-3">Outstanding</th>
-            <th className="text-left p-3">Status</th>
-            <th className="text-left p-3">Notice deadline</th>
-            <th className="p-3" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-t border-border">
-              <td className="p-3">
-                <div className="font-semibold text-primary">{r.borrowerName}</div>
-                {r.guarantorName && <div className="text-xs text-muted-foreground">Guarantor: {r.guarantorName}</div>}
-              </td>
-              <td className="p-3">{r.label}</td>
-              <td className="p-3">{r.dueDate}</td>
-              <td className="p-3 text-right">{r.daysPastDue}</td>
-              <td className="p-3 text-right font-semibold">{naira(r.outstanding)}</td>
-              <td className="p-3">
-                <RecoveryStatusBadge status={r.status} />
-                {r.holdReason && <div className="text-xs text-muted-foreground mt-1">{r.holdReason}</div>}
-              </td>
-              <td className="p-3">{r.noticeDeadline ?? '—'}</td>
-              <td className="p-3 text-right">
-                <Link href={`/admin/recovery/${r.id}`} className="text-xs font-semibold text-primary underline">
-                  Open
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <>
+      <div className="space-y-3 md:hidden">
+        {rows.map((r) => (
+          <Card key={r.id} className="p-3.5 space-y-2.5 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-semibold text-primary truncate">{r.borrowerName}</div>
+                {r.guarantorName && (
+                  <div className="text-xs text-muted-foreground truncate">Guarantor: {r.guarantorName}</div>
+                )}
+              </div>
+              <RecoveryStatusBadge status={r.status} />
+            </div>
+            <div className="text-xs text-muted-foreground">{r.label}</div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2 border-t border-border/60 text-xs">
+              <div>
+                <div className="text-[11px] text-muted-foreground">Outstanding</div>
+                <div className="font-semibold text-foreground">{naira(r.outstanding)}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] text-muted-foreground">Overdue</div>
+                <div className="font-medium text-foreground">{r.daysPastDue} days · due {r.dueDate}</div>
+              </div>
+              {r.noticeDeadline && (
+                <div className="col-span-2 text-muted-foreground">
+                  Notice deadline: <span className="text-foreground">{r.noticeDeadline}</span>
+                </div>
+              )}
+              {r.holdReason && (
+                <div className="col-span-2 text-muted-foreground">Hold: {r.holdReason}</div>
+              )}
+            </div>
+            <div className="pt-2 border-t border-border/60 flex justify-end">
+              <Link href={`/admin/recovery/${r.id}`} className="text-xs font-semibold text-primary underline">
+                Open case
+              </Link>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Card className="hidden md:block p-0 overflow-hidden">
+        <ScrollableTable>
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <tr>
+                <th className="text-left p-3">Member</th>
+                <th className="text-left p-3">Obligation</th>
+                <th className="text-left p-3">Due date</th>
+                <th className="text-right p-3">Days overdue</th>
+                <th className="text-right p-3">Outstanding</th>
+                <th className="text-left p-3">Status</th>
+                <th className="text-left p-3">Notice deadline</th>
+                <th className="p-3" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t border-border">
+                  <td className="p-3">
+                    <div className="font-semibold text-primary">{r.borrowerName}</div>
+                    {r.guarantorName && <div className="text-xs text-muted-foreground">Guarantor: {r.guarantorName}</div>}
+                  </td>
+                  <td className="p-3">{r.label}</td>
+                  <td className="p-3">{r.dueDate}</td>
+                  <td className="p-3 text-right">{r.daysPastDue}</td>
+                  <td className="p-3 text-right font-semibold">{naira(r.outstanding)}</td>
+                  <td className="p-3">
+                    <RecoveryStatusBadge status={r.status} />
+                    {r.holdReason && <div className="text-xs text-muted-foreground mt-1">{r.holdReason}</div>}
+                  </td>
+                  <td className="p-3">{r.noticeDeadline ?? '—'}</td>
+                  <td className="p-3 text-right">
+                    <Link href={`/admin/recovery/${r.id}`} className="text-xs font-semibold text-primary underline">
+                      Open
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollableTable>
+      </Card>
+    </>
   )
 }
 
@@ -501,30 +546,32 @@ export function RecoveryCaseClient({ data }: { data: RecoveryCaseDetail }) {
         {data.payments.length === 0 ? (
           <p className="text-sm text-muted-foreground">No payments yet.</p>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-xs text-muted-foreground">
-              <tr>
-                <th className="text-left py-1">Payment</th>
-                <th className="text-left py-1">Source</th>
-                <th className="text-left py-1">Value date</th>
-                <th className="text-left py-1">Component</th>
-                <th className="text-right py-1">Amount</th>
-                <th className="text-left py-1 pl-3">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.payments.map((p) => (
-                <tr key={p.id} className="border-t border-border">
-                  <td className="py-1">{p.paymentNumber}</td>
-                  <td className="py-1">{p.source}</td>
-                  <td className="py-1">{p.valueDate}</td>
-                  <td className="py-1">{p.componentType}</td>
-                  <td className="py-1 text-right">{naira(p.amount)}</td>
-                  <td className="py-1 pl-3">{p.status}</td>
+          <ScrollableTable>
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground">
+                <tr>
+                  <th className="text-left py-1 pr-3 whitespace-nowrap">Payment</th>
+                  <th className="text-left py-1 pr-3 whitespace-nowrap">Source</th>
+                  <th className="text-left py-1 pr-3 whitespace-nowrap">Value date</th>
+                  <th className="text-left py-1 pr-3 whitespace-nowrap">Component</th>
+                  <th className="text-right py-1 whitespace-nowrap">Amount</th>
+                  <th className="text-left py-1 pl-3 whitespace-nowrap">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.payments.map((p) => (
+                  <tr key={p.id} className="border-t border-border">
+                    <td className="py-1 pr-3 whitespace-nowrap">{p.paymentNumber}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap">{p.source}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap">{p.valueDate}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap">{p.componentType}</td>
+                    <td className="py-1 text-right whitespace-nowrap">{naira(p.amount)}</td>
+                    <td className="py-1 pl-3 whitespace-nowrap">{p.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollableTable>
         )}
       </Card>
 

@@ -13,6 +13,7 @@ import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -20,6 +21,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../ui/dialog'
+import { HorizontalScrollStrip } from '../ui/HorizontalScrollStrip'
+import { ScrollableTable } from '../ui/ScrollableTable'
 import { createAdminStaffAction } from '@/models/admin/actions'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
@@ -144,11 +147,13 @@ export const AdminSettingsClient = ({
         </div>
       </div>
 
-      {/* Tab Navigation */}
-      <div
+      {/* Tab Navigation (UF-14: scrolls active tab into view on narrow screens) */}
+      <HorizontalScrollStrip
+        activeKey={activeTab}
         role='tablist'
         aria-label='Settings sections'
-        className='border-b border-outline-variant/30 flex gap-6 mb-2 overflow-x-auto whitespace-nowrap'
+        className='border-b border-outline-variant/30 mb-2'
+        contentClassName='gap-5 pb-0'
       >
         <button
           type='button'
@@ -204,13 +209,13 @@ export const AdminSettingsClient = ({
             Society
           </button>
         )}
-      </div>
+      </HorizontalScrollStrip>
 
       {/* Tab Content: Staff */}
       {activeTab === 'users' && (
         <div className='space-y-4 animate-in fade-in duration-200'>
           {/* Action Bar */}
-          <div className='flex justify-between items-center'>
+          <div className='flex flex-wrap justify-between items-center gap-2'>
             <h3 className='font-bold text-sm text-primary uppercase tracking-wide'>
               Admin Staff Directory
             </h3>
@@ -223,8 +228,12 @@ export const AdminSettingsClient = ({
                     <span>Add staff</span>
                   </Button>
                 </DialogTrigger>
-                <DialogContent className='sm:max-w-106.25'>
-                  <form onSubmit={handleAddStaffSubmit} autoComplete='off'>
+                <DialogContent mobileSheet className='sm:max-w-106.25'>
+                  <form
+                    onSubmit={handleAddStaffSubmit}
+                    autoComplete='off'
+                    className='flex min-h-0 flex-1 flex-col'
+                  >
                     <DialogHeader>
                       <DialogTitle className='text-primary font-heading font-bold text-base'>
                         Add staff member
@@ -235,67 +244,78 @@ export const AdminSettingsClient = ({
                       </DialogDescription>
                     </DialogHeader>
 
-                    <div className='grid gap-4 py-4'>
-                      <div className='grid grid-cols-4 items-center gap-4'>
-                        <Label
-                          htmlFor='name'
-                          className='text-right text-xs font-semibold text-primary'
-                        >
-                          Name
-                        </Label>
-                        <Input
-                          id='name'
-                          name='new-staff-name'
-                          autoComplete='off'
-                          value={newStaffName}
-                          onChange={(e) => setNewStaffName(e.target.value)}
-                          placeholder='e.g. Aisha E.'
-                          className='col-span-3 text-xs'
-                          required
-                        />
+                    <DialogBody>
+                      <div className='grid gap-4'>
+                        <div className='grid grid-cols-1 sm:grid-cols-4 sm:items-center gap-1.5 sm:gap-4'>
+                          <Label
+                            htmlFor='name'
+                            className='sm:text-right text-xs font-semibold text-primary'
+                          >
+                            Name
+                          </Label>
+                          <Input
+                            id='name'
+                            name='new-staff-name'
+                            autoComplete='off'
+                            value={newStaffName}
+                            onChange={(e) => setNewStaffName(e.target.value)}
+                            placeholder='e.g. Aisha E.'
+                            className='sm:col-span-3'
+                            required
+                          />
+                        </div>
+                        <div className='grid grid-cols-1 sm:grid-cols-4 sm:items-center gap-1.5 sm:gap-4'>
+                          <Label
+                            htmlFor='email'
+                            className='sm:text-right text-xs font-semibold text-primary'
+                          >
+                            Email
+                          </Label>
+                          <Input
+                            id='email'
+                            name='new-staff-email'
+                            type='email'
+                            // Not a login form: stop password managers filling in the owner's own
+                            // email and saved password (which would give the new admin that password).
+                            autoComplete='off'
+                            value={newStaffEmail}
+                            onChange={(e) => setNewStaffEmail(e.target.value)}
+                            placeholder='aisha@crystalkairos.coop'
+                            className='sm:col-span-3'
+                            required
+                          />
+                        </div>
+                        <div className='grid grid-cols-1 sm:grid-cols-4 sm:items-center gap-1.5 sm:gap-4'>
+                          <Label
+                            htmlFor='pass'
+                            className='sm:text-right text-xs font-semibold text-primary'
+                          >
+                            Password
+                          </Label>
+                          <Input
+                            id='pass'
+                            name='new-staff-password'
+                            type='password'
+                            autoComplete='new-password'
+                            value={newStaffPassword}
+                            onChange={(e) => setNewStaffPassword(e.target.value)}
+                            placeholder='Optional (sends setup link if blank)'
+                            className='sm:col-span-3'
+                          />
+                        </div>
                       </div>
-                      <div className='grid grid-cols-4 items-center gap-4'>
-                        <Label
-                          htmlFor='email'
-                          className='text-right text-xs font-semibold text-primary'
-                        >
-                          Email
-                        </Label>
-                        <Input
-                          id='email'
-                          name='new-staff-email'
-                          type='email'
-                          // Not a login form: stop password managers filling in the owner's own
-                          // email and saved password (which would give the new admin that password).
-                          autoComplete='off'
-                          value={newStaffEmail}
-                          onChange={(e) => setNewStaffEmail(e.target.value)}
-                          placeholder='aisha@crystalkairos.coop'
-                          className='col-span-3 text-xs'
-                          required
-                        />
-                      </div>
-                      <div className='grid grid-cols-4 items-center gap-4'>
-                        <Label
-                          htmlFor='pass'
-                          className='text-right text-xs font-semibold text-primary'
-                        >
-                          Password
-                        </Label>
-                        <Input
-                          id='pass'
-                          name='new-staff-password'
-                          type='password'
-                          autoComplete='new-password'
-                          value={newStaffPassword}
-                          onChange={(e) => setNewStaffPassword(e.target.value)}
-                          placeholder='Optional (sends setup link if blank)'
-                          className='col-span-3 text-xs'
-                        />
-                      </div>
-                    </div>
+                    </DialogBody>
 
                     <DialogFooter>
+                      <Button
+                        type='button'
+                        variant='outline'
+                        disabled={loading}
+                        onClick={() => setIsAddDialogOpen(false)}
+                        className='text-xs rounded-sm h-9 px-4'
+                      >
+                        Cancel
+                      </Button>
                       <Button
                         type='submit'
                         disabled={loading}
@@ -310,9 +330,74 @@ export const AdminSettingsClient = ({
             )}
           </div>
 
-          {/* Directory Table */}
-          <Card className='bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden'>
-            <div className='overflow-x-auto'>
+          {/* Mobile Stacked Cards */}
+          <div className='md:hidden space-y-2.5'>
+            {staff.map((member) => (
+              <Card
+                key={member.id}
+                className='bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/15 p-3.5 space-y-2.5'
+              >
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='flex items-center gap-2.5 min-w-0'>
+                    <div className='w-8 h-8 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center font-bold text-xs shrink-0'>
+                      {member.name.substring(0, 2).toUpperCase()}
+                    </div>
+                    <div className='min-w-0'>
+                      <div className='font-semibold text-sm text-primary truncate'>
+                        {member.name}
+                      </div>
+                      <div className='text-xs text-muted-foreground truncate'>
+                        {member.email}
+                      </div>
+                    </div>
+                  </div>
+                  {member.isActive === false ? (
+                    <span className='inline-flex items-center px-2 py-0.5 rounded-full bg-error-container text-error text-[10px] font-bold uppercase tracking-wider shrink-0'>
+                      Deactivated
+                    </span>
+                  ) : (
+                    <span className='inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success text-[10px] font-bold uppercase tracking-wider shrink-0'>
+                      Active
+                    </span>
+                  )}
+                </div>
+                <div className='flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-outline-variant/10'>
+                  <div className='flex flex-wrap items-center gap-2 text-xs'>
+                    <span
+                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                        member.role === 'OWNER'
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-surface-container-high text-on-surface'
+                      }`}
+                    >
+                      {member.role === 'OWNER' ? 'Owner' : 'Admin'}
+                    </span>
+                    <span className='text-muted-foreground'>
+                      {member.role === 'OWNER'
+                        ? 'All permissions'
+                        : `${member.permissions?.length ?? 0} granted`}
+                    </span>
+                  </div>
+                  <Button
+                    variant='outline'
+                    size='sm'
+                    onClick={() => {
+                      setSelectedStaffId(member.id)
+                      setActiveTab('permissions')
+                    }}
+                    className='h-8 text-xs text-primary'
+                  >
+                    <Edit2 className='w-3.5 h-3.5 mr-1' />
+                    Permissions
+                  </Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+
+          {/* Desktop Directory Table */}
+          <Card className='hidden md:block bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/10 overflow-hidden'>
+            <ScrollableTable>
               <table className='w-full text-left border-collapse text-xs'>
                 <thead>
                   <tr className='bg-surface-container-low border-b border-outline-variant/20 text-muted-foreground font-bold'>
@@ -397,7 +482,7 @@ export const AdminSettingsClient = ({
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollableTable>
           </Card>
         </div>
       )}
@@ -405,24 +490,27 @@ export const AdminSettingsClient = ({
       {/* Tab Content: Staff permissions */}
       {activeTab === 'permissions' && (
         <div className='space-y-4 animate-in fade-in duration-200'>
-          <div className='flex flex-wrap items-center gap-2'>
-            <span className='text-xs font-bold text-primary uppercase tracking-wider'>
+          <div className='space-y-2'>
+            <span className='block text-xs font-bold text-primary uppercase tracking-wider'>
               Select Staff Member:
             </span>
-            {staff.map((member) => (
-              <Button
-                key={member.id}
-                type='button'
-                size='sm'
-                variant={
-                  selectedStaff?.id === member.id ? 'default' : 'outline'
-                }
-                onClick={() => setSelectedStaffId(member.id)}
-                className='text-xs h-8'
-              >
-                {member.name} ({member.role})
-              </Button>
-            ))}
+            <HorizontalScrollStrip activeKey={selectedStaff?.id ?? null}>
+              {staff.map((member) => (
+                <Button
+                  key={member.id}
+                  type='button'
+                  size='sm'
+                  aria-pressed={selectedStaff?.id === member.id}
+                  variant={
+                    selectedStaff?.id === member.id ? 'default' : 'outline'
+                  }
+                  onClick={() => setSelectedStaffId(member.id)}
+                  className='text-xs h-8 shrink-0'
+                >
+                  {member.name} ({member.role})
+                </Button>
+              ))}
+            </HorizontalScrollStrip>
           </div>
 
           {selectedStaff && (

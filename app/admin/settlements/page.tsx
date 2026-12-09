@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { AlertCircle } from 'lucide-react'
 import { listSettlementCasesQuery, type SettlementListFilter } from '@/models/settlements/query'
 import { OpenSettlementCaseForm, SettlementQueueTable } from '@/components/admin/SettlementCaseClient'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
 
 export const metadata = { title: 'Settlements | Admin Dashboard' }
 
@@ -48,19 +49,20 @@ export default async function AdminSettlementsPage({ searchParams }: PageProps) 
         </p>
       </div>
       <OpenSettlementCaseForm />
-      <nav className="flex flex-wrap gap-2" aria-label="Filter by status">
+      <HorizontalScrollStrip as="nav" activeKey={filter} label="Filter by status" contentClassName="gap-2 pb-1">
         {FILTERS.map((f) => (
           <Link
             key={f.value}
             href={`/admin/settlements?status=${f.value}`}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
+            aria-current={f.value === filter ? 'page' : undefined}
+            className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold border ${
               f.value === filter ? 'bg-primary text-white border-primary' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
           >
             {f.label} ({countFor(f.value)})
           </Link>
         ))}
-      </nav>
+      </HorizontalScrollStrip>
       <SettlementQueueTable rows={res.data.rows} />
     </div>
   )

@@ -3,6 +3,7 @@ import { AlertCircle } from 'lucide-react'
 import { RecoveryCaseStatus } from '@/generated/prisma/enums'
 import { listRecoveryCasesQuery } from '@/models/recovery/query'
 import { RecoveryQueueTable } from '@/components/admin/RecoveryCaseClient'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
 
 export const metadata = { title: 'Recovery cases | Admin Dashboard' }
 
@@ -51,19 +52,20 @@ export default async function AdminRecoveryPage({ searchParams }: PageProps) {
           automatically: a final notice is issued first, and execution needs a separate approval.
         </p>
       </div>
-      <nav className="flex flex-wrap gap-2" aria-label="Filter by status">
+      <HorizontalScrollStrip as="nav" activeKey={status} label="Filter by status" contentClassName="gap-2 pb-1">
         {FILTERS.map((f) => (
           <Link
             key={f.value}
             href={`/admin/recovery?status=${f.value}`}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold border ${
+            aria-current={f.value === status ? 'page' : undefined}
+            className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold border ${
               f.value === status ? 'bg-primary text-white border-primary' : 'border-border text-muted-foreground hover:bg-muted'
             }`}
           >
             {f.label} ({countFor(f.value)})
           </Link>
         ))}
-      </nav>
+      </HorizontalScrollStrip>
       <RecoveryQueueTable rows={res.data.rows} />
     </div>
   )

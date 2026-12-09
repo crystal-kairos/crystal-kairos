@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, History, RotateCcw, Save, Send, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -410,7 +410,7 @@ export function EmailTemplateEditorClient({ initial }: { initial: TemplateDetail
       </div>
 
       <Dialog open={dialog !== null} onOpenChange={(o) => !o && !isPending && setDialog(null)}>
-        <DialogContent>
+        <DialogContent mobileSheet>
           <DialogHeader>
             <DialogTitle>
               {dialog === 'duplicate' ? 'Duplicate template' : dialog === 'delete' ? 'Delete template' : 'Restore default'}
@@ -422,12 +422,14 @@ export function EmailTemplateEditorClient({ initial }: { initial: TemplateDetail
               {dialog === 'restore' && 'Saves the original system wording as a new revision. Earlier revisions stay in the history.'}
             </DialogDescription>
           </DialogHeader>
-          {dialog === 'duplicate' && (
-            <div className='space-y-1'>
-              <Label htmlFor='copy-name'>Name of the copy</Label>
-              <Input id='copy-name' value={copyName} maxLength={100} onChange={(e) => setCopyName(e.target.value)} />
-            </div>
-          )}
+          <DialogBody>
+            {dialog === 'duplicate' && (
+              <div className='space-y-1'>
+                <Label htmlFor='copy-name'>Name of the copy</Label>
+                <Input id='copy-name' value={copyName} maxLength={100} onChange={(e) => setCopyName(e.target.value)} />
+              </div>
+            )}
+          </DialogBody>
           <DialogFooter>
             <Button variant='outline' onClick={() => setDialog(null)} disabled={isPending}>
               Cancel

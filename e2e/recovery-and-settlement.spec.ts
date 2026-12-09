@@ -99,7 +99,7 @@ test.describe('Overdue recovery waterfall and member settlement case', () => {
       await expect(adminPage.getByRole('heading', { name: 'Member settlements' })).toBeVisible()
 
       await adminPage
-        .getByPlaceholder('Name, email or membership number')
+        .getByPlaceholder('Search member or ID…')
         .first()
         .fill(E2E_MEMBERS.settlement.email)
       await adminPage.getByRole('button', { name: 'Search' }).first().click()

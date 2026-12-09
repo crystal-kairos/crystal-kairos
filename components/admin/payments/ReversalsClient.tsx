@@ -9,7 +9,16 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { useStepUp } from '@/components/auth/StepUpDialog'
 import { formatCurrency } from '@/lib/formatter'
 import {
@@ -147,8 +156,14 @@ export const ReversalsClient = ({
           go({ q: search.trim() || null, page: null })
         }}
       >
-        <Input placeholder='Payment or payout number, member name or username' value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Button type='submit' variant='outline' disabled={isNavigating}>
+        <Input
+          placeholder='Search payment or member…'
+          aria-label='Search by payment or payout number, or by member name or username'
+          title='Search by payment or payout number, or by member name or username'
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <Button type='submit' variant='outline' className='shrink-0' disabled={isNavigating}>
           {isNavigating ? <Loader2 className='w-4 h-4 animate-spin' /> : <Search className='w-4 h-4' />} Search
         </Button>
       </form>
@@ -158,44 +173,78 @@ export const ReversalsClient = ({
         {data.payments.length === 0 ? (
           <Card className='p-8 text-center text-sm text-muted-foreground border-dashed'>No payments found.</Card>
         ) : (
-          <div className='overflow-x-auto rounded-md border border-outline-variant/20'>
-            <table className='w-full text-xs'>
-              <thead className='bg-surface-container text-muted-foreground'>
-                <tr>
-                  <th className='text-left p-2'>Payment</th>
-                  <th className='text-left p-2'>Member</th>
-                  <th className='text-left p-2'>Source</th>
-                  <th className='text-left p-2'>For</th>
-                  <th className='text-right p-2'>Amount</th>
-                  <th className='text-left p-2'>Value date</th>
-                  <th className='p-2' />
-                </tr>
-              </thead>
-              <tbody>
-                {data.payments.map((p) => (
-                  <tr key={p.id} className='border-t border-outline-variant/10'>
-                    <td className='p-2 font-mono'>{p.paymentNumber}</td>
-                    <td className='p-2'>{p.member.name}</td>
-                    <td className='p-2'>{SOURCE_LABELS[p.source] ?? p.source}</td>
-                    <td className='p-2'>{p.products.join(', ')}</td>
-                    <td className='p-2 text-right font-mono'>{naira(p.amount)}</td>
-                    <td className='p-2 whitespace-nowrap'>{p.valueDate}</td>
-                    <td className='p-2 text-right whitespace-nowrap'>
-                      {p.status === 'REVERSED' ? (
-                        <span className='text-muted-foreground'>Reversed</span>
-                      ) : p.needsOwner && !isOwner ? (
-                        <span className='text-muted-foreground'>Owner only</span>
-                      ) : (
-                        <Button size='sm' variant='outline' className='h-7 text-xs' disabled={loadingId === p.id} onClick={() => openPayment(p.id)}>
-                          {loadingId === p.id ? <Loader2 className='w-3 h-3 animate-spin' /> : null} Reverse…
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className='md:hidden space-y-2.5'>
+              {data.payments.map((p) => (
+                <Card key={p.id} className='p-3.5 space-y-2 text-xs'>
+                  <div className='flex items-start justify-between gap-2'>
+                    <div className='min-w-0'>
+                      <p className='font-semibold text-sm text-primary truncate'>{p.member.name}</p>
+                      <p className='font-mono text-muted-foreground'>{p.paymentNumber}</p>
+                    </div>
+                    <span className='font-mono font-bold text-sm text-primary shrink-0'>{naira(p.amount)}</span>
+                  </div>
+                  <div className='flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground'>
+                    <span>{SOURCE_LABELS[p.source] ?? p.source}</span>
+                    <span>{p.products.join(', ')}</span>
+                    <span>Value date {p.valueDate}</span>
+                  </div>
+                  <div className='flex items-center justify-end pt-2 border-t border-outline-variant/15'>
+                    {p.status === 'REVERSED' ? (
+                      <span className='text-muted-foreground'>Reversed</span>
+                    ) : p.needsOwner && !isOwner ? (
+                      <span className='text-muted-foreground'>Owner only</span>
+                    ) : (
+                      <Button size='sm' variant='outline' className='h-8 text-xs' disabled={loadingId === p.id} onClick={() => openPayment(p.id)}>
+                        {loadingId === p.id ? <Loader2 className='w-3 h-3 animate-spin' /> : null} Reverse…
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+
+            <div className='hidden md:block rounded-md border border-outline-variant/20 overflow-hidden'>
+              <ScrollableTable>
+                <table className='w-full text-xs'>
+                  <thead className='bg-surface-container text-muted-foreground'>
+                    <tr>
+                      <th className='text-left p-2'>Payment</th>
+                      <th className='text-left p-2'>Member</th>
+                      <th className='text-left p-2'>Source</th>
+                      <th className='text-left p-2'>For</th>
+                      <th className='text-right p-2'>Amount</th>
+                      <th className='text-left p-2'>Value date</th>
+                      <th className='p-2' />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.payments.map((p) => (
+                      <tr key={p.id} className='border-t border-outline-variant/10'>
+                        <td className='p-2 font-mono'>{p.paymentNumber}</td>
+                        <td className='p-2'>{p.member.name}</td>
+                        <td className='p-2'>{SOURCE_LABELS[p.source] ?? p.source}</td>
+                        <td className='p-2'>{p.products.join(', ')}</td>
+                        <td className='p-2 text-right font-mono'>{naira(p.amount)}</td>
+                        <td className='p-2 whitespace-nowrap'>{p.valueDate}</td>
+                        <td className='p-2 text-right whitespace-nowrap'>
+                          {p.status === 'REVERSED' ? (
+                            <span className='text-muted-foreground'>Reversed</span>
+                          ) : p.needsOwner && !isOwner ? (
+                            <span className='text-muted-foreground'>Owner only</span>
+                          ) : (
+                            <Button size='sm' variant='outline' className='h-7 text-xs' disabled={loadingId === p.id} onClick={() => openPayment(p.id)}>
+                              {loadingId === p.id ? <Loader2 className='w-3 h-3 animate-spin' /> : null} Reverse…
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableTable>
+            </div>
+          </>
         )}
         {data.totalPages > 1 ? (
           <div className='flex items-center justify-end gap-2 text-xs'>
@@ -221,40 +270,71 @@ export const ReversalsClient = ({
         {data.disbursements.length === 0 ? (
           <Card className='p-8 text-center text-sm text-muted-foreground border-dashed'>No paid payouts found.</Card>
         ) : (
-          <div className='overflow-x-auto rounded-md border border-outline-variant/20'>
-            <table className='w-full text-xs'>
-              <thead className='bg-surface-container text-muted-foreground'>
-                <tr>
-                  <th className='text-left p-2'>Payout</th>
-                  <th className='text-left p-2'>Member</th>
-                  <th className='text-left p-2'>Kind</th>
-                  <th className='text-right p-2'>Amount</th>
-                  <th className='text-left p-2'>Value date</th>
-                  <th className='p-2' />
-                </tr>
-              </thead>
-              <tbody>
-                {data.disbursements.map((d) => (
-                  <tr key={d.id} className='border-t border-outline-variant/10'>
-                    <td className='p-2 font-mono'>{d.disbursementNumber}</td>
-                    <td className='p-2'>{d.recipient.name}</td>
-                    <td className='p-2'>{PURPOSE_LABELS[d.purpose] ?? d.purpose}</td>
-                    <td className='p-2 text-right font-mono'>{naira(d.amount)}</td>
-                    <td className='p-2 whitespace-nowrap'>{d.valueDate}</td>
-                    <td className='p-2 text-right whitespace-nowrap'>
-                      {d.needsOwner && !isOwner ? (
-                        <span className='text-muted-foreground'>Owner only</span>
-                      ) : (
-                        <Button size='sm' variant='outline' className='h-7 text-xs' onClick={() => setDisbursement(d)}>
-                          Transfer failed…
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div className='md:hidden space-y-2.5'>
+              {data.disbursements.map((d) => (
+                <Card key={d.id} className='p-3.5 space-y-2 text-xs'>
+                  <div className='flex items-start justify-between gap-2'>
+                    <div className='min-w-0'>
+                      <p className='font-semibold text-sm text-primary truncate'>{d.recipient.name}</p>
+                      <p className='font-mono text-muted-foreground'>{d.disbursementNumber}</p>
+                    </div>
+                    <span className='font-mono font-bold text-sm text-primary shrink-0'>{naira(d.amount)}</span>
+                  </div>
+                  <div className='flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground'>
+                    <span>{PURPOSE_LABELS[d.purpose] ?? d.purpose}</span>
+                    <span>Value date {d.valueDate}</span>
+                  </div>
+                  <div className='flex items-center justify-end pt-2 border-t border-outline-variant/15'>
+                    {d.needsOwner && !isOwner ? (
+                      <span className='text-muted-foreground'>Owner only</span>
+                    ) : (
+                      <Button size='sm' variant='outline' className='h-8 text-xs' onClick={() => setDisbursement(d)}>
+                        Transfer failed…
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              ))}
+            </div>
+
+            <div className='hidden md:block rounded-md border border-outline-variant/20 overflow-hidden'>
+              <ScrollableTable>
+                <table className='w-full text-xs'>
+                  <thead className='bg-surface-container text-muted-foreground'>
+                    <tr>
+                      <th className='text-left p-2'>Payout</th>
+                      <th className='text-left p-2'>Member</th>
+                      <th className='text-left p-2'>Kind</th>
+                      <th className='text-right p-2'>Amount</th>
+                      <th className='text-left p-2'>Value date</th>
+                      <th className='p-2' />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.disbursements.map((d) => (
+                      <tr key={d.id} className='border-t border-outline-variant/10'>
+                        <td className='p-2 font-mono'>{d.disbursementNumber}</td>
+                        <td className='p-2'>{d.recipient.name}</td>
+                        <td className='p-2'>{PURPOSE_LABELS[d.purpose] ?? d.purpose}</td>
+                        <td className='p-2 text-right font-mono'>{naira(d.amount)}</td>
+                        <td className='p-2 whitespace-nowrap'>{d.valueDate}</td>
+                        <td className='p-2 text-right whitespace-nowrap'>
+                          {d.needsOwner && !isOwner ? (
+                            <span className='text-muted-foreground'>Owner only</span>
+                          ) : (
+                            <Button size='sm' variant='outline' className='h-7 text-xs' onClick={() => setDisbursement(d)}>
+                              Transfer failed…
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableTable>
+            </div>
+          </>
         )}
       </section>
 
@@ -321,7 +401,7 @@ const ReversePaymentDialog = ({
 
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className='max-w-lg'>
+      <DialogContent mobileSheet className='sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>Reverse payment {payment.paymentNumber}</DialogTitle>
           <DialogDescription>
@@ -329,51 +409,58 @@ const ReversePaymentDialog = ({
             {payment.valueDate}
           </DialogDescription>
         </DialogHeader>
-        <div className='text-xs flex flex-col gap-1'>
-          <p className='font-semibold'>What it paid (all of it is reversed):</p>
-          <ul className='list-disc pl-5'>
-            {payment.allocations.map((a) => (
-              <li key={a.id}>
-                {a.product} · {a.component.toLowerCase().replace('_', ' ')} · {naira(a.amount)}
-                {a.status === 'REVERSED' ? ' (already reversed)' : ''}
-              </li>
-            ))}
-          </ul>
-          {payment.walletCredit > 0 ? (
-            <p className='text-amber-700'>
-              {naira(payment.walletCredit)} went to the member&apos;s wallet. It is taken back from the wallet; if it was already
-              used, those wallet payments are reopened, and anything withdrawn becomes a debt the member owes.
+        <DialogBody>
+          <div className='text-xs flex flex-col gap-1'>
+            <p className='font-semibold'>What it paid (all of it is reversed):</p>
+            <ul className='list-disc pl-5'>
+              {payment.allocations.map((a) => (
+                <li key={a.id}>
+                  {a.product} · {a.component.toLowerCase().replace('_', ' ')} · {naira(a.amount)}
+                  {a.status === 'REVERSED' ? ' (already reversed)' : ''}
+                </li>
+              ))}
+            </ul>
+            {payment.walletCredit > 0 ? (
+              <p className='text-amber-700'>
+                {naira(payment.walletCredit)} went to the member&apos;s wallet. It is taken back from the wallet; if it was already
+                used, those wallet payments are reopened, and anything withdrawn becomes a debt the member owes.
+              </p>
+            ) : null}
+            {payment.firstDepositBlocked ? (
+              <p className='text-error flex gap-1'>
+                <AlertTriangle className='w-3 h-3 mt-0.5 shrink-0' /> This payment started a savings plan that has later deposits. The
+                reversal will be refused and the owner given a correction task.
+              </p>
+            ) : null}
+            {payment.needsOwner ? (
+              <p className={blockedByOwner ? 'text-error' : 'text-muted-foreground'}>
+                {payment.tooOld ? 'Confirmed more than 30 days ago' : `Above ${naira(payment.threshold)}`}: only the owner can reverse
+                it.
+              </p>
+            ) : null}
+            {payment.status === 'REVERSED' ? (
+              <p className='text-muted-foreground'>
+                Already reversed by {payment.reversedBy ?? 'staff'}: {payment.reversalReason}
+              </p>
+            ) : null}
+          </div>
+          {canReverse ? <ReasonField id='rp-reason' value={reason} onChange={setReason} /> : null}
+          {error ? (
+            <p role='alert' className='text-xs text-error'>
+              {error}
             </p>
           ) : null}
-          {payment.firstDepositBlocked ? (
-            <p className='text-error flex gap-1'>
-              <AlertTriangle className='w-3 h-3 mt-0.5 shrink-0' /> This payment started a savings plan that has later deposits. The
-              reversal will be refused and the owner given a correction task.
-            </p>
-          ) : null}
-          {payment.needsOwner ? (
-            <p className={blockedByOwner ? 'text-error' : 'text-muted-foreground'}>
-              {payment.tooOld ? 'Confirmed more than 30 days ago' : `Above ${naira(payment.threshold)}`}: only the owner can reverse
-              it.
-            </p>
-          ) : null}
-          {payment.status === 'REVERSED' ? (
-            <p className='text-muted-foreground'>
-              Already reversed by {payment.reversedBy ?? 'staff'}: {payment.reversalReason}
-            </p>
-          ) : null}
-        </div>
-        {canReverse ? <ReasonField id='rp-reason' value={reason} onChange={setReason} /> : null}
-        {error ? (
-          <p role='alert' className='text-xs text-error'>
-            {error}
-          </p>
-        ) : null}
-        {canReverse ? (
-          <Button variant='destructive' onClick={submit} disabled={isPending}>
-            {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Reverse payment
+        </DialogBody>
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Close
           </Button>
-        ) : null}
+          {canReverse ? (
+            <Button variant='destructive' onClick={submit} disabled={isPending}>
+              {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Reverse payment
+            </Button>
+          ) : null}
+        </DialogFooter>
         {stepUpDialog}
       </DialogContent>
     </Dialog>
@@ -413,7 +500,7 @@ const ReverseDisbursementDialog = ({
 
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className='max-w-md'>
+      <DialogContent mobileSheet className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>Transfer failed · {disbursement.disbursementNumber}</DialogTitle>
           <DialogDescription>
@@ -427,15 +514,22 @@ const ReverseDisbursementDialog = ({
             .
           </DialogDescription>
         </DialogHeader>
-        <ReasonField id='rd-reason' value={reason} onChange={setReason} />
-        {error ? (
-          <p role='alert' className='text-xs text-error'>
-            {error}
-          </p>
-        ) : null}
-        <Button variant='destructive' onClick={submit} disabled={isPending}>
-          {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Reverse payout
-        </Button>
+        <DialogBody>
+          <ReasonField id='rd-reason' value={reason} onChange={setReason} />
+          {error ? (
+            <p role='alert' className='text-xs text-error'>
+              {error}
+            </p>
+          ) : null}
+        </DialogBody>
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button variant='destructive' onClick={submit} disabled={isPending}>
+            {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Reverse payout
+          </Button>
+        </DialogFooter>
         {stepUpDialog}
       </DialogContent>
     </Dialog>
@@ -473,23 +567,30 @@ const ResolveDialog = ({
   }
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className='max-w-md'>
+      <DialogContent mobileSheet className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>{item.type === 'alert' ? 'Resolve capacity alert' : 'Mark correction done'}</DialogTitle>
           <DialogDescription>{item.label}</DialogDescription>
         </DialogHeader>
-        <div className='grid gap-1'>
-          <Label htmlFor='rs-note' className='text-xs'>What was done</Label>
-          <Textarea id='rs-note' rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        {error ? (
-          <p role='alert' className='text-xs text-error'>
-            {error}
-          </p>
-        ) : null}
-        <Button onClick={submit} disabled={isPending}>
-          {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Save
-        </Button>
+        <DialogBody>
+          <div className='grid gap-1'>
+            <Label htmlFor='rs-note' className='text-xs'>What was done</Label>
+            <Textarea id='rs-note' rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          {error ? (
+            <p role='alert' className='text-xs text-error'>
+              {error}
+            </p>
+          ) : null}
+        </DialogBody>
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={isPending}>
+            {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Save
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

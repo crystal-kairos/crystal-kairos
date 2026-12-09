@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -84,45 +85,48 @@ const RejectMembershipDialog = ({
           {t('details.dialogs.reject.title')}
         </Button>
       </DialogTrigger>
-      <DialogContent className='rounded-md' showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{t('details.dialogs.reject.title')}</DialogTitle>
-          <DialogDescription>
-            {t('details.dialogs.reject.description', { name })}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent mobileSheet className='sm:rounded-md' showCloseButton={false}>
+        <form onSubmit={handleSubmit(onSubmit)} className='flex min-h-0 flex-1 flex-col'>
+          <DialogHeader>
+            <DialogTitle>{t('details.dialogs.reject.title')}</DialogTitle>
+            <DialogDescription>
+              {t('details.dialogs.reject.description', { name })}
+            </DialogDescription>
+          </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <Controller
-            control={control}
-            name='reason'
-            render={({ field, fieldState }) => {
-              return (
-                <Field className='mb-5'>
-                  <FieldLabel htmlFor='textarea-message'>
-                    {t('details.dialogs.reject.label')}
-                  </FieldLabel>
-                  <Textarea
-                    {...field}
-                    id='textarea-message'
-                    placeholder={t('details.dialogs.reject.placeholder')}
-                    className='rounded-sm placeholder:text-xs text-sm'
-                    rows={3}
-                  />
-                  <FieldDescription className='text-end'>
-                    {reasonText.length}/255
-                  </FieldDescription>
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
-                  )}
-                </Field>
-              )
-            }}
-          />
+          <DialogBody>
+            <Controller
+              control={control}
+              name='reason'
+              render={({ field, fieldState }) => {
+                return (
+                  <Field>
+                    <FieldLabel htmlFor='textarea-message'>
+                      {t('details.dialogs.reject.label')}
+                    </FieldLabel>
+                    <Textarea
+                      {...field}
+                      id='textarea-message'
+                      placeholder={t('details.dialogs.reject.placeholder')}
+                      className='rounded-sm placeholder:text-xs text-sm'
+                      rows={3}
+                    />
+                    <FieldDescription className='text-end'>
+                      {reasonText.length}/255
+                    </FieldDescription>
+                    {fieldState.invalid && (
+                      <FieldError errors={[fieldState.error]} />
+                    )}
+                  </Field>
+                )
+              }}
+            />
+          </DialogBody>
           <DialogFooter>
-            <div className='flex justify-end gap-1'>
+            <div className='flex justify-end gap-2'>
               <DialogClose asChild>
                 <Button
+                  type='button'
                   variant='outline'
                   className='rounded-sm'
                   disabled={loading}
@@ -132,6 +136,7 @@ const RejectMembershipDialog = ({
                 </Button>
               </DialogClose>
               <Button
+                type='submit'
                 className='rounded-sm bg-error text-on-error hover:bg-error/80'
                 disabled={loading}
               >

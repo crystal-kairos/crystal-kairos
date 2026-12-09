@@ -17,12 +17,15 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import {
   CheckCircle2,
   XCircle,
@@ -374,58 +377,206 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
 
       {/* Filter and Search Bar */}
       <Card className='rounded-lg shadow-none border'>
-        <CardContent className='p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between'>
-          <div className='flex items-center gap-2 flex-wrap'>
-            <div className='flex bg-muted p-0.5 rounded-md'>
-              {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type='button'
-                  onClick={() => setStatusFilter(tab)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
-                    statusFilter === tab
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {tab === 'ALL' ? 'All' : tab.charAt(0) + tab.slice(1).toLowerCase()}
-                </button>
-              ))}
-            </div>
+        <CardContent className='p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between'>
+          <div className='flex flex-col sm:flex-row sm:items-center gap-2 min-w-0'>
+            <HorizontalScrollStrip activeKey={statusFilter} label='Filter by request status' contentClassName='gap-0'>
+              <div className='inline-flex bg-muted p-0.5 rounded-md shrink-0'>
+                {(['PENDING', 'APPROVED', 'REJECTED', 'ALL'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type='button'
+                    aria-pressed={statusFilter === tab}
+                    onClick={() => setStatusFilter(tab)}
+                    className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
+                      statusFilter === tab
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {tab === 'ALL' ? 'All' : tab.charAt(0) + tab.slice(1).toLowerCase()}
+                  </button>
+                ))}
+              </div>
+            </HorizontalScrollStrip>
 
-            <div className='flex bg-muted p-0.5 rounded-md'>
-              {(['ALL', 'PRIMARY_BANK', 'NEXT_OF_KIN'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type='button'
-                  onClick={() => setTypeFilter(tab)}
-                  className={`px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
-                    typeFilter === tab
-                      ? 'bg-background text-foreground shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {tab === 'ALL' ? 'All Types' : tab === 'PRIMARY_BANK' ? 'Primary Bank' : 'Next of Kin'}
-                </button>
-              ))}
-            </div>
+            <HorizontalScrollStrip activeKey={typeFilter} label='Filter by change type' contentClassName='gap-0'>
+              <div className='inline-flex bg-muted p-0.5 rounded-md shrink-0'>
+                {(['ALL', 'PRIMARY_BANK', 'NEXT_OF_KIN'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type='button'
+                    aria-pressed={typeFilter === tab}
+                    onClick={() => setTypeFilter(tab)}
+                    className={`shrink-0 whitespace-nowrap px-3 py-1.5 text-xs font-medium rounded-sm transition-colors cursor-pointer ${
+                      typeFilter === tab
+                        ? 'bg-background text-foreground shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {tab === 'ALL' ? 'All Types' : tab === 'PRIMARY_BANK' ? 'Primary Bank' : 'Next of Kin'}
+                  </button>
+                ))}
+              </div>
+            </HorizontalScrollStrip>
           </div>
 
-          <div className='relative w-full md:w-64'>
+          <div className='relative w-full lg:w-64 shrink-0'>
             <Search className='w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground' />
             <Input
+              aria-label='Search requests by member name or email, or by request ID'
+              title='Search requests by member name or email, or by request ID'
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder='Search member name or email...'
+              placeholder='Search member or email…'
               className='pl-8.5 h-9 text-xs rounded-md'
             />
           </div>
         </CardContent>
       </Card>
 
-      {/* Requests Table */}
-      <Card className='rounded-lg shadow-none border overflow-hidden'>
-        <div className='overflow-x-auto'>
+      {/* Stacked mobile cards */}
+      <div className='space-y-3 md:hidden'>
+        {filteredRequests.length === 0 ? (
+          <Card className='rounded-lg shadow-none border p-8 text-center text-xs text-muted-foreground'>
+            No profile change requests found matching current filters.
+          </Card>
+        ) : (
+          filteredRequests.map((req) => {
+            const isOwnRequest = req.userId === currentAdminId
+            const proposed = req.proposedValue
+            const previous = req.previousValue
+
+            return (
+              <Card key={req.id} className='rounded-lg shadow-none border p-3.5 space-y-2.5 text-xs'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <div className='font-medium text-foreground truncate'>{req.user.name}</div>
+                    <div className='text-[11px] text-muted-foreground truncate'>{req.user.email}</div>
+                    {isOwnRequest && (
+                      <span className='text-[10px] text-amber-600 font-medium'>
+                        (Your Own Request - Review Restricted)
+                      </span>
+                    )}
+                  </div>
+                  {renderStatusBadge(req.status)}
+                </div>
+
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  {renderTypeBadge(req.changeType)}
+                  <span className='text-[11px] text-muted-foreground'>
+                    {new Date(req.submittedAt).toLocaleDateString('en-GB', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </div>
+
+                <div className='rounded-md bg-muted/40 p-2.5 space-y-1'>
+                  {req.changeType === ProfileChangeType.PRIMARY_BANK && (
+                    <>
+                      <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+                        <span className='text-muted-foreground'>
+                          {previous?.bankName ? `${previous.bankName} (${previous.accountNumberMasked})` : 'None'}
+                        </span>
+                        <ArrowRight className='w-3 h-3 text-primary shrink-0' />
+                        <span className='font-medium text-foreground'>
+                          {proposed?.bankName} ({proposed?.accountNumberMasked})
+                        </span>
+                      </div>
+                      {req.requiresNamePolicyOverride && (
+                        <span className='text-[10px] text-error font-medium flex items-center gap-1'>
+                          <AlertTriangle className='w-3 h-3 shrink-0' /> Fails bank name policy (override required)
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {req.changeType === ProfileChangeType.NEXT_OF_KIN && (
+                    <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+                      <span className='text-muted-foreground'>
+                        {previous?.name ? `${previous.name} (${previous.relationship})` : 'New'}
+                      </span>
+                      <ArrowRight className='w-3 h-3 text-primary shrink-0' />
+                      <span className='font-medium text-foreground'>
+                        {proposed?.name} ({proposed?.relationship})
+                      </span>
+                    </div>
+                  )}
+                  {req.changeType === ProfileChangeType.BANK_DETAILS && (
+                    <>
+                      <div className='flex flex-wrap items-center gap-1.5 text-xs'>
+                        <span className='text-muted-foreground'>
+                          {previous?.bankName} ({previous?.accountNumberMasked})
+                        </span>
+                        <ArrowRight className='w-3 h-3 text-primary shrink-0' />
+                        <span className='font-medium text-foreground'>
+                          {proposed?.bankName} ({proposed?.accountNumberMasked})
+                        </span>
+                      </div>
+                      {(req.requiresNamePolicyOverride ||
+                        (proposed?.nameMatch && proposed.nameMatch.isMatch === false)) && (
+                        <span className='text-[10px] text-error font-medium flex items-center gap-1'>
+                          <AlertTriangle className='w-3 h-3 shrink-0' /> Account name does not match member name
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                <div className='flex items-center justify-end gap-2 pt-2 border-t border-border/60'>
+                  {req.status === ProfileChangeStatus.PENDING ? (
+                    <>
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        onClick={() => {
+                          setSelectedRequest(req)
+                          setNameOverrideReason('')
+                          setApproveModalOpen(true)
+                        }}
+                        disabled={isOwnRequest}
+                        className='h-8 px-3 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-500/10 border-emerald-500/30'
+                      >
+                        Approve
+                      </Button>
+                      <Button
+                        size='sm'
+                        variant='outline'
+                        onClick={() => {
+                          setSelectedRequest(req)
+                          setRejectModalOpen(true)
+                        }}
+                        disabled={isOwnRequest}
+                        className='h-8 px-3 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-500/10 border-rose-500/30'
+                      >
+                        Reject
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size='sm'
+                      variant='ghost'
+                      onClick={() => {
+                        setSelectedRequest(req)
+                        setDetailsModalOpen(true)
+                      }}
+                      className='h-8 px-3 text-xs text-muted-foreground hover:text-foreground'
+                    >
+                      Details
+                    </Button>
+                  )}
+                </div>
+              </Card>
+            )
+          })
+        )}
+      </div>
+
+      {/* Desktop Requests Table */}
+      <Card className='hidden md:block rounded-lg shadow-none border overflow-hidden'>
+        <ScrollableTable>
           <table className='w-full text-left text-xs'>
             <thead className='bg-muted/50 border-b text-muted-foreground font-semibold uppercase tracking-wider text-[11px]'>
               <tr>
@@ -600,7 +751,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
               )}
             </tbody>
           </table>
-        </div>
+        </ScrollableTable>
       </Card>
 
       {/* Approve Confirmation Modal */}
@@ -611,7 +762,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
           if (!open) setNameOverrideReason('')
         }}
       >
-        <DialogContent className='sm:max-w-md'>
+        <DialogContent mobileSheet className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2 text-emerald-600'>
               <CheckCircle2 className='w-5 h-5' /> Approve Profile Change
@@ -621,97 +772,99 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
             </DialogDescription>
           </DialogHeader>
 
-          {selectedRequest && (
-            <div className='bg-muted/50 p-3.5 rounded-lg text-xs flex flex-col gap-2 my-2 border'>
-              <div className='flex justify-between'>
-                <span className='text-muted-foreground'>Member:</span>
-                <span className='font-semibold'>{selectedRequest.user.name} ({selectedRequest.user.email})</span>
-              </div>
-              <div className='flex justify-between'>
-                <span className='text-muted-foreground'>Change Type:</span>
-                <span className='font-semibold'>{selectedRequest.changeType}</span>
-              </div>
+          <DialogBody>
+            {selectedRequest && (
+              <div className='bg-muted/50 p-3.5 rounded-lg text-xs flex flex-col gap-2 border'>
+                <div className='flex justify-between gap-2'>
+                  <span className='text-muted-foreground'>Member:</span>
+                  <span className='font-semibold text-right'>{selectedRequest.user.name} ({selectedRequest.user.email})</span>
+                </div>
+                <div className='flex justify-between gap-2'>
+                  <span className='text-muted-foreground'>Change Type:</span>
+                  <span className='font-semibold'>{selectedRequest.changeType}</span>
+                </div>
 
-              {selectedRequest.changeType === ProfileChangeType.PRIMARY_BANK && (
-                <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
-                  <span className='text-muted-foreground font-medium'>New Primary Bank:</span>
-                  <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
-                    <span className='font-mono'>
-                      {selectedRequest.proposedValue?.bankName} — {selectedRequest.proposedValue?.accountNumberMasked}
-                    </span>
-                    {selectedRequest.proposedValue?.accountName && (
-                      <span className='font-semibold uppercase'>
-                        {selectedRequest.proposedValue.accountName}
+                {selectedRequest.changeType === ProfileChangeType.PRIMARY_BANK && (
+                  <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
+                    <span className='text-muted-foreground font-medium'>New Primary Bank:</span>
+                    <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
+                      <span className='font-mono'>
+                        {selectedRequest.proposedValue?.bankName} — {selectedRequest.proposedValue?.accountNumberMasked}
                       </span>
-                    )}
+                      {selectedRequest.proposedValue?.accountName && (
+                        <span className='font-semibold uppercase'>
+                          {selectedRequest.proposedValue.accountName}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {selectedRequest.changeType === ProfileChangeType.BANK_DETAILS && (
-                <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
-                  <span className='text-muted-foreground font-medium'>Current Details:</span>
-                  <div className='bg-background p-2 rounded border text-muted-foreground font-mono'>
-                    {selectedRequest.previousValue?.bankName} — {selectedRequest.previousValue?.accountNumberMasked}
+                {selectedRequest.changeType === ProfileChangeType.BANK_DETAILS && (
+                  <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
+                    <span className='text-muted-foreground font-medium'>Current Details:</span>
+                    <div className='bg-background p-2 rounded border text-muted-foreground font-mono'>
+                      {selectedRequest.previousValue?.bankName} — {selectedRequest.previousValue?.accountNumberMasked}
+                    </div>
+                    <span className='text-muted-foreground font-medium mt-1'>New Details (resolved by bank):</span>
+                    <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
+                      <span className='font-mono'>
+                        {selectedRequest.proposedValue?.bankName} — {selectedRequest.proposedValue?.accountNumberMasked}
+                      </span>
+                      <span className='font-semibold uppercase'>{selectedRequest.proposedValue?.accountName}</span>
+                    </div>
                   </div>
-                  <span className='text-muted-foreground font-medium mt-1'>New Details (resolved by bank):</span>
-                  <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
-                    <span className='font-mono'>
-                      {selectedRequest.proposedValue?.bankName} — {selectedRequest.proposedValue?.accountNumberMasked}
-                    </span>
-                    <span className='font-semibold uppercase'>{selectedRequest.proposedValue?.accountName}</span>
-                  </div>
-                </div>
-              )}
+                )}
 
-              {selectedRequest.changeType === ProfileChangeType.NEXT_OF_KIN && (
-                <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
-                  <span className='text-muted-foreground font-medium'>New Next of Kin:</span>
-                  <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
-                    <span className='font-semibold'>{selectedRequest.proposedValue?.name} ({selectedRequest.proposedValue?.relationship})</span>
-                    <span className='text-muted-foreground'>Phone: {selectedRequest.proposedValue?.phoneNumber}</span>
-                    <span className='text-muted-foreground'>Bank: {selectedRequest.proposedValue?.bankName} ({selectedRequest.proposedValue?.accountNumberMasked})</span>
+                {selectedRequest.changeType === ProfileChangeType.NEXT_OF_KIN && (
+                  <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
+                    <span className='text-muted-foreground font-medium'>New Next of Kin:</span>
+                    <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
+                      <span className='font-semibold'>{selectedRequest.proposedValue?.name} ({selectedRequest.proposedValue?.relationship})</span>
+                      <span className='text-muted-foreground'>Phone: {selectedRequest.proposedValue?.phoneNumber}</span>
+                      <span className='text-muted-foreground'>Bank: {selectedRequest.proposedValue?.bankName} ({selectedRequest.proposedValue?.accountNumberMasked})</span>
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {selectedRequest.requiresNamePolicyOverride && (
-                <div className='mt-2 pt-2 border-t flex flex-col gap-2'>
-                  <div className='rounded-md border border-error/40 bg-error-container/20 p-2.5 text-error flex items-start gap-2'>
-                    <AlertTriangle className='w-4 h-4 shrink-0 mt-0.5' />
+                {selectedRequest.requiresNamePolicyOverride && (
+                  <div className='mt-2 pt-2 border-t flex flex-col gap-2'>
+                    <div className='rounded-md border border-error/40 bg-error-container/20 p-2.5 text-error flex items-start gap-2'>
+                      <AlertTriangle className='w-4 h-4 shrink-0 mt-0.5' />
+                      <div className='space-y-1'>
+                        <p className='font-semibold'>
+                          Bank name-match override required (
+                          {BANK_NAME_POLICY_LABELS[selectedRequest.bankNamePolicy ?? 'PARTIAL']} policy)
+                        </p>
+                        <p className='leading-relaxed'>
+                          {selectedRequest.namePolicyReason ||
+                            'The resolved account name does not match the member’s registered name.'}{' '}
+                          Approving requires a written reason (at least {MIN_NAME_OVERRIDE_REASON_LENGTH}{' '}
+                          characters) and step-up verification.
+                        </p>
+                      </div>
+                    </div>
                     <div className='space-y-1'>
-                      <p className='font-semibold'>
-                        Bank name-match override required (
-                        {BANK_NAME_POLICY_LABELS[selectedRequest.bankNamePolicy ?? 'PARTIAL']} policy)
-                      </p>
-                      <p className='leading-relaxed'>
-                        {selectedRequest.namePolicyReason ||
-                          'The resolved account name does not match the member’s registered name.'}{' '}
-                        Approving requires a written reason (at least {MIN_NAME_OVERRIDE_REASON_LENGTH}{' '}
-                        characters) and step-up verification.
+                      <Label htmlFor='name-override-reason' className='text-xs font-semibold'>
+                        Written override reason
+                      </Label>
+                      <Textarea
+                        id='name-override-reason'
+                        rows={3}
+                        value={nameOverrideReason}
+                        onChange={(e) => setNameOverrideReason(e.target.value)}
+                        placeholder='Explain why this mismatched bank account is verified and approved (min 10 characters)...'
+                        className='text-xs'
+                      />
+                      <p className='text-[11px] text-muted-foreground'>
+                        {nameOverrideReason.trim().length} / {MIN_NAME_OVERRIDE_REASON_LENGTH} characters minimum
                       </p>
                     </div>
                   </div>
-                  <div className='space-y-1'>
-                    <Label htmlFor='name-override-reason' className='text-xs font-semibold'>
-                      Written override reason
-                    </Label>
-                    <Textarea
-                      id='name-override-reason'
-                      rows={3}
-                      value={nameOverrideReason}
-                      onChange={(e) => setNameOverrideReason(e.target.value)}
-                      placeholder='Explain why this mismatched bank account is verified and approved (min 10 characters)...'
-                      className='text-xs'
-                    />
-                    <p className='text-[11px] text-muted-foreground'>
-                      {nameOverrideReason.trim().length} / {MIN_NAME_OVERRIDE_REASON_LENGTH} characters minimum
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            )}
+          </DialogBody>
 
           <DialogFooter className='gap-2 sm:gap-0'>
             <Button
@@ -750,54 +903,68 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
           if (!val) setSelectedRequest(null)
         }}
       >
-        <DialogContent className='sm:max-w-md'>
+        <DialogContent mobileSheet className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2'>
               <FileText className='w-5 h-5' /> Change request details
             </DialogTitle>
             <DialogDescription>Recorded outcome of this profile change request.</DialogDescription>
           </DialogHeader>
-          {selectedRequest && (
-            <div className='bg-muted/50 p-3.5 rounded-lg text-xs flex flex-col gap-2 border'>
-              <div className='flex justify-between gap-2'>
-                <span className='text-muted-foreground'>Member:</span>
-                <span className='font-semibold text-right'>{selectedRequest.user.name}</span>
-              </div>
-              <div className='flex justify-between gap-2'>
-                <span className='text-muted-foreground'>Type:</span>
-                {renderTypeBadge(selectedRequest.changeType)}
-              </div>
-              <div className='flex justify-between gap-2'>
-                <span className='text-muted-foreground'>Status:</span>
-                {renderStatusBadge(selectedRequest.status)}
-              </div>
-              <div className='flex justify-between gap-2'>
-                <span className='text-muted-foreground'>Submitted:</span>
-                <span>{new Date(selectedRequest.submittedAt).toLocaleString('en-GB')}</span>
-              </div>
-              {selectedRequest.reviewedAt && (
+          <DialogBody>
+            {selectedRequest && (
+              <div className='bg-muted/50 p-3.5 rounded-lg text-xs flex flex-col gap-2 border'>
                 <div className='flex justify-between gap-2'>
-                  <span className='text-muted-foreground'>Reviewed:</span>
-                  <span className='text-right'>
-                    {new Date(selectedRequest.reviewedAt).toLocaleString('en-GB')}
-                    {selectedRequest.reviewedBy ? ` by ${selectedRequest.reviewedBy.name}` : ''}
-                  </span>
+                  <span className='text-muted-foreground'>Member:</span>
+                  <span className='font-semibold text-right'>{selectedRequest.user.name}</span>
                 </div>
-              )}
-              {selectedRequest.rejectionReason && (
-                <div className='flex flex-col gap-1 pt-2 border-t'>
-                  <span className='text-muted-foreground'>Rejection reason:</span>
-                  <span className='text-rose-600 dark:text-rose-400'>{selectedRequest.rejectionReason}</span>
+                <div className='flex justify-between gap-2'>
+                  <span className='text-muted-foreground'>Type:</span>
+                  {renderTypeBadge(selectedRequest.changeType)}
                 </div>
-              )}
-            </div>
-          )}
+                <div className='flex justify-between gap-2'>
+                  <span className='text-muted-foreground'>Status:</span>
+                  {renderStatusBadge(selectedRequest.status)}
+                </div>
+                <div className='flex justify-between gap-2'>
+                  <span className='text-muted-foreground'>Submitted:</span>
+                  <span>{new Date(selectedRequest.submittedAt).toLocaleString('en-GB')}</span>
+                </div>
+                {selectedRequest.reviewedAt && (
+                  <div className='flex justify-between gap-2'>
+                    <span className='text-muted-foreground'>Reviewed:</span>
+                    <span className='text-right'>
+                      {new Date(selectedRequest.reviewedAt).toLocaleString('en-GB')}
+                      {selectedRequest.reviewedBy ? ` by ${selectedRequest.reviewedBy.name}` : ''}
+                    </span>
+                  </div>
+                )}
+                {selectedRequest.rejectionReason && (
+                  <div className='flex flex-col gap-1 pt-2 border-t'>
+                    <span className='text-muted-foreground'>Rejection reason:</span>
+                    <span className='text-rose-600 dark:text-rose-400'>{selectedRequest.rejectionReason}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              variant='outline'
+              size='sm'
+              onClick={() => {
+                setDetailsModalOpen(false)
+                setSelectedRequest(null)
+              }}
+            >
+              Close
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Reject Reason Modal */}
       <Dialog open={rejectModalOpen} onOpenChange={setRejectModalOpen}>
-        <DialogContent className='sm:max-w-md'>
+        <DialogContent mobileSheet className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2 text-rose-600'>
               <AlertTriangle className='w-5 h-5' /> Reject Profile Change
@@ -807,19 +974,21 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
             </DialogDescription>
           </DialogHeader>
 
-          <div className='flex flex-col gap-2 my-2'>
-            <Label htmlFor='rejectReason' className='text-xs font-semibold'>
-              Rejection Reason <span className='text-rose-500'>*</span>
-            </Label>
-            <Textarea
-              id='rejectReason'
-              value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
-              placeholder='e.g., Name on bank account does not match registered profile identity; contact proof invalid.'
-              rows={3}
-              className='text-xs'
-            />
-          </div>
+          <DialogBody>
+            <div className='flex flex-col gap-2'>
+              <Label htmlFor='rejectReason' className='text-xs font-semibold'>
+                Rejection Reason <span className='text-rose-500'>*</span>
+              </Label>
+              <Textarea
+                id='rejectReason'
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder='e.g., Name on bank account does not match registered profile identity; contact proof invalid.'
+                rows={3}
+                className='text-xs'
+              />
+            </div>
+          </DialogBody>
 
           <DialogFooter className='gap-2 sm:gap-0'>
             <Button

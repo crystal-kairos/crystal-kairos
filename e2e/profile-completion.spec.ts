@@ -72,7 +72,7 @@ test.describe('Member profile completion and profile-change approval', () => {
     await withRoleSession(browser, E2E_STAFF.admin1, async (adminPage) => {
       await adminPage.goto('/admin/profile-changes')
       await expect(adminPage.getByRole('heading', { name: 'Profile Change Review Queue' })).toBeVisible()
-      await adminPage.getByPlaceholder('Search member name or email...').first().fill(E2E_MEMBERS.profile.email)
+      await adminPage.getByPlaceholder('Search member or email…').first().fill(E2E_MEMBERS.profile.email)
 
       const row = adminPage.locator('tr', { hasText: 'Ade Wale' }).first()
       await expect(row).toBeVisible({ timeout: 15_000 })
@@ -110,7 +110,7 @@ test.describe('Member profile completion and profile-change approval', () => {
     const rejectionReason = 'Phone number could not be verified with member.'
     await withRoleSession(browser, E2E_STAFF.admin1, async (adminPage) => {
       await adminPage.goto('/admin/profile-changes')
-      await adminPage.getByPlaceholder('Search member name or email...').first().fill(E2E_MEMBERS.profile.email)
+      await adminPage.getByPlaceholder('Search member or email…').first().fill(E2E_MEMBERS.profile.email)
       const row = adminPage.locator('tr', { hasText: 'Ade Wale' }).first()
       await expect(row).toBeVisible({ timeout: 15_000 })
       await row.getByRole('button', { name: 'Reject' }).click()

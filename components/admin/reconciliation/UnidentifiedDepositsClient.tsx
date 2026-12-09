@@ -9,12 +9,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -282,112 +285,187 @@ export function UnidentifiedDepositsClient({ filter, page, pageSize, total, rows
         )}
       </div>
 
-      <div className='flex flex-wrap gap-2'>
+      <HorizontalScrollStrip activeKey={filter} as='nav' aria-label='Filter unidentified deposits'>
         {FILTERS.map((f) => (
           <Link
             key={f.id}
             href={href(f.id)}
+            aria-current={f.id === filter ? 'page' : undefined}
             className={cn(
-              'rounded-full border px-3 py-1 text-xs font-semibold',
+              'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold',
               f.id === filter ? 'bg-primary text-on-primary border-primary' : 'hover:bg-muted',
             )}
           >
             {f.label}
           </Link>
         ))}
+      </HorizontalScrollStrip>
+
+      {/* Mobile stacked cards */}
+      <div className='md:hidden space-y-2.5'>
+        {rows.length === 0 ? (
+          <Card className='shadow-none p-6 text-sm text-muted-foreground'>Nothing here.</Card>
+        ) : (
+          rows.map((r) => (
+            <Card key={r.id} className='shadow-none p-3.5 space-y-2 text-xs'>
+              <div className='flex items-start justify-between gap-2'>
+                <div className='min-w-0'>
+                  <p className='font-mono font-semibold text-primary'>{r.depositNumber}</p>
+                  <p className='text-muted-foreground'>
+                    Arrived {r.valueDate}
+                    {r.status === 'UNMATCHED' && ` · ${r.ageDays}d in suspense`}
+                  </p>
+                </div>
+                <div className='text-right shrink-0'>
+                  <p className='font-mono font-bold text-sm text-primary'>{formatCurrency(Number(r.amount))}</p>
+                  <span className={cn('inline-block mt-0.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLE[r.status])}>
+                    {STATUS_LABEL[r.status]}
+                  </span>
+                </div>
+              </div>
+
+              <div className='space-y-0.5 text-muted-foreground'>
+                <p className='font-mono text-foreground break-all'>Ref: {r.bankReference}</p>
+                {r.senderName && <p className='text-foreground'>{r.senderName}</p>}
+                {r.narration && <p>{r.narration}</p>}
+                <p>
+                  Recorded by {r.recordedBy} ·{' '}
+                  <a className='underline text-primary' href={`/api/files/${r.evidenceFileId}`} target='_blank' rel='noreferrer'>
+                    evidence
+                  </a>
+                </p>
+                {r.memberName && (
+                  <p className='text-foreground'>
+                    {r.memberName}
+                    {r.membershipNumber && <span className='text-muted-foreground'> · {r.membershipNumber}</span>}
+                  </p>
+                )}
+                {r.paymentNumber && (
+                  <p>
+                    {r.paymentNumber}
+                    {r.submissionNumber && ` · receipt ${r.submissionNumber}`}
+                  </p>
+                )}
+                {r.refund && (
+                  <p>
+                    Refunded to {r.refund.recipientName} · {r.refund.bankName} {r.refund.accountNumberMasked} · {r.refund.valueDate}
+                  </p>
+                )}
+                {r.resolutionReason && <p>Reason: {r.resolutionReason}</p>}
+              </div>
+
+              {r.status === 'UNMATCHED' && (
+                <div className='flex flex-wrap gap-2 pt-2 border-t border-outline-variant/15'>
+                  <Button size='sm' disabled={isPending} onClick={() => open({ kind: 'match', row: r })}>
+                    <Link2 className='w-3.5 h-3.5 mr-1' /> Match receipt
+                  </Button>
+                  <Button size='sm' variant='outline' disabled={isPending} onClick={() => open({ kind: 'assign', row: r })}>
+                    <UserCheck className='w-3.5 h-3.5 mr-1' /> Assign
+                  </Button>
+                  <Button size='sm' variant='outline' disabled={isPending} onClick={() => open({ kind: 'refund', row: r })}>
+                    <Undo2 className='w-3.5 h-3.5 mr-1' /> Refund
+                  </Button>
+                </div>
+              )}
+            </Card>
+          ))
+        )}
       </div>
 
-      <Card className='shadow-none'>
-        <CardContent className='p-0 overflow-x-auto'>
+      {/* Desktop table */}
+      <Card className='hidden md:block shadow-none overflow-hidden'>
+        <CardContent className='p-0'>
           {rows.length === 0 ? (
             <p className='p-6 text-sm text-muted-foreground'>Nothing here.</p>
           ) : (
-            <table className='w-full text-sm'>
-              <thead className='text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b'>
-                <tr>
-                  <th className='px-4 py-2'>Deposit</th>
-                  <th className='px-4 py-2 text-right'>Amount</th>
-                  <th className='px-4 py-2'>From the statement</th>
-                  <th className='px-4 py-2'>Status</th>
-                  <th className='px-4 py-2 text-right'>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id} className='border-b last:border-0 align-top'>
-                    <td className='px-4 py-3'>
-                      <p className='font-mono text-xs'>{r.depositNumber}</p>
-                      <p className='text-xs text-muted-foreground'>
-                        Arrived {r.valueDate}
-                        {r.status === 'UNMATCHED' && ` · ${r.ageDays}d in suspense`}
-                      </p>
-                      <p className='text-xs text-muted-foreground'>Recorded by {r.recordedBy}</p>
-                    </td>
-                    <td className='px-4 py-3 text-right font-mono'>{formatCurrency(Number(r.amount))}</td>
-                    <td className='px-4 py-3'>
-                      <p className='font-mono text-xs'>{r.bankReference}</p>
-                      {r.senderName && <p className='text-xs'>{r.senderName}</p>}
-                      {r.narration && <p className='text-xs text-muted-foreground'>{r.narration}</p>}
-                      <a className='text-xs underline' href={`/api/files/${r.evidenceFileId}`} target='_blank' rel='noreferrer'>
-                        evidence
-                      </a>
-                    </td>
-                    <td className='px-4 py-3'>
-                      <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLE[r.status])}>
-                        {STATUS_LABEL[r.status]}
-                      </span>
-                      {r.memberName && (
-                        <p className='text-xs mt-1'>
-                          {r.memberName}
-                          {r.membershipNumber && <span className='text-muted-foreground'> · {r.membershipNumber}</span>}
-                        </p>
-                      )}
-                      {r.paymentNumber && (
-                        <p className='text-xs text-muted-foreground'>
-                          {r.paymentNumber}
-                          {r.submissionNumber && ` · receipt ${r.submissionNumber}`}
-                        </p>
-                      )}
-                      {r.refund && (
-                        <p className='text-xs text-muted-foreground mt-1'>
-                          To {r.refund.recipientName} · {r.refund.bankName} {r.refund.accountNumberMasked} · {r.refund.valueDate} · ref{' '}
-                          {r.refund.bankReference}
-                          {r.refund.evidenceFileId && (
-                            <>
-                              {' · '}
-                              <a className='underline' href={`/api/files/${r.refund.evidenceFileId}`} target='_blank' rel='noreferrer'>
-                                evidence
-                              </a>
-                            </>
-                          )}
-                        </p>
-                      )}
-                      {r.resolutionReason && <p className='text-xs text-muted-foreground mt-1'>Reason: {r.resolutionReason}</p>}
-                    </td>
-                    <td className='px-4 py-3'>
-                      {r.status === 'UNMATCHED' && (
-                        <div className='flex flex-wrap justify-end gap-2'>
-                          <Button size='sm' disabled={isPending} onClick={() => open({ kind: 'match', row: r })}>
-                            <Link2 className='w-3.5 h-3.5 mr-1' /> Match receipt
-                          </Button>
-                          <Button size='sm' variant='outline' disabled={isPending} onClick={() => open({ kind: 'assign', row: r })}>
-                            <UserCheck className='w-3.5 h-3.5 mr-1' /> Assign
-                          </Button>
-                          <Button size='sm' variant='outline' disabled={isPending} onClick={() => open({ kind: 'refund', row: r })}>
-                            <Undo2 className='w-3.5 h-3.5 mr-1' /> Refund
-                          </Button>
-                        </div>
-                      )}
-                    </td>
+            <ScrollableTable>
+              <table className='w-full text-sm'>
+                <thead className='text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b'>
+                  <tr>
+                    <th className='px-4 py-2'>Deposit</th>
+                    <th className='px-4 py-2 text-right'>Amount</th>
+                    <th className='px-4 py-2'>From the statement</th>
+                    <th className='px-4 py-2'>Status</th>
+                    <th className='px-4 py-2 text-right'>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.id} className='border-b last:border-0 align-top'>
+                      <td className='px-4 py-3'>
+                        <p className='font-mono text-xs'>{r.depositNumber}</p>
+                        <p className='text-xs text-muted-foreground'>
+                          Arrived {r.valueDate}
+                          {r.status === 'UNMATCHED' && ` · ${r.ageDays}d in suspense`}
+                        </p>
+                        <p className='text-xs text-muted-foreground'>Recorded by {r.recordedBy}</p>
+                      </td>
+                      <td className='px-4 py-3 text-right font-mono'>{formatCurrency(Number(r.amount))}</td>
+                      <td className='px-4 py-3'>
+                        <p className='font-mono text-xs'>{r.bankReference}</p>
+                        {r.senderName && <p className='text-xs'>{r.senderName}</p>}
+                        {r.narration && <p className='text-xs text-muted-foreground'>{r.narration}</p>}
+                        <a className='text-xs underline' href={`/api/files/${r.evidenceFileId}`} target='_blank' rel='noreferrer'>
+                          evidence
+                        </a>
+                      </td>
+                      <td className='px-4 py-3'>
+                        <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLE[r.status])}>
+                          {STATUS_LABEL[r.status]}
+                        </span>
+                        {r.memberName && (
+                          <p className='text-xs mt-1'>
+                            {r.memberName}
+                            {r.membershipNumber && <span className='text-muted-foreground'> · {r.membershipNumber}</span>}
+                          </p>
+                        )}
+                        {r.paymentNumber && (
+                          <p className='text-xs text-muted-foreground'>
+                            {r.paymentNumber}
+                            {r.submissionNumber && ` · receipt ${r.submissionNumber}`}
+                          </p>
+                        )}
+                        {r.refund && (
+                          <p className='text-xs text-muted-foreground mt-1'>
+                            To {r.refund.recipientName} · {r.refund.bankName} {r.refund.accountNumberMasked} · {r.refund.valueDate} · ref{' '}
+                            {r.refund.bankReference}
+                            {r.refund.evidenceFileId && (
+                              <>
+                                {' · '}
+                                <a className='underline' href={`/api/files/${r.refund.evidenceFileId}`} target='_blank' rel='noreferrer'>
+                                  evidence
+                                </a>
+                              </>
+                            )}
+                          </p>
+                        )}
+                        {r.resolutionReason && <p className='text-xs text-muted-foreground mt-1'>Reason: {r.resolutionReason}</p>}
+                      </td>
+                      <td className='px-4 py-3'>
+                        {r.status === 'UNMATCHED' && (
+                          <div className='flex flex-wrap justify-end gap-2'>
+                            <Button size='sm' disabled={isPending} onClick={() => open({ kind: 'match', row: r })}>
+                              <Link2 className='w-3.5 h-3.5 mr-1' /> Match receipt
+                            </Button>
+                            <Button size='sm' variant='outline' disabled={isPending} onClick={() => open({ kind: 'assign', row: r })}>
+                              <UserCheck className='w-3.5 h-3.5 mr-1' /> Assign
+                            </Button>
+                            <Button size='sm' variant='outline' disabled={isPending} onClick={() => open({ kind: 'refund', row: r })}>
+                              <Undo2 className='w-3.5 h-3.5 mr-1' /> Refund
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </ScrollableTable>
           )}
         </CardContent>
       </Card>
 
-      <div className='flex items-center justify-between text-xs text-muted-foreground'>
+      <div className='flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground'>
         <span>
           {total} deposit(s) · page {page} of {lastPage}
         </span>
@@ -402,7 +480,7 @@ export function UnidentifiedDepositsClient({ filter, page, pageSize, total, rows
       </div>
 
       <Dialog open={!!dialog} onOpenChange={(o) => !o && !isPending && setDialog(null)}>
-        <DialogContent className='max-h-[90vh] overflow-y-auto'>
+        <DialogContent mobileSheet className='sm:max-w-lg'>
           {dialog && (
             <>
               <DialogHeader>
@@ -419,179 +497,181 @@ export function UnidentifiedDepositsClient({ filter, page, pageSize, total, rows
                 </DialogDescription>
               </DialogHeader>
 
-              {dialog.kind === 'record' && (
-                <div className='flex flex-col gap-3'>
-                  <div className='grid grid-cols-2 gap-3'>
-                    <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='ud-amount'>Amount (₦)</Label>
-                      <Input id='ud-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <DialogBody>
+                {dialog.kind === 'record' && (
+                  <div className='flex flex-col gap-3'>
+                    <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='ud-amount'>Amount (₦)</Label>
+                        <Input id='ud-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+                      </div>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='ud-date'>Date on statement</Label>
+                        <Input id='ud-date' type='date' max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
+                      </div>
                     </div>
                     <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='ud-date'>Date on statement</Label>
-                      <Input id='ud-date' type='date' max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
+                      <Label htmlFor='ud-ref'>Bank reference</Label>
+                      <Input id='ud-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
+                    </div>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='ud-sender'>Sender name (if shown)</Label>
+                      <Input id='ud-sender' value={senderName} onChange={(e) => setSenderName(e.target.value)} />
+                    </div>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='ud-narr'>Narration (if shown)</Label>
+                      <Input id='ud-narr' value={narration} onChange={(e) => setNarration(e.target.value)} />
+                    </div>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='ud-ev'>Evidence (statement extract, image or PDF)</Label>
+                      <Input id='ud-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
                     </div>
                   </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='ud-ref'>Bank reference</Label>
-                    <Input id='ud-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
-                  </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='ud-sender'>Sender name (if shown)</Label>
-                    <Input id='ud-sender' value={senderName} onChange={(e) => setSenderName(e.target.value)} />
-                  </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='ud-narr'>Narration (if shown)</Label>
-                    <Input id='ud-narr' value={narration} onChange={(e) => setNarration(e.target.value)} />
-                  </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='ud-ev'>Evidence (statement extract, image or PDF)</Label>
-                    <Input id='ud-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
-                  </div>
-                </div>
-              )}
+                )}
 
-              {dialog.kind === 'assign' && (
-                <div className='flex flex-col gap-3'>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='ud-member'>Member (name, email or membership number)</Label>
-                    <div className='relative'>
-                      <Search className='w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground' />
-                      <Input id='ud-member' className='pl-8' value={memberQuery} onChange={(e) => setMemberQuery(e.target.value)} />
+                {dialog.kind === 'assign' && (
+                  <div className='flex flex-col gap-3'>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='ud-member'>Member (name, email or membership number)</Label>
+                      <div className='relative'>
+                        <Search className='w-4 h-4 absolute left-2.5 top-2.5 text-muted-foreground' />
+                        <Input id='ud-member' className='pl-8' placeholder='Search member…' value={memberQuery} onChange={(e) => setMemberQuery(e.target.value)} />
+                      </div>
                     </div>
+                    {visibleMembers.length > 0 && (
+                      <div className='flex flex-col gap-1 max-h-48 overflow-y-auto rounded-md border p-1'>
+                        {visibleMembers.map((m) => (
+                          <button
+                            key={m.id}
+                            type='button'
+                            onClick={() => {
+                              setMemberId(m.id)
+                              setTarget('WALLET')
+                            }}
+                            className={cn(
+                              'text-left rounded px-2 py-1.5 text-sm hover:bg-muted',
+                              memberId === m.id && 'bg-primary/10 font-semibold',
+                            )}
+                          >
+                            {m.name}
+                            {m.membershipNumber && <span className='text-muted-foreground'> · {m.membershipNumber}</span>}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {selectedMember && (
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='ud-target'>Pay into</Label>
+                        <select
+                          id='ud-target'
+                          className='h-9 rounded-md border bg-background px-2 text-base md:text-sm'
+                          value={target}
+                          onChange={(e) => setTarget(e.target.value)}
+                        >
+                          <option value='WALLET'>Wallet (applied to due payments automatically)</option>
+                          {selectedMember.targets.map((t) => (
+                            <option key={t.id} value={`${t.type}:${t.id}`}>
+                              {t.label}
+                            </option>
+                          ))}
+                        </select>
+                        <p className='text-xs text-muted-foreground'>
+                          The whole deposit is credited on {dialog.row.valueDate}. What the chosen item does not need goes to
+                          the member&apos;s wallet.
+                        </p>
+                      </div>
+                    )}
                   </div>
-                  {visibleMembers.length > 0 && (
-                    <div className='flex flex-col gap-1 max-h-48 overflow-y-auto rounded-md border p-1'>
-                      {visibleMembers.map((m) => (
+                )}
+
+                {dialog.kind === 'match' && (
+                  <div className='flex flex-col gap-2'>
+                    {suggestions === null ? (
+                      <p className='text-sm text-muted-foreground'>Looking for pending receipts…</p>
+                    ) : suggestions.length === 0 ? (
+                      <p className='text-sm text-muted-foreground'>
+                        No pending receipt has the same reference, or the same amount within a few days. Assign the deposit
+                        instead.
+                      </p>
+                    ) : (
+                      suggestions.map((s) => (
                         <button
-                          key={m.id}
+                          key={s.submissionId}
                           type='button'
-                          onClick={() => {
-                            setMemberId(m.id)
-                            setTarget('WALLET')
-                          }}
+                          onClick={() => setSubmissionId(s.submissionId)}
                           className={cn(
-                            'text-left rounded px-2 py-1.5 text-sm hover:bg-muted',
-                            memberId === m.id && 'bg-primary/10 font-semibold',
+                            'text-left rounded-md border px-3 py-2 text-sm hover:bg-muted',
+                            submissionId === s.submissionId && 'border-primary bg-primary/10',
                           )}
                         >
-                          {m.name}
-                          {m.membershipNumber && <span className='text-muted-foreground'> · {m.membershipNumber}</span>}
+                          <p className='font-semibold'>
+                            {s.memberName}
+                            {s.membershipNumber && <span className='text-muted-foreground font-normal'> · {s.membershipNumber}</span>}
+                          </p>
+                          <p className='text-xs text-muted-foreground'>
+                            {s.submissionNumber} · claims {formatCurrency(Number(s.claimedAmount))} paid {s.paidOn} · ref{' '}
+                            {s.bankReference ?? '—'}
+                          </p>
+                          <p className='text-xs'>
+                            {s.sameReference && <span className='mr-2 text-emerald-700 dark:text-emerald-400'>same reference</span>}
+                            {s.sameAmount ? (
+                              <span className='mr-2 text-emerald-700 dark:text-emerald-400'>same amount</span>
+                            ) : (
+                              <span className='mr-2 text-amber-700 dark:text-amber-400'>different amount</span>
+                            )}
+                            {s.dayGap > 0 && <span className='text-muted-foreground'>{s.dayGap} day(s) apart</span>}
+                          </p>
                         </button>
-                      ))}
-                    </div>
-                  )}
-                  {selectedMember && (
-                    <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='ud-target'>Pay into</Label>
-                      <select
-                        id='ud-target'
-                        className='h-9 rounded-md border bg-background px-2 text-sm'
-                        value={target}
-                        onChange={(e) => setTarget(e.target.value)}
-                      >
-                        <option value='WALLET'>Wallet (applied to due payments automatically)</option>
-                        {selectedMember.targets.map((t) => (
-                          <option key={t.id} value={`${t.type}:${t.id}`}>
-                            {t.label}
-                          </option>
-                        ))}
-                      </select>
-                      <p className='text-xs text-muted-foreground'>
-                        The whole deposit is credited on {dialog.row.valueDate}. What the chosen item does not need goes to
-                        the member&apos;s wallet.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {dialog.kind === 'match' && (
-                <div className='flex flex-col gap-2'>
-                  {suggestions === null ? (
-                    <p className='text-sm text-muted-foreground'>Looking for pending receipts…</p>
-                  ) : suggestions.length === 0 ? (
-                    <p className='text-sm text-muted-foreground'>
-                      No pending receipt has the same reference, or the same amount within a few days. Assign the deposit
-                      instead.
+                      ))
+                    )}
+                    <p className='text-xs text-muted-foreground'>
+                      The receipt is confirmed for the deposit amount ({formatCurrency(Number(dialog.row.amount))}) on the date
+                      the money arrived. No new cash is added.
                     </p>
-                  ) : (
-                    suggestions.map((s) => (
-                      <button
-                        key={s.submissionId}
-                        type='button'
-                        onClick={() => setSubmissionId(s.submissionId)}
-                        className={cn(
-                          'text-left rounded-md border px-3 py-2 text-sm hover:bg-muted',
-                          submissionId === s.submissionId && 'border-primary bg-primary/10',
-                        )}
-                      >
-                        <p className='font-semibold'>
-                          {s.memberName}
-                          {s.membershipNumber && <span className='text-muted-foreground font-normal'> · {s.membershipNumber}</span>}
-                        </p>
-                        <p className='text-xs text-muted-foreground'>
-                          {s.submissionNumber} · claims {formatCurrency(Number(s.claimedAmount))} paid {s.paidOn} · ref{' '}
-                          {s.bankReference ?? '—'}
-                        </p>
-                        <p className='text-xs'>
-                          {s.sameReference && <span className='mr-2 text-emerald-700 dark:text-emerald-400'>same reference</span>}
-                          {s.sameAmount ? (
-                            <span className='mr-2 text-emerald-700 dark:text-emerald-400'>same amount</span>
-                          ) : (
-                            <span className='mr-2 text-amber-700 dark:text-amber-400'>different amount</span>
-                          )}
-                          {s.dayGap > 0 && <span className='text-muted-foreground'>{s.dayGap} day(s) apart</span>}
-                        </p>
-                      </button>
-                    ))
-                  )}
-                  <p className='text-xs text-muted-foreground'>
-                    The receipt is confirmed for the deposit amount ({formatCurrency(Number(dialog.row.amount))}) on the date
-                    the money arrived. No new cash is added.
-                  </p>
-                </div>
-              )}
+                  </div>
+                )}
 
-              {dialog.kind === 'refund' && (
-                <div className='flex flex-col gap-3'>
-                  <p className='text-sm text-muted-foreground'>
-                    Transfer the money back offline first, then record it here. You will be asked to confirm it is you.
-                  </p>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='rf-name'>Account name</Label>
-                    <Input id='rf-name' value={recipientName} onChange={(e) => setRecipientName(e.target.value)} />
-                  </div>
-                  <div className='grid grid-cols-2 gap-3'>
+                {dialog.kind === 'refund' && (
+                  <div className='flex flex-col gap-3'>
+                    <p className='text-sm text-muted-foreground'>
+                      Transfer the money back offline first, then record it here. You will be asked to confirm it is you.
+                    </p>
                     <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='rf-bank'>Bank</Label>
-                      <Input id='rf-bank' value={bankName} onChange={(e) => setBankName(e.target.value)} />
+                      <Label htmlFor='rf-name'>Account name</Label>
+                      <Input id='rf-name' value={recipientName} onChange={(e) => setRecipientName(e.target.value)} />
+                    </div>
+                    <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='rf-bank'>Bank</Label>
+                        <Input id='rf-bank' value={bankName} onChange={(e) => setBankName(e.target.value)} />
+                      </div>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='rf-acct'>Account number</Label>
+                        <Input id='rf-acct' inputMode='numeric' maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
+                      </div>
+                    </div>
+                    <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='rf-date'>Transfer date</Label>
+                        <Input id='rf-date' type='date' min={dialog.row.valueDate} max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
+                      </div>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='rf-ref'>Transfer reference</Label>
+                        <Input id='rf-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
+                      </div>
                     </div>
                     <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='rf-acct'>Account number</Label>
-                      <Input id='rf-acct' inputMode='numeric' maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} />
+                      <Label htmlFor='rf-ev'>Transfer evidence (image or PDF)</Label>
+                      <Input id='rf-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
                     </div>
                   </div>
-                  <div className='grid grid-cols-2 gap-3'>
-                    <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='rf-date'>Transfer date</Label>
-                      <Input id='rf-date' type='date' min={dialog.row.valueDate} max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
-                    </div>
-                    <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='rf-ref'>Transfer reference</Label>
-                      <Input id='rf-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
-                    </div>
-                  </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='rf-ev'>Transfer evidence (image or PDF)</Label>
-                    <Input id='rf-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
-                  </div>
-                </div>
-              )}
+                )}
 
-              <div className='flex flex-col gap-1.5'>
-                <Label htmlFor='ud-reason'>Reason (kept in the audit log)</Label>
-                <Textarea id='ud-reason' rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-              </div>
+                <div className='flex flex-col gap-1.5'>
+                  <Label htmlFor='ud-reason'>Reason (kept in the audit log)</Label>
+                  <Textarea id='ud-reason' rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </div>
+              </DialogBody>
 
               <DialogFooter>
                 <Button variant='outline' onClick={() => setDialog(null)} disabled={isPending}>

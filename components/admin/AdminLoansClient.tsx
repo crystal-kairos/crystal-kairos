@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
 import { Input } from '@/components/ui/input'
 import { LinkPager } from '@/components/molecules/LinkPager'
 
@@ -91,7 +92,7 @@ export const AdminLoansClient = ({
   const filteredLoans = loans
 
   return (
-    <div className="flex flex-col gap-6 max-w-6xl mx-auto py-6">
+    <div className="flex flex-col gap-6 max-w-6xl mx-auto py-2 sm:py-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -110,20 +111,20 @@ export const AdminLoansClient = ({
       </div>
 
       {/* Summary stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {[
           { label: 'Total Requests', value: counts.all, icon: FileText },
           { label: 'Active Loans', value: counts.active, icon: TrendingUp },
           { label: 'Pending Approval', value: counts.pending, icon: Clock },
         ].map(({ label, value, icon: Icon }) => (
           <Card key={label} className="bg-surface-container shadow-none border-0 rounded-xl">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <Icon className="w-5 h-5" />
+            <CardContent className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-xl font-bold text-primary font-mono">{value}</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">{label}</p>
+              <div className="min-w-0">
+                <p className="text-lg sm:text-xl font-bold text-primary font-mono leading-tight">{value}</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold leading-tight mt-0.5">{label}</p>
               </div>
             </CardContent>
           </Card>
@@ -131,14 +132,20 @@ export const AdminLoansClient = ({
       </div>
 
       {/* Filters and Search */}
-      <div className="flex flex-col sm:flex-row justify-between gap-4 items-center bg-surface-container/50 p-2 rounded-xl border border-outline-variant/20">
-        <div className="flex gap-1 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0 scrollbar-none">
+      <div className="flex flex-col sm:flex-row justify-between gap-3 items-stretch sm:items-center bg-surface-container/50 p-2 rounded-xl border border-outline-variant/20">
+        <HorizontalScrollStrip
+          activeKey={statusFilter}
+          as="nav"
+          aria-label="Filter loans by status"
+          className="sm:flex-1"
+          contentClassName="gap-1 pb-0"
+        >
           {['ALL', 'PENDING', 'APPROVED', 'AWAITING_RECONSENT', 'ACCEPTED', 'ACTIVE', 'OVERDUE', 'COMPLETED', 'REJECTED'].map((status) => (
             <Link
               key={status}
               href={loansHref(status, search)}
               aria-current={statusFilter === status ? 'page' : undefined}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors shrink-0 ${
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors shrink-0 ${
                 statusFilter === status
                   ? 'bg-primary text-on-primary'
                   : 'text-muted-foreground hover:bg-outline-variant/20'
@@ -147,16 +154,17 @@ export const AdminLoansClient = ({
               {status === 'ALL' ? 'All' : loanStatusLabel(status)}
             </Link>
           ))}
-        </div>
+        </HorizontalScrollStrip>
 
-        <form action="/admin/loans" method="get" role="search" className="relative w-full sm:w-64">
+        <form action="/admin/loans" method="get" role="search" className="relative w-full sm:w-64 shrink-0">
           {statusFilter !== 'ALL' ? <input type="hidden" name="status" value={statusFilter} /> : null}
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             name="q"
-            aria-label="Search loans by member"
-            placeholder="Search name, email or member no. and press Enter"
-            className="pl-9 h-9 text-xs rounded-lg border-outline-variant/50 focus-visible:ring-primary/20"
+            aria-label="Search loans by member name, email or membership number, then press Enter"
+            title="Search loans by member name, email or membership number, then press Enter"
+            placeholder="Search member or ID…"
+            className="pl-9 h-9 text-sm rounded-lg border-outline-variant/50 focus-visible:ring-primary/20"
             defaultValue={search}
             maxLength={100}
           />

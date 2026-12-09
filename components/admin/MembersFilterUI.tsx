@@ -135,7 +135,8 @@ const MembersFilterUI = ({
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('table.filters.search.placeholder')}
           className='placeholder:text-xs'
-          aria-label={t('table.filters.search.placeholder')}
+          aria-label={t('table.filters.search.label')}
+          title={t('table.filters.search.label')}
         />
         <InputGroupAddon>
           <SearchIcon />

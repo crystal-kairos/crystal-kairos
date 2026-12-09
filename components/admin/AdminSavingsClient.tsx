@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,
@@ -30,6 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
 import { RateSummary } from '@/components/savings/RateSummary'
 import type { SavingsRateSummary } from '@/lib/domain/rate-policy'
 import { useState, useTransition } from 'react'
@@ -163,7 +165,13 @@ export const AdminSavingsClient = ({
         <TabsContent value='user-savings' className='mt-6'>
           <Card className='border border-outline-variant/30 shadow-none p-4 rounded-xl'>
             <div className='flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4'>
-              <div className='flex gap-1 overflow-x-auto pb-1 scrollbar-none'>
+              <HorizontalScrollStrip
+                activeKey={statusFilter}
+                as='nav'
+                aria-label='Filter savings plans by status'
+                className='lg:flex-1'
+                contentClassName='gap-1'
+              >
                 {PLAN_STATUS_FILTERS.map((status) => (
                   <Link
                     key={status}
@@ -176,19 +184,20 @@ export const AdminSavingsClient = ({
                     {status === 'ALL' ? 'All' : status.replace('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())}
                   </Link>
                 ))}
-              </div>
+              </HorizontalScrollStrip>
               <form
                 action='/admin/savings'
                 method='get'
                 role='search'
-                className='flex items-center gap-2 bg-surface-container/50 px-3 py-2 rounded-lg max-w-sm w-full border border-outline-variant/30 focus-within:ring-2 focus-within:ring-primary/20 transition-all'
+                className='flex items-center gap-2 bg-surface-container/50 px-3 py-2 rounded-lg lg:max-w-sm w-full border border-outline-variant/30 focus-within:ring-2 focus-within:ring-primary/20 transition-all shrink-0'
               >
                 {statusFilter !== 'ALL' ? <input type='hidden' name='status' value={statusFilter} /> : null}
                 <Search className='w-4 h-4 text-muted-foreground shrink-0' />
                 <Input
                   name='q'
-                  aria-label='Search savings plans'
-                  placeholder='Search member name, email or type, then press Enter'
+                  aria-label='Search savings plans by member name, email or username, or by plan type, then press Enter'
+                  title='Search savings plans by member name, email or username, or by plan type, then press Enter'
+                  placeholder='Search member or plan…'
                   defaultValue={search}
                   maxLength={100}
                   className='border-0 bg-transparent shadow-none h-8 p-0 focus-visible:ring-0 placeholder:text-muted-foreground text-sm'
@@ -201,7 +210,51 @@ export const AdminSavingsClient = ({
               </p>
             ) : null}
 
-            <div className='rounded-md border border-outline-variant/30 overflow-hidden'>
+            {/* Mobile stacked cards */}
+            <div className='md:hidden space-y-2.5'>
+              {filteredUserSavings.length === 0 ? (
+                <div className='rounded-md border border-dashed py-8 px-4 text-center text-sm text-muted-foreground'>
+                  No user savings found.
+                </div>
+              ) : (
+                filteredUserSavings.map((savings) => (
+                  <div
+                    key={savings.id}
+                    className='rounded-lg border border-outline-variant/25 bg-surface-container-lowest p-3.5 space-y-2 text-xs'
+                  >
+                    <div className='flex items-start justify-between gap-2'>
+                      <div className='min-w-0'>
+                        <p className='font-bold text-primary text-sm truncate'>{savings.user.name}</p>
+                        <p className='text-muted-foreground truncate'>{savings.user.email}</p>
+                      </div>
+                      <div className='shrink-0'>
+                        <SavingsStatusBadge kind='plan' status={savings.status} />
+                      </div>
+                    </div>
+                    <div className='flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/15'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <span className='px-2 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider'>
+                          {savings.savingsType}
+                        </span>
+                        <span className='font-mono font-semibold text-sm text-foreground'>
+                          {formatCurrency(savings.currentBalance)}
+                        </span>
+                        <span className='font-mono text-success'>
+                          {savings.ratePercentSnapshot}% / {savings.durationMonths} mo
+                        </span>
+                      </div>
+                      <Button variant='outline' size='sm' className='h-8 text-xs shrink-0' asChild>
+                        <Link href={`/admin/savings/accounts/${savings.id}`}>
+                          <Eye className='w-3.5 h-3.5 mr-1' /> View
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className='hidden md:block rounded-md border border-outline-variant/30 overflow-hidden'>
               <Table>
                 <TableHeader className='bg-surface-container/30'>
                   <TableRow className='hover:bg-transparent'>
@@ -393,17 +446,19 @@ export const AdminSavingsClient = ({
           if (!open && !isToggling) setConfirmDeactivate(null)
         }}
       >
-        <DialogContent showCloseButton={!isToggling}>
+        <DialogContent mobileSheet className='sm:max-w-md' showCloseButton={!isToggling}>
           <DialogHeader>
-            <DialogTitle className='text-primary pr-8'>
+            <DialogTitle className='text-primary'>
               Deactivate {confirmDeactivate?.title}?
             </DialogTitle>
+          </DialogHeader>
+          <DialogBody>
             <DialogDescription>
               Members will no longer be able to subscribe to this product. Existing plans are not
               affected: they keep their rate and term, and deposits and withdrawals continue as
               normal. You can activate the product again at any time.
             </DialogDescription>
-          </DialogHeader>
+          </DialogBody>
           <DialogFooter>
             <DialogClose asChild>
               <Button variant='outline' disabled={isToggling}>

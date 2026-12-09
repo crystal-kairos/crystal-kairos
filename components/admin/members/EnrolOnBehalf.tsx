@@ -7,7 +7,7 @@ import { Handshake, Loader2, PiggyBank } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatCurrency } from '@/lib/formatter'
 import { createSavingsForMemberAction } from '@/models/admin/savingsActions'
 import { addMemberToEAjoGroupAction } from '@/models/admin/eajoActions'
@@ -112,7 +112,7 @@ const SavingsDialog = ({
 
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className='max-w-md'>
+      <DialogContent mobileSheet className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>Enrol {memberName} in a savings plan</DialogTitle>
           <DialogDescription>
@@ -120,58 +120,65 @@ const SavingsDialog = ({
             first deposit receipt.
           </DialogDescription>
         </DialogHeader>
-        <div className='grid gap-3'>
-          <div className='grid gap-1'>
-            <Label htmlFor='eb-product' className='text-xs'>Plan</Label>
-            <select
-              id='eb-product'
-              className={selectClass}
-              value={productId}
-              onChange={(e) => {
-                setProductId(e.target.value)
-                setMonths(products.find((p) => p.id === e.target.value)?.termRates[0]?.durationMonths ?? 0)
-              }}
-            >
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title} ({p.type.toLowerCase()})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className='grid gap-1'>
-            <Label htmlFor='eb-term' className='text-xs'>Term</Label>
-            <select id='eb-term' className={selectClass} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-              {product?.termRates.map((t) => (
-                <option key={t.durationMonths} value={t.durationMonths}>
-                  {t.durationMonths} month{t.durationMonths === 1 ? '' : 's'} · {t.ratePercent}%
-                </option>
-              ))}
-            </select>
-          </div>
-          {product?.type === 'REGULAR' ? (
+        <DialogBody>
+          <div className='grid gap-3'>
             <div className='grid gap-1'>
-              <Label htmlFor='eb-frequency' className='text-xs'>How often</Label>
-              <select id='eb-frequency' className={selectClass} value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}>
-                <option value='MONTHLY'>Monthly</option>
-                <option value='WEEKLY'>Weekly</option>
-                <option value='DAILY'>Daily</option>
+              <Label htmlFor='eb-product' className='text-xs'>Plan</Label>
+              <select
+                id='eb-product'
+                className={selectClass}
+                value={productId}
+                onChange={(e) => {
+                  setProductId(e.target.value)
+                  setMonths(products.find((p) => p.id === e.target.value)?.termRates[0]?.durationMonths ?? 0)
+                }}
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title} ({p.type.toLowerCase()})
+                  </option>
+                ))}
               </select>
             </div>
-          ) : null}
-          {product && product.type !== 'STAGGERED' ? (
             <div className='grid gap-1'>
-              <Label htmlFor='eb-amount' className='text-xs'>
-                {product.type === 'FIXED' ? 'Target amount (₦)' : 'Amount per deposit (₦)'}
-              </Label>
-              <Input id='eb-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <Label htmlFor='eb-term' className='text-xs'>Term</Label>
+              <select id='eb-term' className={selectClass} value={months} onChange={(e) => setMonths(Number(e.target.value))}>
+                {product?.termRates.map((t) => (
+                  <option key={t.durationMonths} value={t.durationMonths}>
+                    {t.durationMonths} month{t.durationMonths === 1 ? '' : 's'} · {t.ratePercent}%
+                  </option>
+                ))}
+              </select>
             </div>
-          ) : null}
-          {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+            {product?.type === 'REGULAR' ? (
+              <div className='grid gap-1'>
+                <Label htmlFor='eb-frequency' className='text-xs'>How often</Label>
+                <select id='eb-frequency' className={selectClass} value={frequency} onChange={(e) => setFrequency(e.target.value as typeof frequency)}>
+                  <option value='MONTHLY'>Monthly</option>
+                  <option value='WEEKLY'>Weekly</option>
+                  <option value='DAILY'>Daily</option>
+                </select>
+              </div>
+            ) : null}
+            {product && product.type !== 'STAGGERED' ? (
+              <div className='grid gap-1'>
+                <Label htmlFor='eb-amount' className='text-xs'>
+                  {product.type === 'FIXED' ? 'Target amount (₦)' : 'Amount per deposit (₦)'}
+                </Label>
+                <Input id='eb-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+              </div>
+            ) : null}
+            {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
           <Button onClick={submit} disabled={isPending || !productId || !months}>
             {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Subscribe {memberName}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -215,7 +222,7 @@ const EAjoDialog = ({
 
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className='max-w-md'>
+      <DialogContent mobileSheet className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>Apply for e-ajo for {memberName}</DialogTitle>
           <DialogDescription>
@@ -223,34 +230,43 @@ const EAjoDialog = ({
             group page.
           </DialogDescription>
         </DialogHeader>
-        {groups.length === 0 ? (
-          <p className='text-sm text-muted-foreground'>No e-ajo group is open for applications.</p>
-        ) : (
-          <div className='grid gap-3'>
-            <div className='grid gap-1'>
-              <Label htmlFor='ej-group' className='text-xs'>Group</Label>
-              <select id='ej-group' className={selectClass} value={groupId} onChange={(e) => setGroupId(e.target.value)}>
-                {groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.title} · {formatCurrency(g.contributionAmount)}/month · {g.availableSlots} of {g.totalSlots} slots open
-                  </option>
-                ))}
-              </select>
+        <DialogBody>
+          {groups.length === 0 ? (
+            <p className='text-sm text-muted-foreground'>No e-ajo group is open for applications.</p>
+          ) : (
+            <div className='grid gap-3'>
+              <div className='grid gap-1'>
+                <Label htmlFor='ej-group' className='text-xs'>Group</Label>
+                <select id='ej-group' className={selectClass} value={groupId} onChange={(e) => setGroupId(e.target.value)}>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.title} · {formatCurrency(g.contributionAmount)}/month · {g.availableSlots} of {g.totalSlots} slots open
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className='grid gap-1'>
+                <Label htmlFor='ej-slot' className='text-xs'>Payout slot (1–{group?.totalSlots ?? 12})</Label>
+                <Input id='ej-slot' type='number' min={1} max={group?.totalSlots ?? 12} value={slot} onChange={(e) => setSlot(e.target.value)} />
+              </div>
+              <div className='grid gap-1'>
+                <Label htmlFor='ej-guarantor' className='text-xs'>Guarantor&apos;s email (another member)</Label>
+                <Input id='ej-guarantor' type='email' autoComplete='off' value={guarantorEmail} onChange={(e) => setGuarantorEmail(e.target.value)} />
+              </div>
+              {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
             </div>
-            <div className='grid gap-1'>
-              <Label htmlFor='ej-slot' className='text-xs'>Payout slot (1–{group?.totalSlots ?? 12})</Label>
-              <Input id='ej-slot' type='number' min={1} max={group?.totalSlots ?? 12} value={slot} onChange={(e) => setSlot(e.target.value)} />
-            </div>
-            <div className='grid gap-1'>
-              <Label htmlFor='ej-guarantor' className='text-xs'>Guarantor&apos;s email (another member)</Label>
-              <Input id='ej-guarantor' type='email' autoComplete='off' value={guarantorEmail} onChange={(e) => setGuarantorEmail(e.target.value)} />
-            </div>
-            {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
+          {groups.length > 0 && (
             <Button onClick={submit} disabled={isPending || !groupId || !guarantorEmail.trim()}>
               {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} File application
             </Button>
-          </div>
-        )}
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

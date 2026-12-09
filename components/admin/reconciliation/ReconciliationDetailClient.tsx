@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { Textarea } from '@/components/ui/textarea'
 import { formatCurrency } from '@/lib/formatter'
 import { cn } from '@/lib/utils'
@@ -161,8 +162,8 @@ export function ReconciliationDetailClient({ rec }: { rec: ReconciliationDetail 
         </Card>
       </div>
 
-      <Card className='shadow-none'>
-        <CardContent className='p-0 overflow-x-auto'>
+      <Card className='shadow-none overflow-hidden'>
+        <CardContent className='p-0'>
           <div className='flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b'>
             <h2 className='font-semibold'>Cash movements in the ledger</h2>
             <label className='flex items-center gap-2 text-xs'>
@@ -173,54 +174,101 @@ export function ReconciliationDetailClient({ rec }: { rec: ReconciliationDetail 
           {rows.length === 0 ? (
             <p className='p-6 text-sm text-muted-foreground'>No cash movements.</p>
           ) : (
-            <table className='w-full text-sm'>
-              <thead className='text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b'>
-                <tr>
-                  <th className='px-4 py-2 w-10'>On statement</th>
-                  <th className='px-4 py-2'>Date</th>
-                  <th className='px-4 py-2'>What</th>
-                  <th className='px-4 py-2'>Reference</th>
-                  <th className='px-4 py-2 text-right'>Amount</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <div className='md:hidden divide-y'>
                 {rows.map((e) => (
-                  <tr key={e.journalEntryId} className={cn('border-b last:border-0 align-top', e.matched && 'bg-emerald-500/5')}>
-                    <td className='px-4 py-3'>
-                      <Checkbox
-                        aria-label={`Found ${e.reference ?? e.description} on the statement`}
-                        checked={e.matched}
-                        disabled={!editable || isPending}
-                        onCheckedChange={(v) =>
-                          run(() =>
-                            setReconciliationItemMatchedAction({
-                              reconciliationId: rec.id,
-                              journalEntryId: e.journalEntryId,
-                              matched: v === true,
-                            }),
-                          )
-                        }
-                      />
-                    </td>
-                    <td className='px-4 py-3 whitespace-nowrap'>{e.effectiveDate}</td>
-                    <td className='px-4 py-3'>
-                      <p className='font-semibold'>{e.category}</p>
+                  <div key={e.journalEntryId} className={cn('p-3.5 flex items-start gap-3 text-xs', e.matched && 'bg-emerald-500/5')}>
+                    <Checkbox
+                      aria-label={`Found ${e.reference ?? e.description} on the statement`}
+                      checked={e.matched}
+                      disabled={!editable || isPending}
+                      className='mt-0.5'
+                      onCheckedChange={(v) =>
+                        run(() =>
+                          setReconciliationItemMatchedAction({
+                            reconciliationId: rec.id,
+                            journalEntryId: e.journalEntryId,
+                            matched: v === true,
+                          }),
+                        )
+                      }
+                    />
+                    <div className='flex-1 min-w-0 space-y-1'>
+                      <div className='flex items-start justify-between gap-2'>
+                        <p className='font-semibold text-sm text-foreground'>{e.category}</p>
+                        <span className={cn('font-mono font-semibold text-sm shrink-0', Number(e.amount) < 0 && 'text-rose-600 dark:text-rose-400')}>
+                          {formatCurrency(Number(e.amount))}
+                        </span>
+                      </div>
+                      <p className='text-muted-foreground'>
+                        {e.effectiveDate}
+                        {e.reference ? ` · ${e.reference}` : ''}
+                      </p>
                       {e.memberName && (
-                        <p className='text-xs text-muted-foreground'>
+                        <p className='text-muted-foreground'>
                           {e.memberName}
                           {e.membershipNumber && ` · ${e.membershipNumber}`}
                         </p>
                       )}
                       {e.matchedBy && <p className='text-[11px] text-muted-foreground'>Ticked by {e.matchedBy}</p>}
-                    </td>
-                    <td className='px-4 py-3 font-mono text-xs'>{e.reference ?? '—'}</td>
-                    <td className={cn('px-4 py-3 text-right font-mono', Number(e.amount) < 0 && 'text-rose-600 dark:text-rose-400')}>
-                      {formatCurrency(Number(e.amount))}
-                    </td>
-                  </tr>
+                    </div>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+
+              <div className='hidden md:block'>
+                <ScrollableTable>
+                  <table className='w-full text-sm'>
+                    <thead className='text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b'>
+                      <tr>
+                        <th className='px-4 py-2 w-10'>On statement</th>
+                        <th className='px-4 py-2'>Date</th>
+                        <th className='px-4 py-2'>What</th>
+                        <th className='px-4 py-2'>Reference</th>
+                        <th className='px-4 py-2 text-right'>Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((e) => (
+                        <tr key={e.journalEntryId} className={cn('border-b last:border-0 align-top', e.matched && 'bg-emerald-500/5')}>
+                          <td className='px-4 py-3'>
+                            <Checkbox
+                              aria-label={`Found ${e.reference ?? e.description} on the statement`}
+                              checked={e.matched}
+                              disabled={!editable || isPending}
+                              onCheckedChange={(v) =>
+                                run(() =>
+                                  setReconciliationItemMatchedAction({
+                                    reconciliationId: rec.id,
+                                    journalEntryId: e.journalEntryId,
+                                    matched: v === true,
+                                  }),
+                                )
+                              }
+                            />
+                          </td>
+                          <td className='px-4 py-3 whitespace-nowrap'>{e.effectiveDate}</td>
+                          <td className='px-4 py-3'>
+                            <p className='font-semibold'>{e.category}</p>
+                            {e.memberName && (
+                              <p className='text-xs text-muted-foreground'>
+                                {e.memberName}
+                                {e.membershipNumber && ` · ${e.membershipNumber}`}
+                              </p>
+                            )}
+                            {e.matchedBy && <p className='text-[11px] text-muted-foreground'>Ticked by {e.matchedBy}</p>}
+                          </td>
+                          <td className='px-4 py-3 font-mono text-xs'>{e.reference ?? '—'}</td>
+                          <td className={cn('px-4 py-3 text-right font-mono', Number(e.amount) < 0 && 'text-rose-600 dark:text-rose-400')}>
+                            {formatCurrency(Number(e.amount))}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollableTable>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>

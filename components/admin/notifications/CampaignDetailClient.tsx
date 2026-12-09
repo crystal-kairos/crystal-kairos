@@ -13,6 +13,8 @@ import {
 } from '@/generated/prisma/enums'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { audienceLabel } from '@/features/notification/campaigns/rules'
 import type { CampaignDetail } from '@/features/notification/campaigns/campaign.service'
 import {
@@ -199,17 +201,29 @@ export function CampaignDetailClient({
       </Card>
 
       <div className='space-y-3'>
-        <div className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
           <h2 className='text-base font-semibold'>
             Per-recipient delivery records ({detail.recipientsTotal})
           </h2>
-          <div className='flex flex-wrap gap-1.5 text-xs'>
-            <Link href={buildFilterUrl({ channel: null, status: null, page: 1 })}>
+          <HorizontalScrollStrip
+            activeKey={`${channelFilter ?? 'ALL'}-${statusFilter ?? 'ALL'}`}
+            label='Filter recipients'
+            contentClassName='gap-1.5 pb-1 text-xs'
+          >
+            <Link
+              href={buildFilterUrl({ channel: null, status: null, page: 1 })}
+              aria-current={!channelFilter && !statusFilter ? 'page' : undefined}
+              className='shrink-0'
+            >
               <Button size='sm' variant={!channelFilter && !statusFilter ? 'default' : 'outline'}>
                 All
               </Button>
             </Link>
-            <Link href={buildFilterUrl({ channel: NotificationChannel.EMAIL, status: null, page: 1 })}>
+            <Link
+              href={buildFilterUrl({ channel: NotificationChannel.EMAIL, status: null, page: 1 })}
+              aria-current={channelFilter === NotificationChannel.EMAIL && !statusFilter ? 'page' : undefined}
+              className='shrink-0'
+            >
               <Button
                 size='sm'
                 variant={channelFilter === NotificationChannel.EMAIL && !statusFilter ? 'default' : 'outline'}
@@ -217,7 +231,11 @@ export function CampaignDetailClient({
                 Email
               </Button>
             </Link>
-            <Link href={buildFilterUrl({ channel: NotificationChannel.IN_APP, status: null, page: 1 })}>
+            <Link
+              href={buildFilterUrl({ channel: NotificationChannel.IN_APP, status: null, page: 1 })}
+              aria-current={channelFilter === NotificationChannel.IN_APP && !statusFilter ? 'page' : undefined}
+              className='shrink-0'
+            >
               <Button
                 size='sm'
                 variant={channelFilter === NotificationChannel.IN_APP && !statusFilter ? 'default' : 'outline'}
@@ -231,6 +249,8 @@ export function CampaignDetailClient({
                 status: NotificationStatus.FAILED,
                 page: 1,
               })}
+              aria-current={statusFilter === NotificationStatus.FAILED ? 'page' : undefined}
+              className='shrink-0'
             >
               <Button
                 size='sm'
@@ -239,85 +259,158 @@ export function CampaignDetailClient({
                 Failed emails
               </Button>
             </Link>
-          </div>
+          </HorizontalScrollStrip>
         </div>
 
-        <Card>
-          <CardContent className='p-0 overflow-x-auto'>
-            <table className='w-full text-sm'>
-              <thead className='text-left text-xs text-muted-foreground border-b'>
-                <tr>
-                  <th className='p-3'>Member</th>
-                  <th className='p-3'>Channel</th>
-                  <th className='p-3'>Status</th>
-                  <th className='p-3'>Attempts</th>
-                  <th className='p-3'>Timestamp</th>
-                  <th className='p-3'>Details</th>
-                  <th className='p-3 text-right'>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {detail.recipients.length === 0 ? (
+        {/* Stacked mobile cards */}
+        <div className='space-y-3 md:hidden'>
+          {detail.recipients.length === 0 ? (
+            <Card className='p-6 text-center text-sm text-muted-foreground'>
+              {detail.status === NotificationCampaignStatus.SCHEDULED
+                ? 'No notifications created yet — this campaign has not dispatched.'
+                : 'No delivery rows match this filter.'}
+            </Card>
+          ) : (
+            detail.recipients.map((r) => (
+              <Card key={r.id} className='p-3.5 space-y-2 text-xs'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <div className='font-medium text-foreground truncate'>{r.recipientName}</div>
+                    {r.memberNumber && (
+                      <div className='text-[11px] text-muted-foreground'>{r.memberNumber}</div>
+                    )}
+                  </div>
+                  <span
+                    className={`shrink-0 inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${deliveryStatusBadge(r.status, r.readAt)}`}
+                  >
+                    {r.channel === NotificationChannel.IN_APP && r.readAt ? 'READ' : r.status}
+                  </span>
+                </div>
+                <div className='grid grid-cols-2 gap-x-3 gap-y-1 pt-2 border-t border-border/60'>
+                  <div>
+                    <span className='text-muted-foreground'>Channel: </span>
+                    <span className='font-medium'>
+                      {r.channel === NotificationChannel.IN_APP ? 'In-app' : 'Email'}
+                    </span>
+                  </div>
+                  <div className='text-right'>
+                    <span className='text-muted-foreground'>Attempts: </span>
+                    <span className='font-medium'>{r.attemptCount}</span>
+                  </div>
+                  <div className='col-span-2 text-muted-foreground'>
+                    {r.readAt
+                      ? `Read: ${formatDateTime(r.readAt)}`
+                      : r.deliveredAt
+                        ? `Delivered: ${formatDateTime(r.deliveredAt)}`
+                        : r.sentAt
+                          ? `Sent: ${formatDateTime(r.sentAt)}`
+                          : r.failedAt
+                            ? `Failed: ${formatDateTime(r.failedAt)}`
+                            : 'Pending'}
+                  </div>
+                  {r.errorMsg && (
+                    <div className='col-span-2 text-rose-600 dark:text-rose-400 break-words'>
+                      {r.errorMsg}
+                    </div>
+                  )}
+                </div>
+                {r.channel === NotificationChannel.EMAIL && r.status === NotificationStatus.FAILED && (
+                  <div className='pt-2 border-t border-border/60 flex justify-end'>
+                    <Button
+                      type='button'
+                      size='sm'
+                      variant='outline'
+                      disabled={isPending}
+                      onClick={() => handleRetryEmail(r.id)}
+                    >
+                      <RefreshCw className='w-3.5 h-3.5 mr-1' />
+                      {retryingId === r.id ? 'Retrying…' : 'Retry'}
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            ))
+          )}
+        </div>
+
+        <Card className='hidden md:block'>
+          <CardContent className='p-0'>
+            <ScrollableTable>
+              <table className='w-full text-sm'>
+                <thead className='text-left text-xs text-muted-foreground border-b'>
                   <tr>
-                    <td colSpan={7} className='p-6 text-center text-sm text-muted-foreground'>
-                      {detail.status === NotificationCampaignStatus.SCHEDULED
-                        ? 'No notifications created yet — this campaign has not dispatched.'
-                        : 'No delivery rows match this filter.'}
-                    </td>
+                    <th className='p-3'>Member</th>
+                    <th className='p-3'>Channel</th>
+                    <th className='p-3'>Status</th>
+                    <th className='p-3'>Attempts</th>
+                    <th className='p-3'>Timestamp</th>
+                    <th className='p-3'>Details</th>
+                    <th className='p-3 text-right'>Action</th>
                   </tr>
-                ) : (
-                  detail.recipients.map((r) => (
-                    <tr key={r.id} className='border-b last:border-0'>
-                      <td className='p-3'>
-                        <div className='font-medium text-xs'>{r.recipientName}</div>
-                        {r.memberNumber && (
-                          <div className='text-[11px] text-muted-foreground'>{r.memberNumber}</div>
-                        )}
-                      </td>
-                      <td className='p-3 text-xs'>
-                        {r.channel === NotificationChannel.IN_APP ? 'In-app' : 'Email'}
-                      </td>
-                      <td className='p-3'>
-                        <span
-                          className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${deliveryStatusBadge(r.status, r.readAt)}`}
-                        >
-                          {r.channel === NotificationChannel.IN_APP && r.readAt ? 'READ' : r.status}
-                        </span>
-                      </td>
-                      <td className='p-3 text-xs'>{r.attemptCount}</td>
-                      <td className='p-3 text-xs'>
-                        {r.readAt
-                          ? `Read: ${formatDateTime(r.readAt)}`
-                          : r.deliveredAt
-                            ? `Delivered: ${formatDateTime(r.deliveredAt)}`
-                            : r.sentAt
-                              ? `Sent: ${formatDateTime(r.sentAt)}`
-                              : r.failedAt
-                                ? `Failed: ${formatDateTime(r.failedAt)}`
-                                : 'Pending'}
-                      </td>
-                      <td className='p-3 text-xs text-muted-foreground max-w-xs truncate'>
-                        {r.errorMsg ?? '—'}
-                      </td>
-                      <td className='p-3 text-right'>
-                        {r.channel === NotificationChannel.EMAIL && r.status === NotificationStatus.FAILED && (
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant='outline'
-                            disabled={isPending}
-                            onClick={() => handleRetryEmail(r.id)}
-                          >
-                            <RefreshCw className='w-3.5 h-3.5 mr-1' />
-                            {retryingId === r.id ? 'Retrying…' : 'Retry'}
-                          </Button>
-                        )}
+                </thead>
+                <tbody>
+                  {detail.recipients.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className='p-6 text-center text-sm text-muted-foreground'>
+                        {detail.status === NotificationCampaignStatus.SCHEDULED
+                          ? 'No notifications created yet — this campaign has not dispatched.'
+                          : 'No delivery rows match this filter.'}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    detail.recipients.map((r) => (
+                      <tr key={r.id} className='border-b last:border-0'>
+                        <td className='p-3'>
+                          <div className='font-medium text-xs'>{r.recipientName}</div>
+                          {r.memberNumber && (
+                            <div className='text-[11px] text-muted-foreground'>{r.memberNumber}</div>
+                          )}
+                        </td>
+                        <td className='p-3 text-xs'>
+                          {r.channel === NotificationChannel.IN_APP ? 'In-app' : 'Email'}
+                        </td>
+                        <td className='p-3'>
+                          <span
+                            className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${deliveryStatusBadge(r.status, r.readAt)}`}
+                          >
+                            {r.channel === NotificationChannel.IN_APP && r.readAt ? 'READ' : r.status}
+                          </span>
+                        </td>
+                        <td className='p-3 text-xs'>{r.attemptCount}</td>
+                        <td className='p-3 text-xs'>
+                          {r.readAt
+                            ? `Read: ${formatDateTime(r.readAt)}`
+                            : r.deliveredAt
+                              ? `Delivered: ${formatDateTime(r.deliveredAt)}`
+                              : r.sentAt
+                                ? `Sent: ${formatDateTime(r.sentAt)}`
+                                : r.failedAt
+                                  ? `Failed: ${formatDateTime(r.failedAt)}`
+                                  : 'Pending'}
+                        </td>
+                        <td className='p-3 text-xs text-muted-foreground max-w-xs truncate'>
+                          {r.errorMsg ?? '—'}
+                        </td>
+                        <td className='p-3 text-right'>
+                          {r.channel === NotificationChannel.EMAIL && r.status === NotificationStatus.FAILED && (
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant='outline'
+                              disabled={isPending}
+                              onClick={() => handleRetryEmail(r.id)}
+                            >
+                              <RefreshCw className='w-3.5 h-3.5 mr-1' />
+                              {retryingId === r.id ? 'Retrying…' : 'Retry'}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </ScrollableTable>
           </CardContent>
         </Card>
 

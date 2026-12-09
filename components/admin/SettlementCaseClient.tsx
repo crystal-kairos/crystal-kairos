@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { displayNextOfKinValue, isUnspecifiedNextOfKinValue } from '@/lib/domain/next-of-kin'
 import { Textarea } from '@/components/ui/textarea'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { useStepUp } from '@/components/auth/StepUpDialog'
 import {
   addSettlementContactAction,
@@ -97,41 +98,78 @@ function useRun() {
 export function SettlementQueueTable({ rows }: { rows: SettlementListRow[] }) {
   if (rows.length === 0) return <Card className="p-6 text-sm text-muted-foreground">No settlement cases here.</Card>
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="text-xs text-muted-foreground border-b">
-          <tr>
-            <th className="text-left p-3">Case</th>
-            <th className="text-left p-3">Member</th>
-            <th className="text-left p-3">Type</th>
-            <th className="text-left p-3">Event date</th>
-            <th className="text-left p-3">Status</th>
-            <th className="text-right p-3">Net payable</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40">
-              <td className="p-3">
+    <>
+      <div className="space-y-3 md:hidden">
+        {rows.map((r) => (
+          <Card key={r.id} className="p-3.5 space-y-2 text-sm">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
                 <Link href={`/admin/settlements/${r.id}`} className="font-semibold text-primary underline">
                   {r.caseNumber}
                 </Link>
-              </td>
-              <td className="p-3">
-                {r.member.name}
-                {r.member.membershipNumber && <span className="text-xs text-muted-foreground"> · {r.member.membershipNumber}</span>}
-              </td>
-              <td className="p-3">{TYPE_LABEL[r.type] ?? r.type}</td>
-              <td className="p-3">{r.eventDate}</td>
-              <td className="p-3">
-                <SettlementStatusBadge status={r.status} />
-              </td>
-              <td className="p-3 text-right">{r.netAmount ? naira(r.netAmount) : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+                <div className="text-xs text-foreground mt-0.5 truncate">
+                  {r.member.name}
+                  {r.member.membershipNumber && (
+                    <span className="text-muted-foreground"> · {r.member.membershipNumber}</span>
+                  )}
+                </div>
+              </div>
+              <SettlementStatusBadge status={r.status} />
+            </div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 pt-2 border-t border-border/60 text-xs">
+              <div>
+                <div className="text-[11px] text-muted-foreground">Type & event</div>
+                <div className="font-medium text-foreground">
+                  {TYPE_LABEL[r.type] ?? r.type} · {r.eventDate}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] text-muted-foreground">Net payable</div>
+                <div className="font-semibold text-foreground">{r.netAmount ? naira(r.netAmount) : '—'}</div>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Card className="hidden md:block overflow-hidden">
+        <ScrollableTable>
+          <table className="w-full text-sm">
+            <thead className="text-xs text-muted-foreground border-b">
+              <tr>
+                <th className="text-left p-3">Case</th>
+                <th className="text-left p-3">Member</th>
+                <th className="text-left p-3">Type</th>
+                <th className="text-left p-3">Event date</th>
+                <th className="text-left p-3">Status</th>
+                <th className="text-right p-3">Net payable</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id} className="border-b last:border-0 hover:bg-muted/40">
+                  <td className="p-3">
+                    <Link href={`/admin/settlements/${r.id}`} className="font-semibold text-primary underline">
+                      {r.caseNumber}
+                    </Link>
+                  </td>
+                  <td className="p-3">
+                    {r.member.name}
+                    {r.member.membershipNumber && <span className="text-xs text-muted-foreground"> · {r.member.membershipNumber}</span>}
+                  </td>
+                  <td className="p-3">{TYPE_LABEL[r.type] ?? r.type}</td>
+                  <td className="p-3">{r.eventDate}</td>
+                  <td className="p-3">
+                    <SettlementStatusBadge status={r.status} />
+                  </td>
+                  <td className="p-3 text-right">{r.netAmount ? naira(r.netAmount) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollableTable>
+      </Card>
+    </>
   )
 }
 
@@ -165,7 +203,13 @@ export function OpenSettlementCaseForm() {
       {!member ? (
         <div className="space-y-2">
           <div className="flex gap-2">
-            <Input placeholder="Name, email or membership number" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <Input
+              aria-label="Search for a member by name, email or membership number"
+              title="Search for a member by name, email or membership number"
+              placeholder="Search member or ID…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
             <Button type="button" variant="outline" onClick={search} disabled={query.trim().length < 2}>
               Search
             </Button>
@@ -592,68 +636,70 @@ function PayeesCard({
       </p>
       {active.length === 0 && <p className="text-sm text-muted-foreground">No payees yet.</p>}
       {active.length > 0 && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-muted-foreground border-b">
-              <tr>
-                <th className="text-left p-2">Payee</th>
-                <th className="text-left p-2">Account</th>
-                <th className="text-right p-2">Share</th>
-                <th className="text-right p-2">Amount</th>
-                <th className="text-left p-2">Status</th>
-                <th className="p-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {active.map((p) => (
-                <tr key={p.id} className="border-b last:border-0 align-top">
-                  <td className="p-2">
-                    {p.name}
-                    <div className="text-xs text-muted-foreground">{words(p.relationship)}</div>
-                  </td>
-                  <td className="p-2">
-                    {p.bankName} · {p.accountNumberMasked}
-                    <div className="text-xs text-muted-foreground">
-                      {p.accountName} {p.isVerified ? '· verified' : '· not verified'}
-                    </div>
-                  </td>
-                  <td className="p-2 text-right">{p.percentage}%</td>
-                  <td className="p-2 text-right">{p.amount ? naira(p.amount) : net > 0 ? naira((net * Number(p.percentage)) / 100) : '—'}</td>
-                  <td className="p-2">
-                    {p.status === 'PAID' ? (
-                      <span className="text-xs">
-                        Paid {p.valueDate} · ref {p.bankReference} · {p.disbursementNumber}
-                      </span>
-                    ) : p.disbursementNumber ? (
-                      `Awaiting transfer (${p.disbursementNumber})`
-                    ) : (
-                      'Pending'
-                    )}
-                  </td>
-                  <td className="p-2 text-right space-y-1">
-                    {editable && p.status === 'PENDING' && (
-                      <div className="flex gap-1 justify-end">
-                        <Input className="h-8 w-36" placeholder="Reason to remove" value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} />
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={pending || removeReason.trim().length < 3}
-                          onClick={() => run(() => removeSettlementPayeeAction({ caseId: data.id, payeeId: p.id, reason: removeReason }), 'Payee removed.', () => setRemoveReason(''))}
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    )}
-                    {data.status === 'PAYING' && p.status === 'PENDING' && p.disbursementNumber && (
-                      <Button size="sm" variant="outline" onClick={() => setPaying(paying === p.id ? null : p.id)}>
-                        Record transfer
-                      </Button>
-                    )}
-                  </td>
+        <div className="space-y-1">
+          <ScrollableTable>
+            <table className="w-full text-sm">
+              <thead className="text-xs text-muted-foreground border-b">
+                <tr>
+                  <th className="text-left p-2">Payee</th>
+                  <th className="text-left p-2">Account</th>
+                  <th className="text-right p-2">Share</th>
+                  <th className="text-right p-2">Amount</th>
+                  <th className="text-left p-2">Status</th>
+                  <th className="p-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {active.map((p) => (
+                  <tr key={p.id} className="border-b last:border-0 align-top">
+                    <td className="p-2">
+                      {p.name}
+                      <div className="text-xs text-muted-foreground">{words(p.relationship)}</div>
+                    </td>
+                    <td className="p-2">
+                      {p.bankName} · {p.accountNumberMasked}
+                      <div className="text-xs text-muted-foreground">
+                        {p.accountName} {p.isVerified ? '· verified' : '· not verified'}
+                      </div>
+                    </td>
+                    <td className="p-2 text-right">{p.percentage}%</td>
+                    <td className="p-2 text-right">{p.amount ? naira(p.amount) : net > 0 ? naira((net * Number(p.percentage)) / 100) : '—'}</td>
+                    <td className="p-2">
+                      {p.status === 'PAID' ? (
+                        <span className="text-xs">
+                          Paid {p.valueDate} · ref {p.bankReference} · {p.disbursementNumber}
+                        </span>
+                      ) : p.disbursementNumber ? (
+                        `Awaiting transfer (${p.disbursementNumber})`
+                      ) : (
+                        'Pending'
+                      )}
+                    </td>
+                    <td className="p-2 text-right space-y-1">
+                      {editable && p.status === 'PENDING' && (
+                        <div className="flex gap-1 justify-end">
+                          <Input className="h-8 w-36" placeholder="Reason to remove" value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={pending || removeReason.trim().length < 3}
+                            onClick={() => run(() => removeSettlementPayeeAction({ caseId: data.id, payeeId: p.id, reason: removeReason }), 'Payee removed.', () => setRemoveReason(''))}
+                          >
+                            Remove
+                          </Button>
+                        </div>
+                      )}
+                      {data.status === 'PAYING' && p.status === 'PENDING' && p.disbursementNumber && (
+                        <Button size="sm" variant="outline" onClick={() => setPaying(paying === p.id ? null : p.id)}>
+                          Record transfer
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollableTable>
           <div className="text-xs text-right pt-1">Total share: {data.percentageTotal}%</div>
         </div>
       )}

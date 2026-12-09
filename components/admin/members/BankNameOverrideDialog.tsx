@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -98,13 +99,13 @@ export function BankNameOverrideDialog({
             Accept this account
           </Button>
         </DialogTrigger>
-        <DialogContent className='sm:max-w-md'>
+        <DialogContent mobileSheet className='sm:max-w-md'>
           <form
             onSubmit={(e) => {
               e.preventDefault()
               submit()
             }}
-            className='space-y-4'
+            className='flex min-h-0 flex-1 flex-col'
           >
             <DialogHeader>
               <DialogTitle>Accept a non-matching bank account</DialogTitle>
@@ -115,36 +116,38 @@ export function BankNameOverrideDialog({
               </DialogDescription>
             </DialogHeader>
 
-            <div className='space-y-1.5'>
-              <Label htmlFor={fieldId}>Reason</Label>
-              <Textarea
-                id={fieldId}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                maxLength={MAX_NAME_OVERRIDE_REASON_LENGTH}
-                rows={3}
-                className='text-base sm:text-sm'
-                aria-invalid={fieldError ? true : undefined}
-                aria-describedby={`${fieldId}-hint`}
-                disabled={pending}
-              />
-              {fieldError ? (
-                <p id={`${fieldId}-hint`} role='alert' className='text-xs text-error'>
-                  {fieldError}
-                </p>
-              ) : (
-                <p id={`${fieldId}-hint`} className='text-xs text-muted-foreground'>
-                  {trimmedLength} / {MIN_NAME_OVERRIDE_REASON_LENGTH} characters minimum. You will be asked to
-                  confirm your identity.
-                </p>
-              )}
-            </div>
+            <DialogBody className='space-y-4'>
+              <div className='space-y-1.5'>
+                <Label htmlFor={fieldId}>Reason</Label>
+                <Textarea
+                  id={fieldId}
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  maxLength={MAX_NAME_OVERRIDE_REASON_LENGTH}
+                  rows={3}
+                  className='text-base sm:text-sm'
+                  aria-invalid={fieldError ? true : undefined}
+                  aria-describedby={`${fieldId}-hint`}
+                  disabled={pending}
+                />
+                {fieldError ? (
+                  <p id={`${fieldId}-hint`} role='alert' className='text-xs text-error'>
+                    {fieldError}
+                  </p>
+                ) : (
+                  <p id={`${fieldId}-hint`} className='text-xs text-muted-foreground'>
+                    {trimmedLength} / {MIN_NAME_OVERRIDE_REASON_LENGTH} characters minimum. You will be asked to
+                    confirm your identity.
+                  </p>
+                )}
+              </div>
 
-            {formError ? (
-              <p role='alert' className='text-xs text-error'>
-                {formError}
-              </p>
-            ) : null}
+              {formError ? (
+                <p role='alert' className='text-xs text-error'>
+                  {formError}
+                </p>
+              ) : null}
+            </DialogBody>
 
             <DialogFooter className='gap-2 sm:gap-2'>
               <Button type='button' variant='ghost' onClick={() => onOpenChange(false)} disabled={pending}>

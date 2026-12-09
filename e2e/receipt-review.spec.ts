@@ -116,7 +116,7 @@ test.describe('Receipt rejection/re-upload, payment reversal, and unidentified d
         totpSecret: E2E_STAFF.admin1.totpSecret,
       })
       await expect(reverseDialog).toBeHidden({ timeout: 25_000 })
-      await expect(adminPage.getByText('Reversed', { exact: true }).first()).toBeVisible({
+      await expect(adminPage.getByText('Reversed', { exact: true }).filter({ visible: true }).first()).toBeVisible({
         timeout: 15_000,
       })
     })

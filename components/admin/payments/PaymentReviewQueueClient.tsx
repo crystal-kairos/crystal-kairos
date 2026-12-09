@@ -19,7 +19,17 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { formatCurrency } from '@/lib/formatter'
 import {
   confirmReceiptAction,
@@ -196,31 +206,35 @@ export const PaymentReviewQueueClient = ({
       </header>
 
       <form
-        className='flex flex-col sm:flex-row gap-2'
+        className='flex gap-2'
         onSubmit={(e) => {
           e.preventDefault()
           setParams({ q: search.trim() || null })
         }}
       >
-        <div className='relative flex-1'>
+        <div className='relative flex-1 min-w-0'>
           <Search className='absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground' />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder='Member name, email, membership no., receipt no. or bank reference'
+            placeholder='Search member, receipt or ref…'
             className='pl-9 h-9 text-sm'
-            aria-label='Search receipts'
+            aria-label='Search receipts by member name, email or membership number, receipt number or bank reference'
+            title='Search receipts by member name, email or membership number, receipt number or bank reference'
           />
         </div>
-        <Button type='submit' size='sm' className='h-9' disabled={isNavigating}>
+        <Button type='submit' size='sm' className='h-9 shrink-0' disabled={isNavigating}>
           {isNavigating ? <Loader2 className='w-4 h-4 animate-spin' /> : 'Search'}
         </Button>
       </form>
 
       {tab === 'queue' && queue ? (
         <>
-          <div className='flex flex-wrap gap-2 items-center'>
-            <FilterChip active={product === 'ALL'} onClick={() => setParams({ product: null })}>
+          <HorizontalScrollStrip
+            activeKey={`${product}-${overdueOnly}`}
+            aria-label='Filter receipts by product'
+          >
+            <FilterChip active={product === 'ALL' && !overdueOnly} onClick={() => setParams({ product: null, overdue: null })}>
               All ({displayedWaiting})
             </FilterChip>
             {queue.reviewableProducts.map((p) => (
@@ -229,9 +243,9 @@ export const PaymentReviewQueueClient = ({
               </FilterChip>
             ))}
             <FilterChip active={overdueOnly} tone='warn' onClick={() => setParams({ overdue: overdueOnly ? null : '1' })}>
-              <Clock className='w-3.5 h-3.5' /> Waiting over {queue.slaHours} h ({queue.overdueCount})
+              <Clock className='w-3.5 h-3.5' /> Over {queue.slaHours} h ({queue.overdueCount})
             </FilterChip>
-          </div>
+          </HorizontalScrollStrip>
 
           {visibleQueueItems.length === 0 ? (
             <Card className='p-10 text-center text-sm text-muted-foreground border-dashed'>
@@ -261,50 +275,94 @@ export const PaymentReviewQueueClient = ({
           {confirmed.items.length === 0 ? (
             <Card className='p-10 text-center text-sm text-muted-foreground border-dashed'>No confirmed receipts found.</Card>
           ) : (
-            <div className='overflow-x-auto rounded-md border border-outline-variant/20'>
-              <table className='w-full text-xs'>
-                <thead className='bg-surface-container text-muted-foreground'>
-                  <tr>
-                    <th className='text-left p-2'>Receipt</th>
-                    <th className='text-left p-2'>Member</th>
-                    <th className='text-left p-2'>For</th>
-                    <th className='text-right p-2'>Amount</th>
-                    <th className='text-left p-2'>Paid on</th>
-                    <th className='text-left p-2'>Value date</th>
-                    <th className='text-left p-2'>Confirmed by</th>
-                    <th className='p-2' />
-                  </tr>
-                </thead>
-                <tbody>
-                  {confirmed.items.map((r) => (
-                    <tr key={r.submissionId} className='border-t border-outline-variant/10'>
-                      <td className='p-2 font-mono'>{r.submissionNumber}</td>
-                      <td className='p-2'>{r.member.name}</td>
-                      <td className='p-2'>{r.targets.map((t) => t.productLabel).join(', ')}</td>
-                      <td className='p-2 text-right font-mono'>{r.payment ? naira(r.payment.amount) : '—'}</td>
-                      <td className='p-2 whitespace-nowrap'>{r.paidOn}</td>
-                      <td className='p-2 whitespace-nowrap font-semibold'>{r.payment?.valueDate ?? '—'}</td>
-                      <td className='p-2'>{r.confirmedByName ?? '—'}</td>
-                      <td className='p-2 text-right'>
-                        {r.payment?.status === 'CONFIRMED' ? (
-                          <span className='inline-flex gap-1'>
-                            <Button size='sm' variant='outline' className='h-7 text-xs' onClick={() => setCorrecting(r)}>
-                              Correct value date
-                            </Button>
-                            {/* P3-09: reversal needs PAYMENTS_REVERSE (checked on that page) */}
-                            <Button asChild size='sm' variant='ghost' className='h-7 text-xs'>
-                              <Link href={`/admin/reversals?q=${encodeURIComponent(r.payment.paymentNumber)}`}>Reverse…</Link>
-                            </Button>
-                          </span>
-                        ) : (
-                          <span className='text-muted-foreground'>{r.payment?.status === 'REVERSED' ? 'Reversed' : ''}</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div className='md:hidden space-y-2.5'>
+                {confirmed.items.map((r) => (
+                  <Card key={r.submissionId} className='p-3.5 space-y-2 text-xs'>
+                    <div className='flex items-start justify-between gap-2'>
+                      <div className='min-w-0'>
+                        <p className='font-semibold text-sm text-primary truncate'>{r.member.name}</p>
+                        <p className='font-mono text-muted-foreground'>{r.submissionNumber}</p>
+                      </div>
+                      <span className='font-mono font-bold text-sm text-primary shrink-0'>
+                        {r.payment ? naira(r.payment.amount) : '—'}
+                      </span>
+                    </div>
+                    <p className='text-muted-foreground'>
+                      {r.targets.map((t) => t.productLabel).join(', ')}
+                    </p>
+                    <div className='flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground'>
+                      <span>Paid {r.paidOn}</span>
+                      <span>
+                        Value date <strong className='text-foreground'>{r.payment?.valueDate ?? '—'}</strong>
+                      </span>
+                      {r.confirmedByName ? <span>By {r.confirmedByName}</span> : null}
+                    </div>
+                    <div className='flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-outline-variant/15'>
+                      {r.payment?.status === 'CONFIRMED' ? (
+                        <>
+                          <Button size='sm' variant='outline' className='h-8 text-xs' onClick={() => setCorrecting(r)}>
+                            Correct value date
+                          </Button>
+                          <Button asChild size='sm' variant='ghost' className='h-8 text-xs'>
+                            <Link href={`/admin/reversals?q=${encodeURIComponent(r.payment.paymentNumber)}`}>Reverse…</Link>
+                          </Button>
+                        </>
+                      ) : (
+                        <span className='text-muted-foreground'>{r.payment?.status === 'REVERSED' ? 'Reversed' : ''}</span>
+                      )}
+                    </div>
+                  </Card>
+                ))}
+              </div>
+
+              <div className='hidden md:block rounded-md border border-outline-variant/20 overflow-hidden'>
+                <ScrollableTable>
+                  <table className='w-full text-xs'>
+                    <thead className='bg-surface-container text-muted-foreground'>
+                      <tr>
+                        <th className='text-left p-2'>Receipt</th>
+                        <th className='text-left p-2'>Member</th>
+                        <th className='text-left p-2'>For</th>
+                        <th className='text-right p-2'>Amount</th>
+                        <th className='text-left p-2'>Paid on</th>
+                        <th className='text-left p-2'>Value date</th>
+                        <th className='text-left p-2'>Confirmed by</th>
+                        <th className='p-2' />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {confirmed.items.map((r) => (
+                        <tr key={r.submissionId} className='border-t border-outline-variant/10'>
+                          <td className='p-2 font-mono'>{r.submissionNumber}</td>
+                          <td className='p-2'>{r.member.name}</td>
+                          <td className='p-2'>{r.targets.map((t) => t.productLabel).join(', ')}</td>
+                          <td className='p-2 text-right font-mono'>{r.payment ? naira(r.payment.amount) : '—'}</td>
+                          <td className='p-2 whitespace-nowrap'>{r.paidOn}</td>
+                          <td className='p-2 whitespace-nowrap font-semibold'>{r.payment?.valueDate ?? '—'}</td>
+                          <td className='p-2'>{r.confirmedByName ?? '—'}</td>
+                          <td className='p-2 text-right'>
+                            {r.payment?.status === 'CONFIRMED' ? (
+                              <span className='inline-flex gap-1'>
+                                <Button size='sm' variant='outline' className='h-7 text-xs' onClick={() => setCorrecting(r)}>
+                                  Correct value date
+                                </Button>
+                                {/* P3-09: reversal needs PAYMENTS_REVERSE (checked on that page) */}
+                                <Button asChild size='sm' variant='ghost' className='h-7 text-xs'>
+                                  <Link href={`/admin/reversals?q=${encodeURIComponent(r.payment.paymentNumber)}`}>Reverse…</Link>
+                                </Button>
+                              </span>
+                            ) : (
+                              <span className='text-muted-foreground'>{r.payment?.status === 'REVERSED' ? 'Reversed' : ''}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollableTable>
+              </div>
+            </>
           )}
           <Pager page={confirmed.page} totalPages={confirmed.totalPages} onPage={(p) => setParams({ page: String(p) })} />
         </>
@@ -348,7 +406,7 @@ const FilterChip = ({
     type='button'
     onClick={onClick}
     aria-pressed={active}
-    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+    className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
       active
         ? tone === 'warn'
           ? 'bg-amber-600 text-white border-amber-600'
@@ -523,7 +581,7 @@ const ReviewDialog = ({
 
   return (
     <Dialog open onOpenChange={(o) => (!o && !isPending ? onClose() : undefined)}>
-      <DialogContent className='max-w-lg max-h-[90vh] overflow-y-auto'>
+      <DialogContent mobileSheet className='sm:max-w-lg'>
         <DialogHeader>
           <DialogTitle>
             Review {item.submissionNumber} · {item.member.name}
@@ -534,74 +592,85 @@ const ReviewDialog = ({
           </DialogDescription>
         </DialogHeader>
 
-        {item.receivingAccount ? (
-          <p className='text-xs text-muted-foreground'>
-            Paid into {item.receivingAccount.bankName} · {item.receivingAccount.accountNumber} ({item.receivingAccount.accountName})
-          </p>
-        ) : null}
-        {item.shieldNote ? (
-          <p className='flex items-start gap-2 text-xs rounded-md bg-surface-container p-2'>
-            <ShieldCheck className='w-4 h-4 shrink-0 mt-0.5 text-primary' /> {item.shieldNote}
-          </p>
-        ) : null}
+        <DialogBody>
+          {item.receivingAccount ? (
+            <p className='text-xs text-muted-foreground'>
+              Paid into {item.receivingAccount.bankName} · {item.receivingAccount.accountNumber} ({item.receivingAccount.accountName})
+            </p>
+          ) : null}
+          {item.shieldNote ? (
+            <p className='flex items-start gap-2 text-xs rounded-md bg-surface-container p-2'>
+              <ShieldCheck className='w-4 h-4 shrink-0 mt-0.5 text-primary' /> {item.shieldNote}
+            </p>
+          ) : null}
 
-        <div className='flex gap-2'>
-          <Button size='sm' variant={mode === 'confirm' ? 'default' : 'outline'} onClick={() => setMode('confirm')} disabled={isPending}>
-            Confirm
-          </Button>
-          <Button size='sm' variant={mode === 'reject' ? 'destructive' : 'outline'} onClick={() => setMode('reject')} disabled={isPending}>
-            Reject
-          </Button>
-        </div>
+          <div className='flex gap-2'>
+            <Button size='sm' variant={mode === 'confirm' ? 'default' : 'outline'} onClick={() => setMode('confirm')} disabled={isPending}>
+              Confirm
+            </Button>
+            <Button size='sm' variant={mode === 'reject' ? 'destructive' : 'outline'} onClick={() => setMode('reject')} disabled={isPending}>
+              Reject
+            </Button>
+          </div>
 
-        {mode === 'confirm' ? (
-          <div className='flex flex-col gap-3'>
-            <div className='grid gap-1'>
-              <Label htmlFor='rv-amount' className='text-xs'>Amount received (₦)</Label>
-              <Input id='rv-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
-              {amountDiffers ? (
-                <span className='text-[11px] text-amber-700'>Differs from the claimed {naira(item.claimedAmount)}.</span>
-              ) : null}
-            </div>
-            <div className='grid gap-1'>
-              <Label htmlFor='rv-date' className='text-xs'>Value date (the day the money reached the account)</Label>
-              <Input id='rv-date' type='date' max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
-            </div>
-            {dateChanged ? (
+          {mode === 'confirm' ? (
+            <div className='flex flex-col gap-3'>
               <div className='grid gap-1'>
-                <Label htmlFor='rv-date-reason' className='text-xs'>Why the value date differs from the paid-on date</Label>
-                <Textarea id='rv-date-reason' rows={2} value={dateReason} onChange={(e) => setDateReason(e.target.value)} />
+                <Label htmlFor='rv-amount' className='text-xs'>Amount received (₦)</Label>
+                <Input id='rv-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+                {amountDiffers ? (
+                  <span className='text-[11px] text-amber-700'>Differs from the claimed {naira(item.claimedAmount)}.</span>
+                ) : null}
               </div>
-            ) : null}
-            {confirmedDuplicate && isOwner ? (
-              <label className='flex items-start gap-2 text-xs'>
-                <input type='checkbox' checked={override} onChange={(e) => setOverride(e.target.checked)} className='mt-0.5' />
-                Owner override: I checked the bank statement and this is a separate payment, not a duplicate.
-              </label>
-            ) : null}
-            {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+              <div className='grid gap-1'>
+                <Label htmlFor='rv-date' className='text-xs'>Value date (the day the money reached the account)</Label>
+                <Input id='rv-date' type='date' max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
+              </div>
+              {dateChanged ? (
+                <div className='grid gap-1'>
+                  <Label htmlFor='rv-date-reason' className='text-xs'>Why the value date differs from the paid-on date</Label>
+                  <Textarea id='rv-date-reason' rows={2} value={dateReason} onChange={(e) => setDateReason(e.target.value)} />
+                </div>
+              ) : null}
+              {confirmedDuplicate && isOwner ? (
+                <label className='flex items-start gap-2 text-xs'>
+                  <input type='checkbox' checked={override} onChange={(e) => setOverride(e.target.checked)} className='mt-0.5' />
+                  Owner override: I checked the bank statement and this is a separate payment, not a duplicate.
+                </label>
+              ) : null}
+              {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+            </div>
+          ) : (
+            <div className='flex flex-col gap-3'>
+              <div className='grid gap-1'>
+                <Label htmlFor='rv-reject' className='text-xs'>Reason (the member sees this)</Label>
+                <Textarea
+                  id='rv-reject'
+                  rows={3}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  placeholder='For example: the amount on the receipt does not match the bank statement.'
+                />
+              </div>
+              {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+            </div>
+          )}
+        </DialogBody>
+
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
+          {mode === 'confirm' ? (
             <Button onClick={confirm} disabled={isPending}>
               {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Confirm {amount ? naira(Number(amount) || 0) : ''}
             </Button>
-          </div>
-        ) : (
-          <div className='flex flex-col gap-3'>
-            <div className='grid gap-1'>
-              <Label htmlFor='rv-reject' className='text-xs'>Reason (the member sees this)</Label>
-              <Textarea
-                id='rv-reject'
-                rows={3}
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder='For example: the amount on the receipt does not match the bank statement.'
-              />
-            </div>
-            {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+          ) : (
             <Button variant='destructive' onClick={reject} disabled={isPending}>
               {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Reject receipt
             </Button>
-          </div>
-        )}
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
@@ -640,7 +709,7 @@ const CorrectValueDateDialog = ({
 
   return (
     <Dialog open onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className='max-w-md'>
+      <DialogContent mobileSheet className='sm:max-w-md'>
         <DialogHeader>
           <DialogTitle>Correct value date · {row.payment?.paymentNumber}</DialogTitle>
           <DialogDescription>
@@ -648,18 +717,25 @@ const CorrectValueDateDialog = ({
             forfeiture are recalculated from the new date.
           </DialogDescription>
         </DialogHeader>
-        <div className='grid gap-1'>
-          <Label htmlFor='cv-date' className='text-xs'>New value date</Label>
-          <Input id='cv-date' type='date' max={today} value={date} onChange={(e) => setDate(e.target.value)} />
-        </div>
-        <div className='grid gap-1'>
-          <Label htmlFor='cv-reason' className='text-xs'>Reason (for example, what the bank statement shows)</Label>
-          <Textarea id='cv-reason' rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </div>
-        {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
-        <Button onClick={submit} disabled={isPending || !date || date === row.payment?.valueDate}>
-          {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Save value date
-        </Button>
+        <DialogBody>
+          <div className='grid gap-1'>
+            <Label htmlFor='cv-date' className='text-xs'>New value date</Label>
+            <Input id='cv-date' type='date' max={today} value={date} onChange={(e) => setDate(e.target.value)} />
+          </div>
+          <div className='grid gap-1'>
+            <Label htmlFor='cv-reason' className='text-xs'>Reason (for example, what the bank statement shows)</Label>
+            <Textarea id='cv-reason' rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          {error ? <p role='alert' className='text-xs text-error'>{error}</p> : null}
+        </DialogBody>
+        <DialogFooter>
+          <Button type='button' variant='outline' onClick={onClose} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={isPending || !date || date === row.payment?.valueDate}>
+            {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null} Save value date
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )
