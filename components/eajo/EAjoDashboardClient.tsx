@@ -9,8 +9,10 @@ import { UploadAjoReceiptDialog } from './UploadAjoReceiptDialog'
 import { decideGuarantorRequestAction } from '@/models/loans/actions'
 import { payEAjoFromWalletAction } from '@/models/eajo/actions'
 import { WalletApplyConfirmDialog } from '@/components/wallet/WalletApplyConfirmDialog'
+import { MemberPageHeader } from '@/components/members/MemberPageHeader'
 import { describeWalletApplication } from '@/lib/domain/wallet-apply'
 import type { getMyEAjoGuaranteeRequests, getOpenEAjoGroups, getUserEAjoMemberships } from '@/models/eajo/query'
+import { formatDate } from '@/lib/domain/format-date'
 
 type Membership = NonNullable<Awaited<ReturnType<typeof getUserEAjoMemberships>>['data']>[number]
 type OpenGroup = NonNullable<Awaited<ReturnType<typeof getOpenEAjoGroups>>['data']>[number]
@@ -121,11 +123,11 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-6xl mx-auto py-6">
-      <div>
-        <h1 className="text-2xl font-bold text-primary">E-ajo</h1>
-        <p className="text-sm text-muted-foreground">Monthly contributions with a guaranteed payout in the month you choose.</p>
-      </div>
+    <div className="flex flex-col gap-5 sm:gap-6 w-full">
+      <MemberPageHeader
+        title="E-ajo"
+        description="Monthly contributions with a guaranteed payout in the month you choose."
+      />
 
       {error && (
         <div className="bg-error-container/10 border border-error-container/30 text-error p-3 rounded-lg flex gap-2 text-xs">
@@ -134,7 +136,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
       )}
 
       {pendingRequests.length > 0 && (
-        <section className="bg-amber-50/60 border border-amber-200 rounded-xl p-5 flex flex-col gap-3">
+        <section className="bg-amber-50/60 border border-amber-200 rounded-xl p-4 sm:p-5 flex flex-col gap-3">
           <h2 className="text-sm font-bold text-primary">Guarantee requests for you</h2>
           {pendingRequests.map((r) => (
             <div key={r.id} className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface-container-lowest rounded-lg p-3 border border-outline-variant/10 text-xs">
@@ -166,10 +168,10 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
           const showSchedule = m.periods.length > 0
           const nextOpenPeriod = m.periods.find((p) => p.totalOutstanding > 0)
           return (
-            <div key={m.id} className="bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-5 flex flex-col gap-4">
+            <div key={m.id} className="bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 sm:p-5 flex flex-col gap-4">
               <div className="flex flex-col md:flex-row md:items-start justify-between gap-3">
-                <div className="flex flex-col gap-1">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-col gap-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <Pill status={m.status} participation />
                     <span className="text-xs text-muted-foreground">Slot {m.slotNumber} of {m.group.totalSlots}</span>
                   </div>
@@ -188,9 +190,9 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                   )}
                 </div>
 
-                <div className="bg-surface-bright border border-outline-variant/10 rounded-lg p-3 text-xs min-w-[240px] flex flex-col gap-1">
+                <div className="bg-surface-bright border border-outline-variant/10 rounded-lg p-3 text-xs w-full md:w-auto md:min-w-[240px] flex flex-col gap-1">
                   <span className="text-muted-foreground uppercase text-[10px] font-semibold">Your payout</span>
-                  <span className="text-xl font-bold font-mono text-success-green">{naira(m.payout?.netPayout ?? m.preview.netPayout)}</span>
+                  <span className="text-xl font-bold font-mono text-success">{naira(m.payout?.netPayout ?? m.preview.netPayout)}</span>
                   <span className="text-muted-foreground">
                     {naira(m.payout?.expectedPayout ?? m.preview.expectedPayout)} − early-slot penalty{' '}
                     {naira(m.payout?.earlySlotPenalty ?? m.preview.earlySlotPenalty)}
@@ -198,7 +200,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                   {m.payout && (
                     <>
                       <span>Payout month: {m.payout.payoutDueDate}</span>
-                      <Pill status={m.payout.status} />
+                      <div className="w-fit"><Pill status={m.payout.status} /></div>
                       {m.payout.status === 'NOT_ELIGIBLE' && m.payout.eligibilityReason && (
                         <span className="text-muted-foreground">{m.payout.eligibilityReason}</span>
                       )}
@@ -220,7 +222,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
 
               {showSchedule && (
                 <>
-                  <div className="flex flex-wrap gap-4 text-xs">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
                     <span>Confirmed: <strong className="font-mono">{naira(m.totals.confirmed)}</strong></span>
                     <span>Outstanding now: <strong className="font-mono">{naira(m.totals.outstanding)}</strong></span>
                     <span>
@@ -229,7 +231,55 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                     </span>
                     {m.totals.overdueCount > 0 && <span className="text-error">{m.totals.overdueCount} overdue month(s)</span>}
                   </div>
-                  <div className="overflow-x-auto">
+
+                  {/* Mobile schedule list */}
+                  <ul className="md:hidden divide-y divide-outline-variant/15 border border-outline-variant/15 rounded-lg overflow-hidden text-xs">
+                    {m.periods.map((p) => {
+                      const effectiveStatus = optimisticReviewPeriodIds.has(p.id) && !p.inReview ? 'IN_REVIEW' : p.status
+                      const showShield = p.inReview || optimisticReviewPeriodIds.has(p.id)
+                      return (
+                        <li
+                          key={p.id}
+                          className={`p-3 flex flex-col gap-1.5 ${p.periodNumber === m.slotNumber ? 'bg-primary/5' : ''}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-primary">
+                              Month {p.periodNumber}
+                              {p.periodNumber === m.slotNumber && (
+                                <span className="ml-1.5 text-[10px] font-medium text-secondary uppercase">payout</span>
+                              )}
+                              <span className="ml-2 font-normal text-muted-foreground">due {formatDate(p.dueDate)}</span>
+                            </span>
+                            <Pill status={effectiveStatus} />
+                          </div>
+                          <div className="grid grid-cols-3 gap-2 text-[11px] pt-1">
+                            <div>
+                              <span className="text-muted-foreground block">Due</span>
+                              <span className="font-mono font-semibold">{naira(p.contributionDue)}</span>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground block">Paid</span>
+                              <span className="font-mono font-semibold">{naira(p.contributionPaid)}</span>
+                            </div>
+                            <div>
+                              <span className="text-muted-foreground block">Penalty</span>
+                              <span className="font-mono font-semibold">
+                                {p.penaltyOutstanding > 0 ? naira(p.penaltyOutstanding) : '—'}
+                              </span>
+                            </div>
+                          </div>
+                          {showShield && (
+                            <span className="text-[10px] text-amber-700">
+                              {p.inReview ? 'Shielded while receipt is under review' : 'Submitting receipt — shielded while under review'}
+                            </span>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+
+                  {/* Desktop schedule table */}
+                  <div className="hidden md:block overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead className="text-muted-foreground text-left">
                         <tr>
@@ -243,12 +293,12 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                       </thead>
                       <tbody>
                         {m.periods.map((p) => (
-                          <tr key={p.id} className={`border-t border-outline-variant/15 ${p.periodNumber === m.slotNumber ? 'bg-light-blue/40' : ''}`}>
+                          <tr key={p.id} className={`border-t border-outline-variant/15 ${p.periodNumber === m.slotNumber ? 'bg-primary/5' : ''}`}>
                             <td className="py-1.5 pr-3 font-mono">
                               {p.periodNumber}
                               {p.periodNumber === m.slotNumber && <span className="ml-1 text-[10px] text-primary font-sans">payout</span>}
                             </td>
-                            <td className="py-1.5 pr-3">{p.dueDate}</td>
+                            <td className="py-1.5 pr-3">{formatDate(p.dueDate)}</td>
                             <td className="py-1.5 pr-3 font-mono">{naira(p.contributionDue)}</td>
                             <td className="py-1.5 pr-3 font-mono">{naira(p.contributionPaid)}</td>
                             <td className="py-1.5 pr-3 font-mono">{p.penaltyOutstanding > 0 ? naira(p.penaltyOutstanding) : '—'}</td>
@@ -283,8 +333,8 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                     </div>
                   )}
                   {m.status === 'ACTIVE' && (
-                    <div className="flex flex-wrap gap-2">
-                      <Button size="sm" className="w-fit gap-1.5" onClick={() => setUploadFor(m)}>
+                    <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
+                      <Button size="sm" className="w-full sm:w-fit gap-1.5" onClick={() => setUploadFor(m)}>
                         <Upload className="w-4 h-4" /> Upload contribution receipt
                       </Button>
                       {m.availableWallet > 0 && nextOpenPeriod && (
@@ -292,7 +342,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                           size="sm"
                           variant="outline"
                           disabled={isPending}
-                          className="w-fit gap-1.5"
+                          className="w-full sm:w-fit gap-1.5"
                           onClick={() => setWalletConfirmFor(m)}
                         >
                           <Wallet className="w-4 h-4" />

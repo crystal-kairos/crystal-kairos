@@ -3,9 +3,10 @@
 import React, { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { FileText, ShieldCheck } from 'lucide-react'
+import { FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { MemberPageHeader } from '@/components/members/MemberPageHeader'
 import { formatCurrency } from '@/lib/formatter'
 import {
   decideGuarantorRequestAction,
@@ -129,22 +130,17 @@ export const LoanGuaranteesClient = ({
     ) : null
 
   return (
-    <div className='w-[90%] mx-auto py-8 max-w-4xl flex flex-col gap-6'>
-      <div className='flex items-center gap-3'>
-        <div className='w-12 h-12 rounded-md bg-secondary/10 flex items-center justify-center text-secondary shrink-0'>
-          <ShieldCheck className='w-6 h-6' />
-        </div>
-        <div>
-          <h1 className='text-2xl font-bold font-heading tracking-tight'>Guarantees</h1>
-          <p className='text-sm text-muted-foreground'>Loans and e-ajo places other members asked you to guarantee.</p>
-        </div>
-      </div>
+    <div className='w-full flex flex-col gap-5 sm:gap-6'>
+      <MemberPageHeader
+        title='Guarantees'
+        description='Loans and e-ajo places other members asked you to guarantee.'
+      />
 
       <section className='flex flex-col gap-3'>
         <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Loan requests waiting for your decision</h2>
         {open.length === 0 && <p className='text-xs text-muted-foreground'>No loan guarantee requests are waiting for you.</p>}
         {open.map((row) => (
-          <article key={row.id} className='bg-surface-container border border-amber-300/60 rounded-lg p-5 flex flex-col gap-4'>
+          <article key={row.id} className='bg-surface-container border border-amber-300/60 rounded-lg p-4 sm:p-5 flex flex-col gap-4'>
             <div className='flex flex-col gap-1'>
               <span className='text-[11px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-400'>{STATE_LABELS[row.state]}</span>
               <h3 className='font-semibold text-sm'>

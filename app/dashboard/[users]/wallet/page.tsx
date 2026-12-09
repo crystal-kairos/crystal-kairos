@@ -2,6 +2,7 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { getMemberWalletPage } from '@/models/wallet/query'
 import { MemberWalletClient } from '@/components/wallet/MemberWalletClient'
+import { MemberPageHeader, MEMBER_PAGE_CONTAINER_CLASS } from '@/components/members/MemberPageHeader'
 
 interface PageProps {
   params: Promise<{ users: string }>
@@ -24,14 +25,11 @@ export default async function WalletPage({ params }: PageProps) {
   }
 
   return (
-    <div className='flex flex-col gap-4 w-full'>
-      <div>
-        <h1 className='text-xl font-black text-primary'>Wallet</h1>
-        <p className='text-sm text-muted-foreground'>
-          Money in your wallet pays overdue loan and e-ajo amounts automatically. You can also withdraw it to your
-          bank account.
-        </p>
-      </div>
+    <div className={MEMBER_PAGE_CONTAINER_CLASS}>
+      <MemberPageHeader
+        title='Wallet'
+        description='Money in your wallet pays overdue loan and e-ajo amounts automatically. You can also withdraw it to your bank account.'
+      />
       <MemberWalletClient userId={profileId} data={res.data} canAct={session.user.id === profileId} />
     </div>
   )

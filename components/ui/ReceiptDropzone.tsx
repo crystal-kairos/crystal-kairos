@@ -110,7 +110,7 @@ export const ReceiptDropzone = ({
     <div className={cn('w-full flex flex-col gap-2', className)}>
       <div
         className={cn(
-          'relative w-full rounded-md border-2 border-dashed transition-all duration-200 cursor-pointer flex flex-col items-center justify-center p-6 text-center',
+          'relative w-full rounded-md border-2 border-dashed transition-all duration-200 cursor-pointer flex flex-col items-center justify-center p-3.5 sm:p-5 text-center',
           isDragActive
             ? 'border-primary bg-primary/5'
             : 'border-outline-variant bg-surface-container-low hover:bg-surface-container hover:border-outline',
@@ -132,11 +132,11 @@ export const ReceiptDropzone = ({
         />
 
         {value ? (
-          <div className='flex flex-col items-center gap-3 w-full'>
-            <div className='w-12 h-12 rounded-full bg-success-container flex items-center justify-center text-on-success'>
-              <CheckCircle className='w-6 h-6' />
+          <div className='flex flex-col items-center gap-2 w-full'>
+            <div className='w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-success-container flex items-center justify-center text-on-success'>
+              <CheckCircle className='w-5 h-5 sm:w-6 sm:h-6' />
             </div>
-            <div className='flex flex-col gap-1 w-full max-w-[280px]'>
+            <div className='flex flex-col gap-0.5 w-full max-w-[260px]'>
               <p className='font-semibold text-sm truncate'>{value.name}</p>
               <p className='text-xs text-muted-foreground'>
                 {(value.size / (1024 * 1024)).toFixed(2)} MB
@@ -146,22 +146,22 @@ export const ReceiptDropzone = ({
               type='button'
               variant='ghost'
               size='sm'
-              className='mt-2 text-error hover:text-error hover:bg-error/10 flex items-center gap-1 cursor-pointer'
+              className='text-error hover:text-error hover:bg-error/10 flex items-center gap-1 cursor-pointer h-8'
               onClick={handleRemove}
             >
               <X className='w-4 h-4' /> Remove Receipt
             </Button>
           </div>
         ) : (
-          <div className='flex flex-col items-center gap-2'>
-            <div className='w-12 h-12 rounded-full bg-surface-container-highest flex items-center justify-center text-on-surface-variant'>
-              <UploadCloud className='w-6 h-6' />
+          <div className='flex flex-col items-center gap-1.5'>
+            <div className='w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-surface-container-highest flex items-center justify-center text-on-surface-variant'>
+              <UploadCloud className='w-5 h-5 sm:w-6 sm:h-6' />
             </div>
-            <p className='font-semibold text-sm'>
-              Drag & Drop your receipt here, or{' '}
+            <p className='font-semibold text-xs sm:text-sm'>
+              Drag &amp; Drop your receipt here, or{' '}
               <span className='text-secondary hover:underline'>browse</span>
             </p>
-            <p className='text-xs text-muted-foreground'>
+            <p className='text-[11px] sm:text-xs text-muted-foreground'>
               Supports JPG, PNG, and PDF (Max {effectiveMaxSizeMb}MB)
             </p>
           </div>

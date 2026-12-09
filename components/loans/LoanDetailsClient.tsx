@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowLeft, Clock, FileCheck2, Loader2, Wallet } from 'lu
 import { toast } from 'sonner'
 import { Card, CardContent } from '../ui/card'
 import { Button } from '../ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
 import { Label } from '../ui/label'
 import { Input } from '../ui/input'
 import { Textarea } from '../ui/textarea'
@@ -527,9 +527,9 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
       </Dialog>
 
       {/* Pay dialog */}
-      <Dialog open={!!payMode} onOpenChange={(o) => !o && setPayMode(null)}>
-        <DialogContent>
-          <DialogHeader>
+      <Dialog open={!!payMode} onOpenChange={(o) => !o && !isPending && setPayMode(null)}>
+        <DialogContent className="max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 rounded-2xl sm:rounded-3xl sm:max-w-md">
+          <DialogHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-5 shrink-0 border-b border-outline-variant/15 pr-12">
             <DialogTitle>
               {payMode?.kind === 'fee'
                 ? 'Pay the application fee'
@@ -537,8 +537,11 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
                   ? 'Settle the loan'
                   : 'Pay an instalment'}
             </DialogTitle>
+            <DialogDescription className="text-xs">
+              Pay from your wallet or upload a bank transfer receipt for staff verification.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 text-sm">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 sm:px-6 space-y-3.5 text-sm">
             <div className="space-y-1">
               <Label htmlFor="payAmount">Amount (₦)</Label>
               <Input
@@ -557,7 +560,7 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
 
             {loan.availableWallet !== null && loan.availableWallet > 0 && (
               <div className="rounded-lg bg-surface-container p-3 space-y-2">
-                <p>Wallet available: {formatNGN(loan.availableWallet)}</p>
+                <p className="text-xs sm:text-sm">Wallet available: {formatNGN(loan.availableWallet)}</p>
                 <Button
                   size="sm"
                   disabled={
@@ -577,8 +580,8 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
             )}
 
             <div className="space-y-3 border-t border-border pt-3">
-              <p className="font-medium">Or upload a bank transfer receipt</p>
-              <div className="grid grid-cols-2 gap-2">
+              <p className="font-medium text-xs sm:text-sm">Or upload a bank transfer receipt</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
                   <Label htmlFor="paidOn">Date paid</Label>
                   <Input id="paidOn" type="date" max={today()} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
@@ -589,12 +592,17 @@ export const LoanDetailsClient = ({ userId, loan, payoutAccount = null }: LoanDe
                 </div>
               </div>
               <ReceiptDropzone value={receiptFile} onFileSelected={setReceiptFile} />
-              <Button disabled={isPending || !receiptFile} onClick={submitReceipt}>
-                {isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Submit receipt
-              </Button>
             </div>
             {payError && <p role="alert" className="text-xs text-error">{payError}</p>}
           </div>
+          <DialogFooter className="px-4 py-3 sm:px-6 sm:py-4 shrink-0 border-t border-outline-variant/15 bg-background">
+            <Button variant="outline" disabled={isPending} onClick={() => setPayMode(null)}>
+              Close
+            </Button>
+            <Button disabled={isPending || !receiptFile} onClick={submitReceipt}>
+              {isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Submit receipt
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

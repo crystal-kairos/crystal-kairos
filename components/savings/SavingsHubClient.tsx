@@ -6,7 +6,6 @@ import {
   PiggyBank,
   ArrowRight,
   ShieldCheck,
-  ArrowLeft,
   ChevronRight,
 } from 'lucide-react'
 import * as LucideIcons from 'lucide-react'
@@ -15,7 +14,9 @@ import { Card } from '../ui/card'
 import { Button } from '../ui/button'
 import { SavingsStatusBadge } from './SavingsStatusBadge'
 import { RateSummary } from './RateSummary'
+import { MemberPageHeader, MEMBER_PAGE_CONTAINER_CLASS } from '../members/MemberPageHeader'
 import type { SavingsRateSummary } from '@/lib/domain/rate-policy'
+import { formatMonthYear } from '@/lib/domain/format-date'
 
 interface SavingsPlan {
   id: string
@@ -135,10 +136,7 @@ export const SavingsHubClient = ({
               <Calendar className='w-3.5 h-3.5' />
               <span>
                 Matures{' '}
-                {new Date(plan.maturityDate).toLocaleDateString(
-                  undefined,
-                  { month: 'short', year: 'numeric' },
-                )}
+                {formatMonthYear(plan.maturityDate)}
               </span>
             </span>
           )}
@@ -154,71 +152,63 @@ export const SavingsHubClient = ({
   const awaitingFirstDeposit = savingsPlans.filter((p) => p.status === 'PENDING').length
 
   return (
-    <div className='flex flex-col gap-6 w-full max-w-5xl mx-auto py-6'>
-      {/* Back to dashboard */}
-      <div className='flex items-center gap-1.5 text-muted-foreground hover:text-primary cursor-pointer transition-colors w-fit text-xs font-semibold'>
-        <ArrowLeft className='w-4 h-4' />
-        <Link href={`/dashboard/${userId}`}>Back to Dashboard</Link>
-      </div>
+    <div className={MEMBER_PAGE_CONTAINER_CLASS}>
+      <MemberPageHeader
+        title='Savings Hub'
+        description='Grow your wealth with competitive interest savings packages.'
+        action={
+          <Button
+            asChild
+            className='cursor-pointer rounded-sm bg-primary hover:bg-primary/95 text-on-primary font-semibold flex items-center justify-center gap-1.5 h-9 sm:h-10 px-4 sm:px-5 shadow-sm w-full sm:w-auto'
+          >
+            {/* Members subscribe to plans the cooperative offers; they do not create plans. */}
+            <a href='#available-products'>
+              <PlusCircle className='w-4 h-4' />
+              <span>Browse savings plans</span>
+            </a>
+          </Button>
+        }
+      />
 
-      {/* Header section */}
-      <header className='flex flex-col md:flex-row md:items-center justify-between gap-4'>
-        <div>
-          <h2 className='text-2xl font-bold font-heading text-primary leading-tight'>
-            Savings Hub
-          </h2>
-          <p className='text-muted-foreground text-sm mt-1'>
-            Grow your wealth with competitive interest savings packages.
-          </p>
-        </div>
-        <Button
-          asChild
-          className='cursor-pointer rounded-sm bg-primary hover:bg-primary/95 text-on-primary font-semibold flex items-center justify-center gap-1.5 h-10 px-5 shadow-sm'
-        >
-          {/* Members subscribe to plans the cooperative offers; they do not create plans. */}
-          <a href='#available-products'>
-            <PlusCircle className='w-4 h-4' />
-            <span>Browse savings plans</span>
-          </a>
-        </Button>
-      </header>
-
-      {/* Balance stats */}
-      <section className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'>
-        <Card className='border-0 bg-primary text-on-primary rounded-md shadow-none relative overflow-hidden p-6 min-h-30 flex flex-col justify-between'>
+      {/* Balance stats: compact 2-column grid on phones with Total Saved Balance wide */}
+      <section
+        data-testid='savings-stats-grid'
+        className='grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4'
+      >
+        <Card className='col-span-2 lg:col-span-1 border-0 bg-primary text-on-primary rounded-md shadow-none relative overflow-hidden p-4 sm:p-5 flex flex-col justify-between gap-0'>
           <div className='absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl pointer-events-none' />
           <span className='text-[10px] uppercase tracking-wider font-semibold opacity-85'>
             Total Saved Balance
           </span>
-          <span className='text-3xl font-extrabold font-mono mt-2'>
+          <span className='text-2xl sm:text-3xl font-extrabold font-mono mt-1.5'>
             {formatCurrency(totalBalance)}
           </span>
-          <span className='text-[10px] opacity-75 mt-2'>
+          <span className='text-[11px] opacity-80 mt-1'>
             Aggregated across all active plans
           </span>
         </Card>
 
-        <Card className='border-0 bg-surface-container rounded-md shadow-none p-6 min-h-30 flex flex-col justify-between'>
-          <span className='text-[10px] text-muted-foreground uppercase tracking-wider font-semibold'>
+        <Card className='border-0 bg-surface-container rounded-md shadow-none p-3.5 sm:p-5 flex flex-col justify-between gap-0'>
+          <span className='text-[10px] text-muted-foreground uppercase tracking-wider font-semibold leading-tight'>
             Awaiting First Deposit
           </span>
-          <span className='text-3xl font-extrabold text-primary font-mono mt-2'>
+          <span className='text-2xl sm:text-3xl font-extrabold text-primary font-mono mt-1.5'>
             {awaitingFirstDeposit}
           </span>
-          <span className='text-[10px] text-muted-foreground mt-2'>
-            A plan starts on the value date of its first confirmed deposit
+          <span className='text-[11px] text-muted-foreground mt-1 leading-snug'>
+            Starts on first confirmed deposit
           </span>
         </Card>
 
-        <Card className='border-0 bg-surface-container rounded-md shadow-none p-6 min-h-30 flex flex-col justify-between'>
-          <span className='text-[10px] text-muted-foreground uppercase tracking-wider font-semibold'>
+        <Card className='border-0 bg-surface-container rounded-md shadow-none p-3.5 sm:p-5 flex flex-col justify-between gap-0'>
+          <span className='text-[10px] text-muted-foreground uppercase tracking-wider font-semibold leading-tight'>
             Active Savings Plans
           </span>
-          <span className='text-3xl font-extrabold text-primary font-mono mt-2'>
+          <span className='text-2xl sm:text-3xl font-extrabold text-primary font-mono mt-1.5'>
             {currentPlans.filter((p) => p.status === 'ACTIVE').length} /{' '}
             {currentPlans.length}
           </span>
-          <span className='text-[10px] text-muted-foreground mt-2'>
+          <span className='text-[11px] text-muted-foreground mt-1 leading-snug'>
             Plans currently generating interest
           </span>
         </Card>

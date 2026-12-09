@@ -773,6 +773,20 @@ which are merged by now.
   - **UF-15:** `bg-light-blue` is also a dead class (not in the theme); UF-12 replaced it with `bg-primary/10` in
     `NewSavingsClient` and `NewAjoClient` (and `success-green` → `success` there).
 
+- **From UF-11 (member mobile polish: dashboard, hubs, wallet):**
+  - Shared `MemberPageHeader` and `MEMBER_PAGE_CONTAINER_CLASS` in `components/members/MemberPageHeader.tsx`: reused across Dashboard, Savings, Loans, E-ajo, Wallet, and Guarantees (replaces ad-hoc page tops and drops redundant "Back to Dashboard" links). UF-12 (merged first) does not use them yet: the profile page and the savings/loan/e-ajo forms keep their own tops; **UF-15** can move them onto `MemberPageHeader` in the final sweep.
+  - `SocietyAccountBanner` (`components/payments/SocietyAccountBanner.tsx`) is compact and collapsible (collapsed by default), sits beneath "Welcome back", displays `MembershipNumber` using the server-read `showLegacyMembershipNumber` setting, and always derives transfer narration from the canonical new `membershipNumber`.
+  - Receipt upload dialogs (`UploadAjoReceiptDialog`, `SavingsDetailsClient`, `LoanDetailsClient`) and the wallet withdrawal dialog (`MemberWalletClient`) use `max-h-[90dvh]` flex dialogs with fixed headers/footers and scrollable form bodies so the file picker, date input, and submit buttons remain usable above a phone keyboard while preserving P4-06 optimistic updates and error rollbacks.
+  - Replaced dead theme classes (`warning-amber`, `success-green`, `light-blue`) and low-contrast `text-on-error` on light surfaces in the touched member files (`MemberDashboardBento`, `LoansHubClient`, `EAjoDashboardClient`, `SavingsDetailsClient`).
+  - Review (UF-11 merge with `dev`): dates on the dashboard (recent activity, "Today"), wallet history, savings hub maturity, e-ajo
+    schedule and the e-ajo receipt dialog now use UF-12's `formatDate` / `formatMonthYear` (Lagos calendar, no browser locale).
+    Staff viewing a member's dashboard always see the old membership number (`showLegacyMembershipNumber` applies to the member only).
+  - **UF-15 (owner, 2026-12-09):** make the hub wrappers consistent. `app/dashboard/[users]/loans/page.tsx` wraps `LoansHubClient` in
+    `MEMBER_PAGE_CONTAINER_CLASS`, while `SavingsHubClient` applies the container itself (and the e-ajo, wallet and guarantees pages wrap
+    in the page). Pick one place (the page) for every member hub.
+  - The dashboard's collapsed receiving-account card shows the cooperative's account number in full: confirmed by the owner (2026-12-09),
+    it is the account members pay into.
+
 ## Status
 
 | Step | Status | Notes |
@@ -787,7 +801,7 @@ which are merged by now.
 | UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
 | UF-09 | Done | `lib/domain/bank-name-policy.ts` (`STRICT` / `PARTIAL` / `RELAXED`, default `PARTIAL`, titles & initials ignored); `bankNamePolicy` & `mfaTrustedDeviceDays` in Settings → Society; migration `20261209114000_uf_09_bank_name_policy` (`BankAccount.nameCheckOverride*`, `NotificationEventType.BANK_POLICY_CHANGED`); enforced in registration, add-bank, bank-details & primary switches (`BANK_NAME_POLICY_MISMATCH`), live `getProfileCompletion`, and unapproved withdrawal/payout gates (already-approved payouts unaffected); staff override with ≥ 10-char reason + step-up + `BANK.NAME_POLICY_OVERRIDDEN`; one-time tightening notifications; withdrawal dispute audit metadata; flattened mobile `/banks` layout; OQ-40 & `schema-design.md` updated |
 | UF-10 | Done | Member detail mini-dashboard: `getMemberOverviewForStaff` (`models/members/query.ts`) + `loadMemberOverview` (`lib/services/member-overview.service.ts`), per-card permissions in `lib/domain/member-overview.ts`; cards Open items / Wallet / Savings / Loans (write-off aware) / E-ajo / Guarantees in `MemberOverview.tsx`; old number shown with `MembershipNumber` and edited by `MEMBERS_CREATE`/OWNER (`updateLegacyMembershipNumberAction`, audit `MEMBER.LEGACY_NUMBER_CHANGED` with old/new value, case-insensitive duplicate = field error); `showLegacyMembershipNumber` in the Society tab; see notes |
-| UF-11 | Not started | |
+| UF-11 | Done | Unified `MemberPageHeader` + container across member dashboard/hubs/wallet/guarantees (dropped redundant "Back to Dashboard" links); greeting first with `MembershipNumber` (`showLegacyMembershipNumber` read on server) above compact collapsible `SocietyAccountBanner` (narration always uses canonical new number); wallet card CTA clarified ("Manage wallet"); mobile list layout for recent activity, withdrawal history, and e-ajo schedule; compact 2-column stat grids (total wide) on Savings, Loans, and Wallet hubs; phone-friendly `max-h-[90dvh]` receipt upload dialogs with pinned footers preserving P4-06 optimistic states; see notes |
 | UF-12 | Done | Shared Lagos date formatter `lib/domain/format-date.ts` (`formatDate` "15 May 1992", `formatDateTime`, `formatMonthYear`); profile reordered (summary with `MembershipNumber` + setting, photo, personal, next of kin, masked bank accounts, change requests), no role badge, "None" for empty interests; `/savings/new` without a product redirects to the plans list; loan form guarantor field stacks on phones and terms are a 3-column grid; `StickyFormActions` sticky submit on loan/savings/e-ajo forms, 16 px inputs; see notes |
 | UF-13 | Not started | |
 | UF-14 | Not started | |
