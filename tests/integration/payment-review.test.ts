@@ -387,12 +387,14 @@ describe('P3-07 server actions: review APIs are staff-only, ad-hoc creation disa
     expect((await prisma.paymentSubmission.findUniqueOrThrow({ where: { id: s.id } })).confirmedById).toBe(reviewer.id)
   })
 
-  it('direct loan creation and staff-recorded payments are refused; on-behalf enrolment and member creation work (OQ-23)', async () => {
+  it('direct loan creation and staff-recorded payments are refused; on-behalf enrolment is gated by owner switches and member creation works (OQ-23 / UF-05)', async () => {
     const loanActions = await import('@/models/admin/loanActions')
     const { createSavingsForMemberAction } = await import('@/models/admin/savingsActions')
     const { addMemberToEAjoGroupAction } = await import('@/models/admin/eajoActions')
     const transactionActions = await import('@/models/transactions/actions')
     const { createMemberAction } = await import('@/models/admin/actions')
+    const { setSocietySetting } = await import('@/lib/services/society-settings.service')
+    const { acquireSuiteLock } = await import('../support/suite-lock')
     const m = await createMember()
     const o = await prisma.user.findUniqueOrThrow({ where: { id: ownerId } })
     signIn({ id: o.id, email: o.email, name: o.name, role: 'OWNER' })
@@ -402,15 +404,35 @@ describe('P3-07 server actions: review APIs are staff-only, ad-hoc creation disa
     expect('createTransaction' in transactionActions).toBe(false)
     expect('transitionTransaction' in transactionActions).toBe(false)
 
-    // OQ-23: staff may subscribe a member on their behalf. It is no longer refused as ad hoc; the member's own
-    // eligibility rules apply (this test member is not approved yet, exactly as if they had subscribed themselves).
-    const savings = await createSavingsForMemberAction({ userId: m, productId, durationMonths: 6, targetAmount: 1000, frequency: SavingsFrequency.MONTHLY })
-    expect(savings.success).toBe(false)
-    expect((savings as { code?: string }).code).toBe('INELIGIBLE_FOR_PRODUCT')
-    // E-ajo on behalf is no longer refused as ad hoc; it fails here only on its own rules (unknown group / guarantor).
-    const eajo = await addMemberToEAjoGroupAction({ userId: m, groupId: '00000000-0000-4000-8000-000000000999', payoutPosition: 1, guarantorEmail: 'nobody@example.test' })
-    expect(eajo.success).toBe(false)
-    expect((eajo as { code?: string }).code).not.toBe('AD_HOC_CREATION_DISABLED')
+    const lock = await acquireSuiteLock('society-settings-enrolment')
+    try {
+      // UF-05: both on-behalf switches are off by default -> STAFF_ENROLMENT_DISABLED
+      await setSocietySetting('allowStaffEnrolSavings', false, ownerId)
+      await setSocietySetting('allowStaffEnrolEAjo', false, ownerId)
+      const savingsDisabled = await createSavingsForMemberAction({ userId: m, productId, durationMonths: 6, targetAmount: 1000, frequency: SavingsFrequency.MONTHLY })
+      expect(savingsDisabled.success).toBe(false)
+      expect((savingsDisabled as { code?: string }).code).toBe('STAFF_ENROLMENT_DISABLED')
+      const eajoDisabled = await addMemberToEAjoGroupAction({ userId: m, groupId: '00000000-0000-4000-8000-000000000999', payoutPosition: 1, guarantorEmail: 'nobody@example.test' })
+      expect(eajoDisabled.success).toBe(false)
+      expect((eajoDisabled as { code?: string }).code).toBe('STAFF_ENROLMENT_DISABLED')
+
+      // OQ-23: once enabled by the owner, staff may subscribe/apply on a member's behalf and the member's own
+      // eligibility rules apply (this test member is not approved yet, exactly as if they had subscribed themselves).
+      await setSocietySetting('allowStaffEnrolSavings', true, ownerId)
+      await setSocietySetting('allowStaffEnrolEAjo', true, ownerId)
+      const savings = await createSavingsForMemberAction({ userId: m, productId, durationMonths: 6, targetAmount: 1000, frequency: SavingsFrequency.MONTHLY })
+      expect(savings.success).toBe(false)
+      expect((savings as { code?: string }).code).toBe('INELIGIBLE_FOR_PRODUCT')
+      const eajo = await addMemberToEAjoGroupAction({ userId: m, groupId: '00000000-0000-4000-8000-000000000999', payoutPosition: 1, guarantorEmail: 'nobody@example.test' })
+      expect(eajo.success).toBe(false)
+      expect((eajo as { code?: string }).code).not.toBe('AD_HOC_CREATION_DISABLED')
+      expect((eajo as { code?: string }).code).not.toBe('STAFF_ENROLMENT_DISABLED')
+    } finally {
+      await prisma.societySetting.deleteMany({
+        where: { key: { in: ['allowStaffEnrolSavings', 'allowStaffEnrolEAjo'] } },
+      })
+      await lock.release()
+    }
 
     const migrated = await createMemberAction({ name: 'Migrated Member', email: `${prefix}-migrated@example.test` })
     expect(migrated.success).toBe(true)

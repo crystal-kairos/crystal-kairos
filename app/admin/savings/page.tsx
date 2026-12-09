@@ -2,6 +2,7 @@ import { AdminPermission } from '@/generated/prisma/enums'
 import { requireAnyPermission } from '@/lib/authz/guards'
 import { ADMIN_NAV_SECTION_PERMISSIONS, hasPermissionInSet } from '@/lib/authz/permissions'
 import { getOpenPolicyUpdateDraftSummary } from '@/lib/services/policy-notice.service'
+import { summariseSavingsTermRates } from '@/lib/domain/rate-policy'
 import { getAllSavingsProducts, getAllUserSavings } from '@/models/admin/query'
 import { AdminSavingsClient } from '@/components/admin/AdminSavingsClient'
 import { PendingPolicyDraftBanner } from '@/components/admin/PendingPolicyDraftBanner'
@@ -21,7 +22,17 @@ const SavingsPage = async ({ searchParams }: PageProps) => {
     getOpenPolicyUpdateDraftSummary(),
   ])
 
-  const products = productsRes.success && productsRes.data ? productsRes.data : []
+  // UF-08: plain values only (no Prisma Decimals) for the client, with the card's rate summary.
+  const products = (productsRes.success && productsRes.data ? productsRes.data : []).map((p) => ({
+    id: p.id,
+    type: p.type,
+    title: p.title,
+    description: p.description,
+    badge: p.badge,
+    icon: p.icon,
+    isActive: p.isActive,
+    rateSummary: summariseSavingsTermRates(p.termRates),
+  }))
   const userSavingsPage = userSavingsRes.success && userSavingsRes.data ? userSavingsRes.data : null
   const canManagePolicyNotices = hasPermissionInSet(
     actor.role,

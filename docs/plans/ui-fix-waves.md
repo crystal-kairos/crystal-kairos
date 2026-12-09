@@ -643,6 +643,36 @@ which are merged by now.
   `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
   not the action filter alone.
 
+- **From UF-05 (society settings tab & enrol-on-behalf switches):**
+  - **UF-09 / UF-10:** append new settings to `SOCIETY_SETTINGS_FIELDS` in `lib/domain/society-settings-fields.ts`
+    (pure, client-safe). Supported field types are `'boolean'`, `'number'` (`min`/`max`/`step`/`integer`/`unit`)
+    and `'select'` (`options: [{ value, label, description? }]`), with sections `'enrolment'`, `'banking'`,
+    `'security'`, `'membership'`, `'general'`. Both `components/admin/SocietySettingsTab.tsx` (in
+    `AdminSettingsClient.tsx` -> **Society** tab) and `models/admin/society-settings-actions.ts`
+    (`getSocietySettingsAction`, `updateSocietySettingAction`, `updateSocietySettingsAction` — OWNER + step-up,
+    auditing old and new value via `setSocietySetting`) read the registry automatically.
+  - `allowStaffEnrolSavings` and `allowStaffEnrolEAjo` default to `false` (OQ-23 updated). When off,
+    `app/admin/members/[memberId]/page.tsx` hides the buttons in `EnrolOnBehalf` and
+    `createSavingsForMemberAction` / `addMemberToEAjoGroupAction` refuse with `STAFF_ENROLMENT_DISABLED`
+    (after `requirePermission` and D-15 `assertTargetUserIsMember`).
+  - Tests that mutate `allowStaffEnrolSavings` / `allowStaffEnrolEAjo` take
+    `acquireSuiteLock('society-settings-enrolment')`.
+
+- **From UF-06 (admin dashboard):**
+  - Many services call `recordAuditEvent` without `actorRole` (e.g. `PAYMENT.CONFIRMED`, `FINANCIAL.POSTING`,
+    `SAVINGS.PLAN_ACTIVATED`), so "staff events" are filtered on the actor's account role
+    (`actor: { role: { in: [OWNER, ADMIN] } }`), not on `AuditEvent.actorRole`. Do the same in any other
+    staff-activity view.
+  - Link helpers in `lib/domain/admin-dashboard.ts` (`buildActivityEventHref`, `shortEntityId`,
+    `formatDashboardEventTime` in Lagos time). **UF-14** can reuse the dashboard's list-of-links rows (no table)
+    for other admin lists on phones.
+  - The dashboard used colour classes that are not in the theme (`text-warning-amber`, `bg-light-red`,
+    `text-success-green`, `text-on-primary-container`, …), so they rendered uncoloured. UF-06 switched its
+    own file to the theme tokens (`warning`, `error`, `success`, `on-primary`, `*-container`); **UF-15**
+    should sweep the rest of the app for the same dead classes.
+  - `getLastMonthMembersCount` (`models/members/query.ts`, UF-07's file) is no longer used by the dashboard;
+    UF-07 may remove it.
+
 - **From UF-07 (members list and old membership numbers):**
   - `Membership.legacyMembershipNumber` (nullable, trimmed, case-insensitive partial unique index `memberships_legacyMembershipNumber_unique`, migration `20261208170200_uf_07_legacy_membership_number`). Pure helpers: `normaliseLegacyMembershipNumber` and `validateLegacyMembershipNumber` in `lib/domain/membership-number.ts` (client-safe, max 64 chars, no control chars).
   - Shared display component: `MembershipNumber` in `components/members/MembershipNumber.tsx` (`number`, `legacyNumber`, `showLegacy`, `fallback`, `copyable`). Copy always copies `number` only, never `legacyNumber`. **UF-10** uses it on `/admin/members/[memberId]` with `showLegacy={true}` and adds the edit control; **UF-11** and **UF-12** use it on member screens passing `showLegacy={await getSocietySetting('showLegacyMembershipNumber')}`.
@@ -650,6 +680,21 @@ which are merged by now.
   - New audit codes: `MEMBER.CREATED` (`AuditAction.MEMBER_CREATED`, classified `MUTATION`) and `MEMBERS.EXPORTED` (`AuditAction.MEMBERS_EXPORTED`, in `READ_AUDIT_ACTIONS`).
   - CSV export route `GET/POST /api/admin/members/export` shares `buildMembersWhere` / `memberOrderBy` (`lib/services/members-query.service.ts`) with `getAllMembers`, requires `MEMBERS_READ`, outputs UTF-8 BOM + CRLF CSV (no bank details, includes `Old Membership Number`), and exports either selected `ids` or all matching pages.
   - Member import (`P5-04`) now maps optional `legacy_membership_number` to `Membership.legacyMembershipNumber` with in-file and DB case-insensitive duplicate checks (`docs/operations/member-import.md`).
+
+- **From UF-08 (savings product cards):**
+  - Product cards no longer show the stored `SavingsProduct.rates` string; they use `summariseSavingsTermRates(termRates)`
+    (`lib/domain/rate-policy.ts`): 3+ consecutive terms → "1–12 months", up to 4 other terms → "3, 6, 12 months", more →
+    "5 terms, 1–12 months"; rates as "1%–12%" (at most two decimals, trailing zeros dropped by `formatRatePercent`).
+    The helper uses `Prisma.Decimal`, so **call it on the server** (both savings pages do) and pass the plain
+    `SavingsRateSummary` to the client; `components/savings/RateSummary.tsx` only imports its type.
+  - `app/admin/savings/page.tsx` now maps products to plain values before passing them to `AdminSavingsClient`
+    (the client props no longer have `rates`, `createdAt`, `createdByUser`).
+  - **UF-11:** the hub's product grid is `md:grid-cols-2 lg:grid-cols-3`; the "See all rates" sheet is a `Dialog` styled as
+    a bottom sheet below `sm`. The e2e selector "Configure Plan" is unchanged.
+  - The shared `DropdownMenuItem` has no padding of its own; UF-08 passes `px-3 py-2` per item rather than changing
+    `components/ui/dropdown-menu.tsx` (also used by `MembersFilterUI`, UF-07). UF-14/UF-15 may move it into the component.
+  - **UF-15:** the dead `success-green` classes (see UF-06's note) are already replaced by the theme's `success` in
+    `AdminSavingsClient.tsx`, `SavingsHubClient.tsx` and `RateSummary.tsx`.
 
 ## Status
 
@@ -659,10 +704,10 @@ which are merged by now.
 | UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
 | UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
-| UF-05 | Not started | |
-| UF-06 | Not started | |
+| UF-05 | Done | Society settings field registry (`lib/domain/society-settings-fields.ts`), OWNER + step-up actions (`models/admin/society-settings-actions.ts`), **Society** tab (`SocietySettingsTab.tsx` in `AdminSettingsClient.tsx`), `allowStaffEnrolSavings`/`allowStaffEnrolEAjo` default-off switches hiding buttons & gating server actions (`STAFF_ENROLMENT_DISABLED`), `EnrolOnBehalf` bottom spacing, OQ-23 updated; see notes |
+| UF-06 | Done | Dashboard reads real data only: recent admin actions = latest 8 staff `AuditEvent`s that changed data (`getChangesDataWhere`, actor account role OWNER/ADMIN), each linking to `/admin/activity?q=<eventId>`, shown only with `AUDIT_READ`; queue card counts receipts / pending applications (`/admin/members?status=pending`) / profile changes with readable links; system health removed; 2 × 2 stat cards on phones; "+N approved this week" from `Membership.approvedAt`; see notes |
 | UF-07 | Done | `Membership.legacyMembershipNumber` migration (`20261208170200_uf_07_legacy_membership_number`) + `showLegacyMembershipNumber` setting; shared `MembershipNumber` component; `MEMBERS_READ`-guarded audited (`MEMBERS.EXPORTED`, `READ`) UTF-8 BOM CSV export (`/api/admin/members/export`, all pages or selected rows); `Add member` button (`MEMBERS_CREATE`); newest-first default sort (`createdAt desc`) & old-number search; `createMemberAction` `MEMBER.CREATED` audit, field-level duplicate errors, and success state with "Add another"; P5-04 import `legacy_membership_number` mapping; see notes |
-| UF-08 | Not started | |
+| UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
 | UF-09 | Not started | |
 | UF-10 | Not started | |
 | UF-11 | Not started | |

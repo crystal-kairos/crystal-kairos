@@ -1,6 +1,7 @@
 import { AdminSettingsClient } from '@/components/admin/AdminSettingsClient'
 import { getAdminStaffMembers } from '@/models/admin/query'
 import { AlertCircle } from 'lucide-react'
+import { canViewSocietySettings } from '@/lib/domain/society-settings-fields'
 
 const AdminSettingsPage = async () => {
   const staffRes = await getAdminStaffMembers()
@@ -18,6 +19,7 @@ const AdminSettingsPage = async () => {
     <AdminSettingsClient
       staff={staffRes.data}
       actorRole={staffRes.actorRole ?? 'ADMIN'}
+      canViewSociety={canViewSocietySettings(staffRes.actorRole, staffRes.actorPermissions)}
     />
   )
 }
