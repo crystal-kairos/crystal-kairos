@@ -774,10 +774,13 @@ which are merged by now.
     `NewSavingsClient` and `NewAjoClient` (and `success-green` → `success` there).
 
 - **From UF-11 (member mobile polish: dashboard, hubs, wallet):**
-  - Shared `MemberPageHeader` and `MEMBER_PAGE_CONTAINER_CLASS` in `components/members/MemberPageHeader.tsx`: reused across Dashboard, Savings, Loans, E-ajo, Wallet, and Guarantees (replaces ad-hoc page tops and drops redundant "Back to Dashboard" links). **UF-12** can reuse both for Profile and forms so every member screen shares one top spacing and header rhythm.
+  - Shared `MemberPageHeader` and `MEMBER_PAGE_CONTAINER_CLASS` in `components/members/MemberPageHeader.tsx`: reused across Dashboard, Savings, Loans, E-ajo, Wallet, and Guarantees (replaces ad-hoc page tops and drops redundant "Back to Dashboard" links). UF-12 (merged first) does not use them yet: the profile page and the savings/loan/e-ajo forms keep their own tops; **UF-15** can move them onto `MemberPageHeader` in the final sweep.
   - `SocietyAccountBanner` (`components/payments/SocietyAccountBanner.tsx`) is compact and collapsible (collapsed by default), sits beneath "Welcome back", displays `MembershipNumber` using the server-read `showLegacyMembershipNumber` setting, and always derives transfer narration from the canonical new `membershipNumber`.
   - Receipt upload dialogs (`UploadAjoReceiptDialog`, `SavingsDetailsClient`, `LoanDetailsClient`) and the wallet withdrawal dialog (`MemberWalletClient`) use `max-h-[90dvh]` flex dialogs with fixed headers/footers and scrollable form bodies so the file picker, date input, and submit buttons remain usable above a phone keyboard while preserving P4-06 optimistic updates and error rollbacks.
   - Replaced dead theme classes (`warning-amber`, `success-green`, `light-blue`) and low-contrast `text-on-error` on light surfaces in the touched member files (`MemberDashboardBento`, `LoansHubClient`, `EAjoDashboardClient`, `SavingsDetailsClient`).
+  - Review (UF-11 merge with `dev`): dates on the dashboard (recent activity, "Today"), wallet history, savings hub maturity, e-ajo
+    schedule and the e-ajo receipt dialog now use UF-12's `formatDate` / `formatMonthYear` (Lagos calendar, no browser locale).
+    Staff viewing a member's dashboard always see the old membership number (`showLegacyMembershipNumber` applies to the member only).
 
 ## Status
 

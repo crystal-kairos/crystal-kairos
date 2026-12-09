@@ -22,6 +22,7 @@ import { formatCurrency } from '@/lib/formatter'
 import { cancelWalletWithdrawalAction, requestWalletWithdrawalAction } from '@/models/wallet/actions'
 import type { WalletWithdrawalRow } from '@/models/wallet/query'
 import { WalletWithdrawalStatusBadge } from './WalletWithdrawalStatusBadge'
+import { formatDate } from '@/lib/domain/format-date'
 
 export interface MemberWalletData {
   totalBalance: number
@@ -35,8 +36,7 @@ export interface MemberWalletData {
   history: { total: number; page: number; pageSize: number; rows: WalletWithdrawalRow[] }
 }
 
-const fmtDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+const fmtDate = (iso: string | null) => formatDate(iso)
 
 const newKey = () => crypto.randomUUID()
 

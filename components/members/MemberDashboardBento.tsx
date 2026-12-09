@@ -22,6 +22,7 @@ import { SocietyAccountBanner } from '../payments/SocietyAccountBanner'
 import Link from 'next/link'
 import type { MemberRecentReceiptSummary } from '@/models/members/query'
 import type { MemberMoneyActivity } from '@/models/transactions/actions'
+import { formatDate } from '@/lib/domain/format-date'
 
 interface AjoRecord {
   id: string
@@ -95,10 +96,7 @@ export const MemberDashboardBento = ({
     ...recentReceipts.map((r) => ({
       key: `receipt-${r.id}`,
       label: r.categoryLabel,
-      sublabel: `${r.submissionNumber} · ${new Date(r.submittedAt).toLocaleDateString('en-NG', {
-        day: 'numeric',
-        month: 'short',
-      })}`,
+      sublabel: `${r.submissionNumber} · ${formatDate(r.submittedAt, { withoutYear: true })}`,
       amount: r.claimedAmount,
       isDeposit: true,
       status: r.status,
@@ -108,10 +106,7 @@ export const MemberDashboardBento = ({
     ...moneyActivity.map((m) => ({
       key: `money-${m.id}`,
       label: m.label,
-      sublabel: `${m.reference} · ${new Date(m.occurredAt).toLocaleDateString('en-NG', {
-        day: 'numeric',
-        month: 'short',
-      })}`,
+      sublabel: `${m.reference} · ${formatDate(m.occurredAt, { withoutYear: true })}`,
       amount: m.amount,
       isDeposit: m.direction === 'IN',
       status: m.status,
@@ -147,11 +142,7 @@ export const MemberDashboardBento = ({
             <Calendar className='w-4 h-4 text-outline' />
             <span>
               Today,{' '}
-              {new Date().toLocaleDateString('en-NG', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-              })}
+              {formatDate(new Date())}
             </span>
           </div>
         }

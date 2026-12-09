@@ -12,6 +12,7 @@ import { WalletApplyConfirmDialog } from '@/components/wallet/WalletApplyConfirm
 import { MemberPageHeader } from '@/components/members/MemberPageHeader'
 import { describeWalletApplication } from '@/lib/domain/wallet-apply'
 import type { getMyEAjoGuaranteeRequests, getOpenEAjoGroups, getUserEAjoMemberships } from '@/models/eajo/query'
+import { formatDate } from '@/lib/domain/format-date'
 
 type Membership = NonNullable<Awaited<ReturnType<typeof getUserEAjoMemberships>>['data']>[number]
 type OpenGroup = NonNullable<Awaited<ReturnType<typeof getOpenEAjoGroups>>['data']>[number]
@@ -247,7 +248,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                               {p.periodNumber === m.slotNumber && (
                                 <span className="ml-1.5 text-[10px] font-medium text-secondary uppercase">payout</span>
                               )}
-                              <span className="ml-2 font-normal text-muted-foreground">due {p.dueDate}</span>
+                              <span className="ml-2 font-normal text-muted-foreground">due {formatDate(p.dueDate)}</span>
                             </span>
                             <Pill status={effectiveStatus} />
                           </div>
@@ -297,7 +298,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                               {p.periodNumber}
                               {p.periodNumber === m.slotNumber && <span className="ml-1 text-[10px] text-primary font-sans">payout</span>}
                             </td>
-                            <td className="py-1.5 pr-3">{p.dueDate}</td>
+                            <td className="py-1.5 pr-3">{formatDate(p.dueDate)}</td>
                             <td className="py-1.5 pr-3 font-mono">{naira(p.contributionDue)}</td>
                             <td className="py-1.5 pr-3 font-mono">{naira(p.contributionPaid)}</td>
                             <td className="py-1.5 pr-3 font-mono">{p.penaltyOutstanding > 0 ? naira(p.penaltyOutstanding) : '—'}</td>

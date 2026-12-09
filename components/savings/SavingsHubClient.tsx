@@ -16,6 +16,7 @@ import { SavingsStatusBadge } from './SavingsStatusBadge'
 import { RateSummary } from './RateSummary'
 import { MemberPageHeader, MEMBER_PAGE_CONTAINER_CLASS } from '../members/MemberPageHeader'
 import type { SavingsRateSummary } from '@/lib/domain/rate-policy'
+import { formatMonthYear } from '@/lib/domain/format-date'
 
 interface SavingsPlan {
   id: string
@@ -135,10 +136,7 @@ export const SavingsHubClient = ({
               <Calendar className='w-3.5 h-3.5' />
               <span>
                 Matures{' '}
-                {new Date(plan.maturityDate).toLocaleDateString(
-                  undefined,
-                  { month: 'short', year: 'numeric' },
-                )}
+                {formatMonthYear(plan.maturityDate)}
               </span>
             </span>
           )}

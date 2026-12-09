@@ -15,6 +15,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { submitEAjoContributionAction, uploadReceiptAction } from '@/models/eajo/actions'
+import { formatDate } from '@/lib/domain/format-date'
 
 export interface UploadPeriod {
   id: string
@@ -135,7 +136,7 @@ export const UploadAjoReceiptDialog = ({
                     <label key={p.id} className="flex items-start gap-2 cursor-pointer">
                       <input type="checkbox" className="mt-0.5" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
                       <span>
-                        Month {p.periodNumber} · due {p.dueDate} · {naira(p.totalOutstanding)}
+                        Month {p.periodNumber} · due {formatDate(p.dueDate)} · {naira(p.totalOutstanding)}
                         {p.penaltyOutstanding > 0 && <span className="text-error"> (incl. penalty {naira(p.penaltyOutstanding)})</span>}
                       </span>
                     </label>

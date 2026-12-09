@@ -88,7 +88,8 @@ const UserPage = async ({ params }: PageProps) => {
         memberName={member.name}
         membershipNumber={member.membership?.membershipNumber}
         legacyMembershipNumber={member.membership?.legacyMembershipNumber}
-        showLegacyMembershipNumber={showLegacyMembershipNumber}
+        // Members see the old number only while the setting is on; staff always see it (UF-07 / UF-10).
+        showLegacyMembershipNumber={isSelf ? showLegacyMembershipNumber : true}
         societyAccount={societyAccount}
         notices={
           <>
