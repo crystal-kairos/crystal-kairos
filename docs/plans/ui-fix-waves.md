@@ -718,6 +718,30 @@ which are merged by now.
   - **UF-13:** `resolveRegistrationAccountNameAction` accepts optional `memberName` to return a `nameMatch` preview;
     leave `memberName` omitted for next-of-kin resolution (next-of-kin has no member-name-match rule).
   - Tests mutating `bankNamePolicy` take `acquireSuiteLock('society-settings-bank-name-policy')`.
+- **From UF-10 (member detail mini-dashboard):**
+  - Cards and their permissions are in `lib/domain/member-overview.ts` (`resolveMemberOverviewAccess`). `MEMBERS_READ`
+    alone opens the member page but no money card; each card follows its product permissions (wallet: transaction read/
+    review or wallet permissions, money activity only with transaction read; guarantees: loan and/or e-ajo read; open
+    items: one row per permission). Lists are capped at 5 (`MEMBER_OVERVIEW_LIST_LIMIT`) with links to the admin pages:
+    loans and receipts filter by `?q=<membership number>`, savings by `?q=<username>` (the savings list has no
+    membership-number search).
+  - The loader reads models directly with small selects (wallet via `getWalletSummary`, outstanding via
+    `getLoanInstalmentOutstanding` / `getEAjoPeriodOutstanding`, so write-offs are subtracted) and reuses
+    `getGuaranteeUsageRecordsQuery` for OQ-22 usage records. The product queries the plan listed
+    (`getMemberSavingsPlans`, `getLoanRecords`, …) lack next-due dates, outstanding and payout status, and each
+    re-checks the session, so they are not called. A section that fails shows an error inside its card only.
+  - A guarantee row shows "up to" (consented, or requested while pending) **and** "reserved" (what is held now): a
+    consented loan guarantee often holds ₦0 because the borrower's own savings cover the loan.
+  - Old number: there is no `MEMBERS_EDIT` permission, so `MEMBERS_CREATE` (which already sets it on the new-member
+    form) or the OWNER may edit it (`LEGACY_NUMBER_EDIT_PERMISSIONS`). Service `updateLegacyMembershipNumber`
+    (`lib/services/membership-legacy-number.service.ts`) locks the member, reuses `validateLegacyMembershipNumber`,
+    refuses a case-insensitive duplicate (also when the unique index catches a race), and writes no event when the
+    value is unchanged. Audit `MEMBER.LEGACY_NUMBER_CHANGED` (`beforeState`/`afterState`, `metadata.change` =
+    `ADDED` / `CORRECTED` / `REMOVED`), classified "Changes data".
+  - `DetailsHeader` now renders `MembershipNumber` (`showLegacy`, copy copies the new number only).
+  - The UF-05 unit test no longer pins the registry to one section (UF-09 appends fields too).
+  - **UF-14:** the overview cards are already one column on phones (no tables); the member page's personal / next-of-kin /
+    bank cards below them are unchanged.
 
 ## Status
 
@@ -732,7 +756,7 @@ which are merged by now.
 | UF-07 | Done | `Membership.legacyMembershipNumber` migration (`20261208170200_uf_07_legacy_membership_number`) + `showLegacyMembershipNumber` setting; shared `MembershipNumber` component; `MEMBERS_READ`-guarded audited (`MEMBERS.EXPORTED`, `READ`) UTF-8 BOM CSV export (`/api/admin/members/export`, all pages or selected rows); `Add member` button (`MEMBERS_CREATE`); newest-first default sort (`createdAt desc`) & old-number search; `createMemberAction` `MEMBER.CREATED` audit, field-level duplicate errors, and success state with "Add another"; P5-04 import `legacy_membership_number` mapping; see notes |
 | UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
 | UF-09 | Done | `lib/domain/bank-name-policy.ts` (`STRICT` / `PARTIAL` / `RELAXED`, default `PARTIAL`, titles & initials ignored); `bankNamePolicy` & `mfaTrustedDeviceDays` in Settings → Society; migration `20261209114000_uf_09_bank_name_policy` (`BankAccount.nameCheckOverride*`, `NotificationEventType.BANK_POLICY_CHANGED`); enforced in registration, add-bank, bank-details & primary switches (`BANK_NAME_POLICY_MISMATCH`), live `getProfileCompletion`, and unapproved withdrawal/payout gates (already-approved payouts unaffected); staff override with ≥ 10-char reason + step-up + `BANK.NAME_POLICY_OVERRIDDEN`; one-time tightening notifications; withdrawal dispute audit metadata; flattened mobile `/banks` layout; OQ-40 & `schema-design.md` updated |
-| UF-10 | Not started | |
+| UF-10 | Done | Member detail mini-dashboard: `getMemberOverviewForStaff` (`models/members/query.ts`) + `loadMemberOverview` (`lib/services/member-overview.service.ts`), per-card permissions in `lib/domain/member-overview.ts`; cards Open items / Wallet / Savings / Loans (write-off aware) / E-ajo / Guarantees in `MemberOverview.tsx`; old number shown with `MembershipNumber` and edited by `MEMBERS_CREATE`/OWNER (`updateLegacyMembershipNumberAction`, audit `MEMBER.LEGACY_NUMBER_CHANGED` with old/new value, case-insensitive duplicate = field error); `showLegacyMembershipNumber` in the Society tab; see notes |
 | UF-11 | Not started | |
 | UF-12 | Not started | |
 | UF-13 | Not started | |

@@ -189,6 +189,19 @@ export const SOCIETY_SETTINGS_FIELDS: readonly SocietySettingField[] = [
     integer: true,
     unit: 'days',
   },
+  // UF-10: old membership numbers (UF-07, owner decision 2026-12-08)
+  {
+    key: 'showLegacyMembershipNumber',
+    type: 'boolean',
+    section: 'membership',
+    label: 'Show old membership numbers to members',
+    description:
+      'When on, a member who has an old membership number from the society’s earlier records sees it struck through next to the new number. When off, members see only the new number. Staff always see the old number on the member page and can still search by it.',
+    note: 'Copying the membership number and the payment narration always use the new number.',
+    defaultValue: true,
+    enabledLabel: 'Shown',
+    disabledLabel: 'Hidden',
+  },
 ] as const
 
 export type SocietySettingValue = boolean | number | string

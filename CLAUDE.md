@@ -70,12 +70,9 @@ session, then the relevant section of the implementation guide.
   - **UF-07 (done):** `MEMBERS.EXPORTED` is in `AuditAction` and `READ_AUDIT_ACTIONS`; new members are audited as
     `MEMBER.CREATED`. Old membership numbers are `Membership.legacyMembershipNumber`, shown with
     `components/members/MembershipNumber.tsx`.
-  - **UF-10 (from the UF-07 review, 2026-12-09):** add `showLegacyMembershipNumber` (key already in
-    `society-settings.service.ts`, default `true`) to `SOCIETY_SETTINGS_FIELDS` (`lib/domain/society-settings-fields.ts`).
-    Adding, correcting or removing a member's old number on the member detail page is UF-10's: audit each change with
-    the old and new value, keep it unique ignoring case (index `memberships_legacyMembershipNumber_unique`, reuse
-    `validateLegacyMembershipNumber` from `lib/domain/membership-number.ts`), and give a duplicate a field error.
-    Staff always see the old number there, whatever the setting says.
+  - **UF-10 (done):** `showLegacyMembershipNumber` is in the Society tab; staff with `MEMBERS_CREATE` (or the OWNER) add,
+    correct or remove a member's old number on the member detail page (audited `MEMBER.LEGACY_NUMBER_CHANGED`, old and
+    new value). The page shows the member mini-dashboard (`getMemberOverviewForStaff`), one card per permission.
   - **UF-11 / UF-12 (from the UF-07 review, 2026-12-09):** `MembershipNumber` shows the old number by default
     (`showLegacy` defaults to `true`, the staff view). On every member screen pass
     `showLegacy` = `await getSocietySetting('showLegacyMembershipNumber')`, read on the server, so turning the setting
