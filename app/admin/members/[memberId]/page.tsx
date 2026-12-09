@@ -15,6 +15,13 @@ import { AdminPermission } from '@/generated/prisma/enums'
 import { getAllSavingsProducts } from '@/models/admin/query'
 import { getOpenEAjoGroups } from '@/models/eajo/query'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
+import {
+  BANK_NAME_OVERRIDE_PERMISSIONS,
+  BANK_NAME_POLICY_LABELS,
+  evaluateBankAccountNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import type { BankNamePolicyView } from '@/components/admin/members/BankInfo'
 
 const MemberDetailsPage = async ({
   params,
@@ -102,6 +109,22 @@ const MemberDetailsPage = async ({
     (r) => r.changeType === ProfileChangeType.NEXT_OF_KIN,
   )
 
+  // UF-09: show which accounts fail the live bank name policy; staff with the profile permissions
+  // can accept one with a written reason and step-up.
+  const bankNamePolicySetting = normaliseBankNamePolicy(await getSocietySetting('bankNamePolicy'))
+  const bankNamePolicy: BankNamePolicyView = {
+    memberId: memberDetails.id,
+    memberName: memberDetails.name,
+    policyLabel: BANK_NAME_POLICY_LABELS[bankNamePolicySetting],
+    canOverride: hasPermissionInSet(actor.role, actor.permissions, BANK_NAME_OVERRIDE_PERMISSIONS, 'ANY'),
+    accounts: Object.fromEntries(
+      memberDetails.bankAccounts.map((account) => {
+        const check = evaluateBankAccountNamePolicy(memberDetails.name, account, bankNamePolicySetting)
+        return [account.id, { compliant: check.compliant, overridden: check.overridden, reason: check.reason }]
+      }),
+    ),
+  }
+
   return (
     <div>
       <DetailsHeader
@@ -157,6 +180,7 @@ const MemberDetailsPage = async ({
         }
         hasPendingBankChange={hasPendingBankChange}
         hasPendingNokChange={hasPendingNokChange}
+        bankNamePolicy={bankNamePolicy}
       />
     </div>
   )

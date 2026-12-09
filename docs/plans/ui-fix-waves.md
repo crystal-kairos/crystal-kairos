@@ -712,9 +712,18 @@ which are merged by now.
     `primaryBankNameMismatch`); a non-compliant primary account makes the Bank Account section incomplete so all
     product and payout gates block immediately with no grace period. Already-approved payouts (wallet, savings, e-ajo)
     still pay to their snapshotted approved account; requested-but-unapproved withdrawals are re-checked on approval.
-  - **UF-10:** `overrideBankAccountNamePolicyAction(userId, bankAccountId, reason)` (`models/members/actions.ts`,
-    `PROFILE_CHANGES_REVIEW` / `MEMBERS_APPROVE`, step-up + ≥ 10-char reason) is ready if the member detail page wants
-    an inline override control next to bank accounts.
+  - **Staff override on the member page (review follow-up):** `/admin/members/[memberId]` marks each bank account that
+    fails the live policy (computed on the server) and, for staff with `BANK_NAME_OVERRIDE_PERMISSIONS`
+    (`PROFILE_CHANGES_REVIEW` / `MEMBERS_APPROVE`, in `lib/domain/bank-name-policy.ts`) or the OWNER, offers
+    "Accept this account" (`BankNameOverrideDialog`: reason ≥ 10 characters, step-up,
+    `overrideBankAccountNamePolicyAction`). Overridden accounts are labelled.
+  - **Accounts accepted before UF-09 (review follow-up):** older accounts (looser matching, registration accounts that were
+    never name-checked, staff-added accounts without an override column) fail `PARTIAL` and are blocked as soon as UF-09 is
+    deployed. The daily job `bank-name-policy-compliance` (`lib/jobs/bank-name-policy-compliance.job.ts`) tells each such
+    member once (`BANK_POLICY_CHANGED`, in-app + email). Tightening and the job share the finder
+    (`findMembersFailingBankNamePolicy`) and the dedupe key `bank-name-policy:<policy>:<bankAccountId>`
+    (`lib/services/bank-policy-notifications.ts`), so a member is told once per account and policy level. Notices are
+    enqueued with `enqueueNotificationsSafely`: a notification problem never rolls back the owner's setting change.
   - **UF-13:** `resolveRegistrationAccountNameAction` accepts optional `memberName` to return a `nameMatch` preview;
     leave `memberName` omitted for next-of-kin resolution (next-of-kin has no member-name-match rule).
   - Tests mutating `bankNamePolicy` take `acquireSuiteLock('society-settings-bank-name-policy')`.

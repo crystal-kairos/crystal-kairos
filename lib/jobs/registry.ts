@@ -31,6 +31,7 @@ import { runLoanOfferExpiryJob } from '@/lib/jobs/loan-offers.job'
 import { runPayoutEligibilityJob } from '@/lib/jobs/payout-eligibility.job'
 import { runReviewSlaJob } from '@/lib/jobs/review-sla.job'
 import { runUnidentifiedDepositAgeingJob } from '@/lib/jobs/unidentified-deposit-ageing.job'
+import { runBankNamePolicyComplianceJob } from '@/lib/jobs/bank-name-policy-compliance.job'
 import { runPenaltyNoticesJob } from '@/lib/jobs/penalty-notices.job'
 import { runDueRemindersJob } from '@/lib/jobs/due-reminders.job'
 import { runNotificationDispatchJob } from '@/lib/jobs/notification-dispatch.job'
@@ -237,6 +238,17 @@ export const JOBS: readonly JobDefinition[] = [
     step: async (ctx) => {
       const r = await runUnidentifiedDepositAgeingJob({ today: ctx.asOf })
       return { processed: r.newlyFlagged, nextCursor: null, counts: { ageing: r.ageing, newlyFlagged: r.newlyFlagged } }
+    },
+  },
+  {
+    // UF-09 review: members blocked by the bank name policy (e.g. accounts accepted before UF-09) are told once.
+    name: 'bank-name-policy-compliance',
+    cadence: 'daily',
+    description: 'Tells members whose primary bank account fails the bank name policy to update it.',
+    movesMoney: false,
+    step: async (ctx) => {
+      const r = await runBankNamePolicyComplianceJob({ memberIds: ctx.memberIds })
+      return { processed: r.notified, nextCursor: null, counts: { failing: r.failing, notified: r.notified } }
     },
   },
   {

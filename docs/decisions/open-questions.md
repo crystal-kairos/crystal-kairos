@@ -352,4 +352,9 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
      were approved with; **requested but not yet approved** withdrawals are checked against the new rule on approval.
   6. **Disputes:** wallet withdrawal request and approval audit metadata record `bankNamePolicy`, `bankNameMatch`, and
      `bankNamePolicyOverridden` (no full account number).
+  7. **Accounts accepted before UF-09 (review, 2026-12-09):** they are judged by the same live rule (no grandfathering, in
+     line with "no grace period"), so some members are blocked on deploy. The daily job `bank-name-policy-compliance`
+     tells each of them once, and staff can accept an account from the member page with a reason and step-up.
+     **Open for the owner:** whether accounts that existed before UF-09 should instead be accepted automatically
+     (a one-off override recorded by the system).
 

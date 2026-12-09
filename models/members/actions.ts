@@ -33,6 +33,7 @@ import { bankProvider } from '@/lib/banking/paystack.provider'
 import { findSettlementCaseForMember } from '@/lib/services/settlement-freeze'
 import { type NameMatchResult } from '@/lib/banking/provider'
 import {
+  BANK_NAME_OVERRIDE_PERMISSIONS,
   evaluateBankAccountNamePolicy,
   matchesNamePolicy,
   normaliseBankNamePolicy,
@@ -548,7 +549,7 @@ export const overrideBankAccountNamePolicyAction = async (
   reason: string,
 ) => {
   try {
-    const actor = await requireAnyPermission([...PROFILE_STAFF_PERMISSIONS])
+    const actor = await requireAnyPermission([...BANK_NAME_OVERRIDE_PERMISSIONS])
     await assertTargetUserIsMember(userId)
 
     const reasonCheck = validateNameOverrideReason(reason)

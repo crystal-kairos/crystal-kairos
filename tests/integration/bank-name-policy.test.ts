@@ -63,6 +63,14 @@ import { postJournalEntry } from '@/lib/services/ledger.service'
 import { LedgerAccountType } from '@/generated/prisma/enums'
 import { lagosToday, parseDateOnly } from '@/lib/domain/dates'
 import { acquireSuiteLock, type SuiteLock } from '../support/suite-lock'
+import { runBankNamePolicyComplianceJob } from '@/lib/jobs/bank-name-policy-compliance.job'
+import { JOBS } from '@/lib/jobs/registry'
+import {
+  bankNamePolicyDedupeKey,
+  findMembersFailingBankNamePolicy,
+  notifyMembersAffectedByBankPolicyTightening,
+} from '@/lib/services/bank-policy-notifications'
+import { getSocietySetting, setSocietySettingInTx } from '@/lib/services/society-settings.service'
 import type { StaffActor } from '@/lib/authz/guards'
 
 describe('UF-09: Bank name-match policy end-to-end integration', { timeout: 60_000 }, () => {
@@ -733,5 +741,122 @@ describe('UF-09: Bank name-match policy end-to-end integration', { timeout: 60_0
     // Restore PARTIAL for subsequent tests
     signIn({ ...owner, role: UserRole.OWNER }, ownerSession.id)
     await updateSocietySettingsAction([{ key: 'bankNamePolicy', value: 'PARTIAL' }])
+  })
+
+  it('6. daily job tells members whose existing primary account fails the policy, once; overridden accounts are left alone (UF-09 review)', async () => {
+    // Accounts accepted before UF-09 (looser matching, registration without a name check, staff
+    // adds without an override) are blocked on deploy; the job is how those members find out.
+    const legacy = await createFullMember('legacy', 'Funmilayo Grace Adeyemi')
+    const legacyBank = await prisma.bankAccount.create({
+      data: {
+        userId: legacy.id,
+        bankCode: '058',
+        bankName: 'Guaranty Trust Bank',
+        accountNumber: nextAcc('7'),
+        accountName: 'ADEYEMI ENTERPRISES',
+        isPrimary: true,
+        isVerified: true,
+        verifiedAt: new Date(),
+      },
+    })
+    const overridden = await createFullMember('legacy-ov', 'Chinedu Paul Okafor')
+    await prisma.bankAccount.create({
+      data: {
+        userId: overridden.id,
+        bankCode: '058',
+        bankName: 'Guaranty Trust Bank',
+        accountNumber: nextAcc('7'),
+        accountName: 'OKAFOR STORES',
+        isPrimary: true,
+        isVerified: true,
+        verifiedAt: new Date(),
+        nameCheckOverrideAt: new Date(),
+        nameCheckOverrideBy: staffAdmin.id,
+        nameCheckOverrideReason: 'Business account checked against CAC documents.',
+      },
+    })
+    const matching = await createFullMember('legacy-ok', 'Ibrahim Musa Bello')
+    await prisma.bankAccount.create({
+      data: {
+        userId: matching.id,
+        bankCode: '058',
+        bankName: 'Guaranty Trust Bank',
+        accountNumber: nextAcc('7'),
+        accountName: 'BELLO IBRAHIM',
+        isPrimary: true,
+        isVerified: true,
+        verifiedAt: new Date(),
+      },
+    })
+    const memberIds = [legacy.id, overridden.id, matching.id]
+    const notices = (userId: string) =>
+      prisma.notification.findMany({
+        where: { recipientId: userId, type: NotificationEventType.BANK_POLICY_CHANGED },
+        select: { channel: true, dedupeKey: true, body: true },
+      })
+
+    expect((await getProfileCompletion(legacy.id)).primaryBankNameMismatch).toBe(true)
+
+    const first = await runBankNamePolicyComplianceJob({ memberIds })
+    expect(first).toMatchObject({ policy: 'PARTIAL', failing: 1, notified: 1 })
+    const legacyNotices = await notices(legacy.id)
+    expect(legacyNotices.map((n) => n.channel).sort()).toEqual([
+      NotificationChannel.EMAIL,
+      NotificationChannel.IN_APP,
+    ])
+    expect(legacyNotices[0]?.dedupeKey).toBe(bankNamePolicyDedupeKey('PARTIAL', legacyBank.id))
+    expect(legacyNotices[0]?.body).toMatch(/make a matching account primary/i)
+    expect(await notices(overridden.id)).toHaveLength(0)
+    expect(await notices(matching.id)).toHaveLength(0)
+
+    // Re-running (next day, or a forced re-run) tells nobody again.
+    const again = await runBankNamePolicyComplianceJob({ memberIds })
+    expect(again).toMatchObject({ failing: 1, notified: 0 })
+    expect(await notices(legacy.id)).toHaveLength(2)
+
+    // Under RELAXED nobody fails, so nobody is told.
+    expect(await findMembersFailingBankNamePolicy(prisma, 'RELAXED', { memberIds })).toEqual([])
+
+    // The job is registered in the daily set.
+    expect(JOBS.find((j) => j.name === 'bank-name-policy-compliance')?.cadence).toBe('daily')
+  })
+
+  it('7. a notification problem never rolls back the owner tightening the policy (UF-09 review)', async () => {
+    const member = await createFullMember('safe', 'Yetunde Bisi Coker')
+    await prisma.bankAccount.create({
+      data: {
+        userId: member.id,
+        bankCode: '058',
+        bankName: 'Guaranty Trust Bank',
+        accountNumber: nextAcc('8'),
+        accountName: 'COKER YETUNDE',
+        isPrimary: true,
+        isVerified: true,
+        verifiedAt: new Date(),
+      },
+    })
+
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await prisma.$transaction(async (tx) => {
+        // A real database error inside the transaction (not a thrown JS error): without the savepoint
+        // it would abort the whole transaction, setting change included.
+        vi.spyOn(tx.notification, 'createManyAndReturn').mockImplementation((async () => {
+          await tx.$executeRawUnsafe('SELECT 1/0')
+          return []
+        }) as never)
+        await setSocietySettingInTx(tx, 'bankNamePolicy', 'STRICT', owner.id)
+        const affected = await notifyMembersAffectedByBankPolicyTightening(tx, {
+          previousPolicy: 'PARTIAL',
+          nextPolicy: 'STRICT',
+          actorId: owner.id,
+        })
+        expect(affected).toContain(member.id)
+      })
+      expect(await getSocietySetting('bankNamePolicy')).toBe('STRICT')
+    } finally {
+      errorLog.mockRestore()
+      await prisma.$transaction((tx) => setSocietySettingInTx(tx, 'bankNamePolicy', 'PARTIAL', owner.id))
+    }
   })
 })

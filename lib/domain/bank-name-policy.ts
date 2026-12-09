@@ -13,6 +13,8 @@
  * - Staff override: requires a written reason of at least 10 characters and step-up.
  */
 
+import { AdminPermission } from '@/generated/prisma/enums'
+
 export const BANK_NAME_POLICIES = ['STRICT', 'PARTIAL', 'RELAXED'] as const
 
 export type BankNamePolicy = (typeof BANK_NAME_POLICIES)[number]
@@ -21,6 +23,12 @@ export const DEFAULT_BANK_NAME_POLICY: BankNamePolicy = 'PARTIAL'
 
 export const MIN_NAME_OVERRIDE_REASON_LENGTH = 10
 export const MAX_NAME_OVERRIDE_REASON_LENGTH = 500
+
+/** Staff who may accept a bank account that fails the policy (any one of these; the OWNER always may). */
+export const BANK_NAME_OVERRIDE_PERMISSIONS = [
+  AdminPermission.PROFILE_CHANGES_REVIEW,
+  AdminPermission.MEMBERS_APPROVE,
+] as const
 
 export const BANK_NAME_POLICY_LABELS: Record<BankNamePolicy, string> = {
   STRICT: 'Strict',
