@@ -37,6 +37,7 @@ import { runDueRemindersJob } from '@/lib/jobs/due-reminders.job'
 import { runNotificationDispatchJob } from '@/lib/jobs/notification-dispatch.job'
 import { runScheduledCampaignsJob } from '@/lib/jobs/scheduled-campaigns.job'
 import { safeErrorSummary } from '@/lib/jobs/error-summary'
+import { classifyJobHealth, isJobOverdue, type JobCategory, type JobHealthState } from '@/lib/domain/job-health'
 
 export { safeErrorSummary }
 
@@ -67,6 +68,8 @@ export interface JobStepResult {
 
 export interface JobDefinition {
   name: string
+  /** Area shown as a filter on the owner's jobs page. */
+  category: JobCategory
   cadence: JobCadence
   description: string
   /** Moves money between a member's accounts (only wallet auto-apply, wallet → obligation). */
@@ -90,6 +93,7 @@ async function lastSucceededDay(jobName: string, before: string): Promise<string
 export const JOBS: readonly JobDefinition[] = [
   {
     name: 'interest-recognition',
+    category: 'LOANS',
     cadence: 'daily',
     description: 'Posts loan interest income on each instalment due date (ledger only).',
     movesMoney: false,
@@ -103,6 +107,7 @@ export const JOBS: readonly JobDefinition[] = [
     // the wallet settles due amounts before a penalty is accrued (the value-date engine would
     // reverse such a penalty anyway; this order avoids the accrue-then-reverse noise).
     name: 'wallet-auto-apply',
+    category: 'WALLET',
     cadence: 'daily',
     description: 'Applies wallet money to due loans, then due e-ajo contributions (never savings, never recovery).',
     movesMoney: true,
@@ -117,6 +122,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'penalties',
+    category: 'LATENESS',
     cadence: 'daily',
     description: 'Accrues loan and e-ajo late penalties (cap, review shield, value dates) and savings forfeiture.',
     movesMoney: false,
@@ -135,6 +141,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'savings-forfeiture',
+    category: 'SAVINGS',
     cadence: 'daily',
     description: 'Marks unpaid regular-savings periods overdue and forfeits their interest after day +7 (incl. matured plans).',
     movesMoney: false,
@@ -145,6 +152,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'recovery-cases',
+    category: 'LATENESS',
     cadence: 'daily',
     description: 'Opens recovery cases on day +15 and advances notices; never executes or moves money.',
     movesMoney: false,
@@ -168,6 +176,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'savings-accrual',
+    category: 'SAVINGS',
     cadence: 'daily',
     description: 'Posts month-end and maturity savings interest accruals per lot (ledger only).',
     movesMoney: false,
@@ -178,6 +187,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'maturity',
+    category: 'SAVINGS',
     cadence: 'daily',
     description: 'Marks savings plans MATURED and tells the member.',
     movesMoney: false,
@@ -188,6 +198,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'savings-expiry',
+    category: 'SAVINGS',
     cadence: 'daily',
     description: 'Cancels PENDING savings plans without a first deposit after the window.',
     movesMoney: false,
@@ -198,6 +209,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'loan-offer-expiry',
+    category: 'LOANS',
     cadence: 'daily',
     description: 'Expires loan offers not accepted in time and releases their guarantee reservations.',
     movesMoney: false,
@@ -208,6 +220,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'payout-eligibility',
+    category: 'EAJO',
     cadence: 'daily',
     description: 'Marks e-ajo payouts ELIGIBLE (or no longer eligible) and completes finished participations.',
     movesMoney: false,
@@ -222,6 +235,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'review-sla',
+    category: 'PAYMENTS',
     cadence: 'daily',
     description: 'Flags receipts waiting longer than the review SLA and reminds reviewers.',
     movesMoney: false,
@@ -232,6 +246,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'unidentified-deposit-ageing',
+    category: 'PAYMENTS',
     cadence: 'daily',
     description: 'Flags unidentified deposits unmatched for too long and tells reconciliation staff.',
     movesMoney: false,
@@ -243,6 +258,7 @@ export const JOBS: readonly JobDefinition[] = [
   {
     // UF-09 review: members blocked by the bank name policy (e.g. accounts accepted before UF-09) are told once.
     name: 'bank-name-policy-compliance',
+    category: 'MEMBERS',
     cadence: 'daily',
     description: 'Tells members whose primary bank account fails the bank name policy to update it.',
     movesMoney: false,
@@ -254,6 +270,7 @@ export const JOBS: readonly JobDefinition[] = [
   {
     // P4-05: runs in the hourly frequent set right before notification-dispatch (and in the daily set).
     name: 'scheduled-campaigns',
+    category: 'NOTIFICATIONS',
     cadence: 'frequent',
     description: 'Enqueues per-recipient notifications for scheduled custom/bulk campaigns whose send time has arrived.',
     movesMoney: false,
@@ -269,6 +286,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'penalty-notices',
+    category: 'NOTIFICATIONS',
     cadence: 'daily',
     description: 'Tells each member about penalties charged since the last run (one digest).',
     movesMoney: false,
@@ -286,6 +304,7 @@ export const JOBS: readonly JobDefinition[] = [
   },
   {
     name: 'due-reminders',
+    category: 'NOTIFICATIONS',
     cadence: 'daily',
     description: 'Reminders before and on due dates, before savings maturity, and for guarantor requests still waiting.',
     movesMoney: false,
@@ -304,6 +323,7 @@ export const JOBS: readonly JobDefinition[] = [
   {
     // Last in the daily run (sends the emails the jobs above queued) and on its own every hour.
     name: 'notification-dispatch',
+    category: 'NOTIFICATIONS',
     cadence: 'frequent',
     description: 'Sends queued emails and retries failed ones after their back-off.',
     movesMoney: false,
@@ -626,7 +646,11 @@ export interface JobHealth {
     recordsFailed: number
     errorMessage: string | null
   } | null
+  /** Has run before but not completed within the threshold (never-run jobs are not stale). */
   stale: boolean
+  state: JobHealthState
+  category: JobCategory
+  cadence: JobCadence
 }
 
 export interface SchedulerHealth {
@@ -641,7 +665,6 @@ export interface SchedulerHealth {
 }
 
 export async function getSchedulerHealth(now: Date = new Date(), staleAfterHours = 36): Promise<SchedulerHealth> {
-  const staleMs = staleAfterHours * 3_600_000
   const jobs: JobHealth[] = []
   for (const def of JOBS) {
     const [lastSuccess, lastRun] = await Promise.all([
@@ -653,6 +676,7 @@ export async function getSchedulerHealth(now: Date = new Date(), staleAfterHours
       prisma.jobRun.findFirst({ where: { jobName: def.name }, orderBy: { startedAt: 'desc' } }),
     ])
     const lastSuccessAt = lastSuccess?.finishedAt ?? null
+    const health = { lastSuccessAt, lastRunStatus: lastRun?.status ?? null, now, staleAfterHours }
     jobs.push({
       name: def.name,
       description: def.description,
@@ -669,7 +693,10 @@ export async function getSchedulerHealth(now: Date = new Date(), staleAfterHours
             errorMessage: lastRun.errorMessage,
           }
         : null,
-      stale: !lastSuccessAt || now.getTime() - lastSuccessAt.getTime() > staleMs,
+      stale: isJobOverdue(health),
+      state: classifyJobHealth(health),
+      category: def.category,
+      cadence: def.cadence,
     })
   }
 
