@@ -752,6 +752,27 @@ which are merged by now.
   - **UF-14:** the overview cards are already one column on phones (no tables); the member page's personal / next-of-kin /
     bank cards below them are unchanged.
 
+- **From UF-12 (member profile and forms):**
+  - Shared date formatter `lib/domain/format-date.ts` (client-safe): `formatDate(value)` → "15 May 1992" on the Lagos
+    calendar (works for `@db.Date`, `YYYY-MM-DD` strings and timestamps; `—` or `fallback` when missing), `formatDateTime`
+    ("9 Dec 2026, 14:05", 24-hour Lagos time), `formatMonthYear` ("May 2027"). No browser locale, no "Sept".
+    Already used by the profile page, `ProfileChangeHistory`, the loan screens (`formatDay` in `loanDisplay.tsx` now calls it),
+    `SavingsDetailsClient`, `NotificationList` and the e-ajo join form.
+  - **UF-11:** switch its own files to it: `MemberWalletClient` (`fmtDate`), `SavingsHubClient` (maturity date),
+    `MemberDashboardBento` (`toLocaleDateString(undefined, …)` = browser locale), `EAjoDashboardClient` and
+    `UploadAjoReceiptDialog` (raw `p.dueDate`, `YYYY-MM-DD`). **UF-14/UF-15:** staff screens can use it too.
+  - Sticky submit area for forms: `components/molecules/StickyFormActions.tsx` (sticks above the phone bottom bar, plain row
+    from `md`; pass `-mx-N px-N` + a background when the form has its own padding). Used by the loan application, savings
+    subscribe and e-ajo join forms. The shared `Input`/`Textarea` are already 16 px below `md`; native `<select>`s need
+    `text-base md:text-sm` themselves.
+  - `/dashboard/<id>/savings/new` without `productId` redirects to `/dashboard/<id>/savings`; an unknown or inactive product shows
+    "This savings plan is not available" with a "See savings plans" button.
+  - Profile page order: summary (name, email, `MembershipNumber` with `showLegacy` = setting for the member, always `true` for staff),
+    passport photo, personal details (incl. referral and interests, "None" when empty), next of kin, bank accounts (masked, "Manage"
+    link for the member), change requests. The "USER" role badge is gone.
+  - **UF-15:** `bg-light-blue` is also a dead class (not in the theme); UF-12 replaced it with `bg-primary/10` in
+    `NewSavingsClient` and `NewAjoClient` (and `success-green` → `success` there).
+
 ## Status
 
 | Step | Status | Notes |
@@ -767,7 +788,7 @@ which are merged by now.
 | UF-09 | Done | `lib/domain/bank-name-policy.ts` (`STRICT` / `PARTIAL` / `RELAXED`, default `PARTIAL`, titles & initials ignored); `bankNamePolicy` & `mfaTrustedDeviceDays` in Settings → Society; migration `20261209114000_uf_09_bank_name_policy` (`BankAccount.nameCheckOverride*`, `NotificationEventType.BANK_POLICY_CHANGED`); enforced in registration, add-bank, bank-details & primary switches (`BANK_NAME_POLICY_MISMATCH`), live `getProfileCompletion`, and unapproved withdrawal/payout gates (already-approved payouts unaffected); staff override with ≥ 10-char reason + step-up + `BANK.NAME_POLICY_OVERRIDDEN`; one-time tightening notifications; withdrawal dispute audit metadata; flattened mobile `/banks` layout; OQ-40 & `schema-design.md` updated |
 | UF-10 | Done | Member detail mini-dashboard: `getMemberOverviewForStaff` (`models/members/query.ts`) + `loadMemberOverview` (`lib/services/member-overview.service.ts`), per-card permissions in `lib/domain/member-overview.ts`; cards Open items / Wallet / Savings / Loans (write-off aware) / E-ajo / Guarantees in `MemberOverview.tsx`; old number shown with `MembershipNumber` and edited by `MEMBERS_CREATE`/OWNER (`updateLegacyMembershipNumberAction`, audit `MEMBER.LEGACY_NUMBER_CHANGED` with old/new value, case-insensitive duplicate = field error); `showLegacyMembershipNumber` in the Society tab; see notes |
 | UF-11 | Not started | |
-| UF-12 | Not started | |
+| UF-12 | Done | Shared Lagos date formatter `lib/domain/format-date.ts` (`formatDate` "15 May 1992", `formatDateTime`, `formatMonthYear`); profile reordered (summary with `MembershipNumber` + setting, photo, personal, next of kin, masked bank accounts, change requests), no role badge, "None" for empty interests; `/savings/new` without a product redirects to the plans list; loan form guarantor field stacks on phones and terms are a 3-column grid; `StickyFormActions` sticky submit on loan/savings/e-ajo forms, 16 px inputs; see notes |
 | UF-13 | Not started | |
 | UF-14 | Not started | |
 | UF-15 | Not started | |
