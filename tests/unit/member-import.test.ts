@@ -68,6 +68,21 @@ describe('member import rules (P5-04)', () => {
     )
   })
 
+  it('parses optional legacy_membership_number and rejects case-insensitive duplicates in file (UF-07)', () => {
+    const csv = [
+      'source_row_id,full_name,email,phone_number,legacy_membership_number',
+      'm1,Ada Obi,ada@example.test,08031110001,  OLD-0042  ',
+      'm2,Bola Ade,bola@example.test,08031110002,old-0042',
+      `m3,Chidi Eze,chidi@example.test,08031110003,${'X'.repeat(65)}`,
+    ].join('\n')
+    const { rows, issues } = parseMemberRows(csv, TODAY)
+    expect(rows[0].legacyMembershipNumber).toBe('OLD-0042')
+    expect(issues.map((i) => [i.line, i.code])).toEqual([
+      [4, 'INVALID_LEGACY_MEMBERSHIP_NUMBER'],
+      [3, 'DUPLICATE_IN_FILE'],
+    ])
+  })
+
   it('validates opening balances: wallet only, plain 2-decimal amounts, past dates', () => {
     const csv = [
       'source_row_id,member_source_row_id,balance_type,amount,as_of,note',

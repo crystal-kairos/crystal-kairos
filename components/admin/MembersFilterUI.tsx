@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group'
 import {
   CheckIcon,
-  CopyIcon,
   DownloadIcon,
   ListFilter,
+  Loader2,
   SearchIcon,
   X,
 } from 'lucide-react'
@@ -38,7 +38,6 @@ import { Field, FieldLabel } from '../ui/field'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { format } from 'date-fns'
 import { Calendar } from '../ui/calendar'
-import { MemberTableColumns } from '@/types/members.interface'
 
 const genderOptions = [
   {
@@ -88,7 +87,10 @@ const MembersFilterUI = ({
   createdTo,
   setCreatedFrom,
   setCreatedTo,
-  selectedRows,
+  selectedCount,
+  canExportMembers,
+  isDownloading,
+  onDownload,
 }: {
   search: string
   setSearch: (val: string) => void
@@ -101,7 +103,10 @@ const MembersFilterUI = ({
   createdTo: Date | undefined
   setCreatedFrom: (val: Date | undefined) => void
   setCreatedTo: (val: Date | undefined) => void
-  selectedRows: MemberTableColumns[]
+  selectedCount: number
+  canExportMembers: boolean
+  isDownloading: boolean
+  onDownload: () => void
 }) => {
   const { t } = useTranslation('admin-members')
   const md = useMediaQuery(breakpoints.md)
@@ -116,14 +121,21 @@ const MembersFilterUI = ({
     setCreatedTo(undefined)
   }
 
+  const downloadLabel = isDownloading
+    ? t('table.filters.downloading')
+    : selectedCount === 0
+      ? t('table.filters.download_all')
+      : t('table.filters.download_selected', { count: selectedCount })
+
   return (
-    <div className='w-full flex justify-between'>
-      <InputGroup className='max-w-60'>
+    <div className='contents sm:flex sm:flex-1 sm:min-w-0 sm:items-center sm:justify-between sm:gap-2'>
+      <InputGroup className='w-full sm:max-w-72'>
         <InputGroupInput
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('table.filters.search.placeholder')}
           className='placeholder:text-xs'
+          aria-label={t('table.filters.search.placeholder')}
         />
         <InputGroupAddon>
           <SearchIcon />
@@ -131,9 +143,11 @@ const MembersFilterUI = ({
         {search.trim() && (
           <InputGroupAddon align='inline-end'>
             <Button
+              type='button'
               size='icon'
               variant='ghost'
               className='cursor-pointer text-error'
+              aria-label='Clear search'
               onClick={() => setSearch('')}
             >
               <X />
@@ -142,34 +156,41 @@ const MembersFilterUI = ({
         )}
       </InputGroup>
 
-      <div className='flex gap-2'>
-        <Button
-          variant='outline'
-          className='rounded-sm'
-          title={
-            selectedRows.length === 0
-              ? t('table.filters.download_all')
-              : t('table.filters.download_selected')
-          }
-        >
-          <DownloadIcon />{' '}
-          <span
-            className={cn(
-              'hidden',
-              sidebarIsCollapsed ? 'md:block' : 'hidden lg:block',
-            )}
+      <div className='flex items-center gap-2'>
+        {canExportMembers && (
+          <Button
+            type='button'
+            variant='outline'
+            className='rounded-sm'
+            title={downloadLabel}
+            aria-label={downloadLabel}
+            disabled={isDownloading}
+            onClick={onDownload}
           >
-            {selectedRows.length === 0
-              ? t('table.filters.download_all')
-              : t('table.filters.download_selected')}
-          </span>
-        </Button>
+            {isDownloading ? (
+              <Loader2 className='h-4 w-4 animate-spin' />
+            ) : (
+              <DownloadIcon className='h-4 w-4' />
+            )}
+            <span
+              className={cn(
+                'hidden',
+                sidebarIsCollapsed ? 'md:inline' : 'lg:inline',
+              )}
+            >
+              {downloadLabel}
+            </span>
+          </Button>
+        )}
+
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger asChild>
             <Button
+              type='button'
               variant='outline'
               size={md ? 'default' : 'icon'}
               className='rounded-sm'
+              aria-label={t('table.filters.filter')}
             >
               <div className='relative text-success'>
                 <ListFilter />
@@ -180,7 +201,7 @@ const MembersFilterUI = ({
               <span
                 className={cn(
                   'hidden',
-                  sidebarIsCollapsed ? 'md:block' : 'hidden lg:block',
+                  sidebarIsCollapsed ? 'md:inline' : 'lg:inline',
                 )}
               >
                 {t('table.filters.filter')}
@@ -188,7 +209,7 @@ const MembersFilterUI = ({
             </Button>
           </DropdownMenuTrigger>
 
-          <DropdownMenuContent className='rounded-md min-w-72'>
+          <DropdownMenuContent className='rounded-md min-w-72' align='end'>
             <DropdownMenuGroup>
               <DropdownMenuLabel>
                 {t('table.filters.gender.label')}
@@ -197,6 +218,7 @@ const MembersFilterUI = ({
                 {genderOptions.map((item) => {
                   return (
                     <Button
+                      type='button'
                       className={cn(
                         'flex justify-center rounded-sm py-1.5',
                         gender === item.value
@@ -214,6 +236,7 @@ const MembersFilterUI = ({
                 })}
                 {gender && (
                   <Button
+                    type='button'
                     variant='ghost'
                     className='text-error'
                     onClick={() => setGender(null)}
@@ -253,6 +276,7 @@ const MembersFilterUI = ({
                 </Select>
                 {status && (
                   <Button
+                    type='button'
                     variant='ghost'
                     className='text-error'
                     onClick={() => setStatus(null)}
@@ -277,7 +301,7 @@ const MembersFilterUI = ({
                   empty='table.filters.date_joined.from_empty'
                   setDate={setCreatedFrom}
                   id='from-date'
-                  min={new Date('01-01-1970')}
+                  min={new Date('1970-01-01')}
                   max={createdTo || new Date()}
                 />
                 <DateFilter
@@ -286,12 +310,13 @@ const MembersFilterUI = ({
                   empty='table.filters.date_joined.to_empty'
                   setDate={setCreatedTo}
                   id='to-date'
-                  min={createdFrom || new Date('01-01-1970')}
+                  min={createdFrom || new Date('1970-01-01')}
                   max={new Date()}
                 />
               </div>
               <div className='flex justify-end'>
                 <Button
+                  type='button'
                   variant='ghost'
                   className='text-error'
                   onClick={() => {
@@ -308,7 +333,11 @@ const MembersFilterUI = ({
 
             <DropdownMenuGroup>
               <DropdownMenuItem onClick={clearFilters}>
-                <Button variant='ghost' className='w-full text-error'>
+                <Button
+                  type='button'
+                  variant='ghost'
+                  className='w-full text-error'
+                >
                   {t('buttons.clear_all')}
                 </Button>
               </DropdownMenuItem>
@@ -348,11 +377,12 @@ const DateFilter = ({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
+            type='button'
             variant='outline'
             id={id}
             className='justify-start font-normal rounded-sm text-xs'
           >
-            {date ? format(date, 'MMM d, yyy') : t(empty)}
+            {date ? format(date, 'MMM d, yyyy') : t(empty)}
           </Button>
         </PopoverTrigger>
         <PopoverContent className='w-auto p-0' align='start'>
@@ -360,8 +390,8 @@ const DateFilter = ({
             mode='single'
             selected={date}
             captionLayout='dropdown'
-            onSelect={(date) => {
-              setDate(date)
+            onSelect={(selected) => {
+              setDate(selected)
               setOpen(false)
             }}
             defaultMonth={date}

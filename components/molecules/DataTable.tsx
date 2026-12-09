@@ -41,6 +41,9 @@ interface TableProps<TData, TValues> {
   onSortingChange: OnChangeFn<SortingState>
   filterUI?: ReactNode
   onSelectedRowsChange?: (rows: TData[]) => void
+  getRowId?: (originalRow: TData, index: number) => string
+  rowSelection?: RowSelectionState
+  onRowSelectionChange?: OnChangeFn<RowSelectionState>
 }
 
 const DataTable = <TData, TValues>({
@@ -52,14 +55,22 @@ const DataTable = <TData, TValues>({
   filterUI,
   onSortingChange,
   onSelectedRowsChange,
+  getRowId,
+  rowSelection: controlledRowSelection,
+  onRowSelectionChange: controlledOnRowSelectionChange,
 }: TableProps<TData, TValues>) => {
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
+  const [internalRowSelection, setInternalRowSelection] =
+    useState<RowSelectionState>({})
+  const rowSelection = controlledRowSelection ?? internalRowSelection
+  const setRowSelection =
+    controlledOnRowSelectionChange ?? setInternalRowSelection
   const { t } = useTranslation('common')
 
   const table = useReactTable({
     data,
     columns,
+    getRowId,
     getCoreRowModel: getCoreRowModel(),
     onSortingChange,
     getSortedRowModel: getSortedRowModel(),
@@ -75,11 +86,11 @@ const DataTable = <TData, TValues>({
       .getSelectedRowModel()
       .rows.map((row) => row.original)
     onSelectedRowsChange(selectedRows)
-  }, [rowSelection, data, onSelectedRowsChange])
+  }, [rowSelection, data, onSelectedRowsChange, table])
 
   return (
     <div>
-      <div className='flex mb-4 gap-2'>
+      <div className='flex flex-wrap items-center mb-4 gap-2'>
         {filterUI}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

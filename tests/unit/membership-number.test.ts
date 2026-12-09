@@ -5,6 +5,11 @@ import {
   getNextMembershipNumber,
   assignMembershipNumberWithRetry,
 } from '@/lib/membership-number'
+import {
+  MAX_LEGACY_MEMBERSHIP_NUMBER_LENGTH,
+  normaliseLegacyMembershipNumber,
+  validateLegacyMembershipNumber,
+} from '@/lib/domain/membership-number'
 
 describe('Membership number generator (PR P1-08)', () => {
   it('formats numeric sequences as 6-digit padded strings with CK- prefix', () => {
@@ -28,7 +33,7 @@ describe('Membership number generator (PR P1-08)', () => {
       membership: {
         findFirst: vi.fn().mockResolvedValue(null),
       },
-    } as any
+    } as unknown as Parameters<typeof getNextMembershipNumber>[0]
 
     const next1 = await getNextMembershipNumber(mockDbEmpty)
     expect(next1).toBe('CK-000001')
@@ -39,7 +44,7 @@ describe('Membership number generator (PR P1-08)', () => {
           membershipNumber: 'CK-000042',
         }),
       },
-    } as any
+    } as unknown as Parameters<typeof getNextMembershipNumber>[0]
 
     const next2 = await getNextMembershipNumber(mockDbWithExisting)
     expect(next2).toBe('CK-000043')
@@ -52,7 +57,7 @@ describe('Membership number generator (PR P1-08)', () => {
           membershipNumber: 'CK-000010',
         }),
       },
-    } as any
+    } as unknown as Parameters<typeof assignMembershipNumberWithRetry>[1]
 
     let callCount = 0
     const attemptTracker: string[] = []
@@ -63,7 +68,9 @@ describe('Membership number generator (PR P1-08)', () => {
         attemptTracker.push(candidate)
         if (callCount < 3) {
           // Simulate unique collision error (Prisma code P2002)
-          const err: any = new Error('Unique constraint failed on the fields: (`membershipNumber`)')
+          const err = new Error(
+            'Unique constraint failed on the fields: (`membershipNumber`)',
+          ) as Error & { code: string; meta: { target: string[] } }
           err.code = 'P2002'
           err.meta = { target: ['membershipNumber'] }
           throw err
@@ -77,5 +84,62 @@ describe('Membership number generator (PR P1-08)', () => {
     expect(attemptTracker).toEqual(['CK-000011', 'CK-000012', 'CK-000013'])
     expect(membershipNumber).toBe('CK-000013')
     expect(result).toEqual({ success: true })
+  })
+
+  it('does not retry P2002 when the unique collision is on legacyMembershipNumber or email (UF-07)', async () => {
+    const mockDb = {
+      membership: {
+        findFirst: vi.fn().mockResolvedValue({
+          membershipNumber: 'CK-000010',
+        }),
+      },
+    } as unknown as Parameters<typeof assignMembershipNumberWithRetry>[1]
+
+    let calls = 0
+    await expect(
+      assignMembershipNumberWithRetry(async () => {
+        calls++
+        const err = new Error(
+          'Unique constraint failed on index memberships_legacyMembershipNumber_unique',
+        ) as Error & { code: string; meta: { target: string[] } }
+        err.code = 'P2002'
+        err.meta = { target: ['legacyMembershipNumber'] }
+        throw err
+      }, mockDb),
+    ).rejects.toThrow(/legacyMembershipNumber/)
+    expect(calls).toBe(1)
+  })
+})
+
+describe('legacy membership number helpers (UF-07)', () => {
+  it('trims values and turns blanks into null', () => {
+    expect(normaliseLegacyMembershipNumber(null)).toBeNull()
+    expect(normaliseLegacyMembershipNumber(undefined)).toBeNull()
+    expect(normaliseLegacyMembershipNumber('')).toBeNull()
+    expect(normaliseLegacyMembershipNumber('   \t  ')).toBeNull()
+    expect(normaliseLegacyMembershipNumber('  OLD-0042  ')).toBe('OLD-0042')
+  })
+
+  it('validates optional legacy numbers and enforces length and control-character limits', () => {
+    expect(validateLegacyMembershipNumber('')).toEqual({
+      valid: true,
+      value: null,
+    })
+    expect(validateLegacyMembershipNumber('  LEG/2019/007  ')).toEqual({
+      valid: true,
+      value: 'LEG/2019/007',
+    })
+
+    const maxLen = 'A'.repeat(MAX_LEGACY_MEMBERSHIP_NUMBER_LENGTH)
+    expect(validateLegacyMembershipNumber(maxLen)).toEqual({
+      valid: true,
+      value: maxLen,
+    })
+
+    const tooLong = 'A'.repeat(MAX_LEGACY_MEMBERSHIP_NUMBER_LENGTH + 1)
+    expect(validateLegacyMembershipNumber(tooLong).valid).toBe(false)
+
+    expect(validateLegacyMembershipNumber('OLD-1\nOLD-2').valid).toBe(false)
+    expect(validateLegacyMembershipNumber('OLD\t1').valid).toBe(false)
   })
 })

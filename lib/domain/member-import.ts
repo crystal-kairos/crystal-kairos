@@ -6,10 +6,19 @@ import { createHash } from 'node:crypto'
 import { parseCsvWithHeader, CsvFormatError } from '@/lib/import/csv'
 import { normalizePhoneNumber } from '@/lib/domain/eligibility'
 import { parseMembershipNumber, formatMembershipNumber } from '@/lib/membership-number'
+import { validateLegacyMembershipNumber } from '@/lib/domain/membership-number'
 
 export const MEMBER_COLUMNS = {
   required: ['source_row_id', 'full_name', 'email', 'phone_number'],
-  optional: ['date_of_birth', 'gender', 'address', 'occupation', 'membership_number', 'joined_on'],
+  optional: [
+    'date_of_birth',
+    'gender',
+    'address',
+    'occupation',
+    'membership_number',
+    'legacy_membership_number',
+    'joined_on',
+  ],
 } as const
 
 export const BALANCE_COLUMNS = {
@@ -48,6 +57,7 @@ export interface MemberImportRow {
   address: string | null
   occupation: string | null
   membershipNumber: string | null
+  legacyMembershipNumber: string | null
   joinedOn: string | null
 }
 
@@ -136,6 +146,12 @@ export function parseMemberRows(
       else membershipNumber = formatMembershipNumber(seq)
     }
 
+    const legacyValidation = validateLegacyMembershipNumber(values.legacy_membership_number)
+    if (!legacyValidation.valid) {
+      add('INVALID_LEGACY_MEMBERSHIP_NUMBER', legacyValidation.error)
+    }
+    const legacyMembershipNumber = legacyValidation.valid ? legacyValidation.value : null
+
     if (issues.length === before) {
       rows.push({
         line,
@@ -148,24 +164,27 @@ export function parseMemberRows(
         address: blank(values.address),
         occupation: blank(values.occupation),
         membershipNumber,
+        legacyMembershipNumber,
         joinedOn,
       })
     }
   }
 
   // Duplicates inside the file are reported on every row after the first.
-  for (const [key, label] of [
-    ['sourceRowId', 'source_row_id'],
-    ['email', 'email'],
-    ['phoneNumber', 'phone_number'],
-    ['membershipNumber', 'membership_number'],
+  for (const [key, label, caseInsensitive] of [
+    ['sourceRowId', 'source_row_id', false],
+    ['email', 'email', false],
+    ['phoneNumber', 'phone_number', false],
+    ['membershipNumber', 'membership_number', false],
+    ['legacyMembershipNumber', 'legacy_membership_number', true],
   ] as const) {
     const first = new Map<string, number>()
     for (const r of rows) {
       const v = r[key]
       if (!v) continue
-      const at = first.get(v)
-      if (at === undefined) first.set(v, r.line)
+      const norm = caseInsensitive ? v.toLowerCase() : v
+      const at = first.get(norm)
+      if (at === undefined) first.set(norm, r.line)
       else issues.push({ file: 'members', line: r.line, sourceRowId: r.sourceRowId, code: 'DUPLICATE_IN_FILE', message: `${label} "${v}" repeats line ${at}.` })
     }
   }

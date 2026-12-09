@@ -34,6 +34,9 @@ export interface SocietySettingsMap {
   allowStaffEnrolSavings: boolean
   /** Allow staff with EAJO_MANAGE to file an e-ajo application for an approved member on their behalf. */
   allowStaffEnrolEAjo: boolean
+  // UF-07: old membership numbers
+  /** When true, members see their old membership number struck through alongside the new one; staff always see it. */
+  showLegacyMembershipNumber: boolean
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -62,6 +65,8 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   // UF-05: off by default; owner enables in Settings -> Society (OQ-23)
   allowStaffEnrolSavings: false,
   allowStaffEnrolEAjo: false,
+  // UF-07 (owner decision 2026-12-08)
+  showLegacyMembershipNumber: true,
 }
 
 function unwrapSettingValue<K extends keyof SocietySettingsMap>(

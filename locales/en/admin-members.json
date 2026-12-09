@@ -1,7 +1,11 @@
 {
+  "page": {
+    "title": "Members"
+  },
   "table": {
     "header": {
       "name": "Name",
+      "membership_number": "Membership ID",
       "email": "Email",
       "phone": "Phone",
       "role": "Role",
@@ -21,7 +25,7 @@
     },
     "filters": {
       "search": {
-        "placeholder": "Search by name or email"
+        "placeholder": "Search name, email, or ID"
       },
       "filter": "Filter",
       "gender": {
@@ -47,13 +51,16 @@
         "to_empty": "Select a date",
         "clear": "Clear"
       },
-      "download_all": "Download All",
-      "download_selected": "Download Selected"
+      "download_all": "Download CSV",
+      "download_selected": "Download Selected ({{count}})",
+      "downloading": "Downloading..."
     }
   },
   "buttons": {
     "view": "View",
-    "clear_all": "Clear Filters"
+    "clear_all": "Clear Filters",
+    "add_member": "Add member",
+    "clear_selection": "Clear selection"
   },
   "details": {
     "header": {

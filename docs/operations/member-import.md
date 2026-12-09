@@ -8,7 +8,7 @@ What it brings in (owner decision pending, ASSUMPTION OQ-38 in `docs/decisions/o
 decide it after all development waves and **before go-live** — do not apply a real import until they have):
 
 - **Members**: name, email, phone, optional date of birth, gender, address, occupation, membership
-  number and join date. They are created as **approved members without a password**; nobody is
+  number, old membership number and join date. They are created as **approved members without a password**; nobody is
   emailed until you choose to send the "set your password" emails.
 - **Wallet opening balances**: money the cooperative holds for a member is credited to their wallet.
   The member then pays into new savings plans, loans or e-ajo from the wallet.
@@ -38,6 +38,7 @@ folder); the script refuses any other location inside the project, so they can n
 | `gender` | no | `MALE` or `FEMALE`. |
 | `address`, `occupation` | no | Free text. |
 | `membership_number` | no | `CK-000123`; empty = next free number. |
+| `legacy_membership_number` | no | Optional old membership number from previous society records (trimmed, unique across members case-insensitively, max 64 characters). Stored on `Membership.legacyMembershipNumber` for tracing alongside the new number. |
 | `joined_on` | no | Becomes the membership approval date. |
 
 ### `balances.csv` (optional)

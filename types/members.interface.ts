@@ -8,12 +8,14 @@ import {
 export interface MemberTableColumns {
   id: string
   name: string
+  membershipNumber: string | null
+  legacyMembershipNumber: string | null
   email: string
   phone: string
   status: MembershipStatus
   interests: MembershipInterest[]
   createdAt: Date
-  gender: Gender
+  gender: Gender | null
 }
 
 export interface MembershipStatusFormatData {
@@ -29,8 +31,8 @@ export interface AllMembersQueryParams {
   sortField: string
   sortDirection: 'asc' | 'desc'
   search?: string
-  createdFrom?: Date
-  createdTo?: Date
+  createdFrom?: Date | string
+  createdTo?: Date | string
   status?: MembershipStatus
   gender?: Gender
 }

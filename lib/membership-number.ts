@@ -72,15 +72,18 @@ export async function assignMembershipNumberWithRetry<T>(
       const result = await actionFn(candidate)
       return { membershipNumber: candidate, result }
     } catch (err: unknown) {
-      const errorObj = err as { code?: string; meta?: { target?: string[] } }
-      // Prisma unique constraint violation code is P2002
-      const isTargetMembershipNumber =
-        errorObj?.meta?.target &&
-        (Array.isArray(errorObj.meta.target)
-          ? errorObj.meta.target.includes('membershipNumber')
-          : String(errorObj.meta.target).includes('membershipNumber'))
+      const errorObj = err as {
+        code?: string
+        meta?: unknown
+        message?: string
+      }
+      const combined = `${JSON.stringify(errorObj?.meta ?? '')} ${errorObj?.message ?? ''}`
+      const isNonMembershipNumberField =
+        /legacyMembershipNumber|users_email_key|"email"|`email`|\("email"\)/i.test(
+          combined,
+        )
 
-      if (errorObj?.code === 'P2002' || isTargetMembershipNumber) {
+      if (errorObj?.code === 'P2002' && !isNonMembershipNumberField) {
         attempts++
         // Try the next number sequentially
         const currentSeq = parseMembershipNumber(candidate) ?? 1

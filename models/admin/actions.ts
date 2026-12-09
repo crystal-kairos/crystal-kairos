@@ -31,6 +31,7 @@ import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { AppError } from '@/lib/errors/app-error'
 import { createEAjoSlotPolicies } from '@/lib/services/rate-policy.service'
 import { calculateEAjoPayout } from '@/lib/domain/eajo-payout'
+import { validateLegacyMembershipNumber } from '@/lib/domain/membership-number'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
 
 const validPermissionSet = new Set<string>(ALL_ADMIN_PERMISSIONS)
@@ -273,40 +274,168 @@ export const setAdminPermissionsAction = async (
 
 // E-ajo group actions live in models/admin/eajoActions.ts (P3-05).
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export const createMemberAction = async (formData: {
   name: string
   email: string
+  legacyMembershipNumber?: string | null
 }) => {
   try {
     const actor = await requirePermission(AdminPermission.MEMBERS_CREATE)
 
-    const { name, email } = formData
+    const name = formData.name?.trim() ?? ''
+    const email = formData.email?.trim().toLowerCase() ?? ''
+    const legacyValidation = validateLegacyMembershipNumber(
+      formData.legacyMembershipNumber,
+    )
 
-    // Check if user exists
-    const existing = await prisma.user.findUnique({ where: { email } })
-    if (existing) {
-      return { success: false, error: 'User with this email already exists.' }
+    const fieldErrors: Record<string, string[]> = {}
+    if (name.length < 2) {
+      fieldErrors.name = ['Name must be at least 2 characters.']
+    } else if (name.length > 120) {
+      fieldErrors.name = ['Name must be at most 120 characters.']
+    }
+    if (!EMAIL_PATTERN.test(email)) {
+      fieldErrors.email = ['Please enter a valid email address.']
+    }
+    if (!legacyValidation.valid) {
+      fieldErrors.legacyMembershipNumber = [legacyValidation.error]
+    }
+    if (Object.keys(fieldErrors).length > 0) {
+      const firstMessage =
+        Object.values(fieldErrors)[0]?.[0] ?? 'Please check the form fields.'
+      return {
+        success: false as const,
+        error: firstMessage,
+        code: 'VALIDATION_ERROR',
+        fieldErrors,
+      }
     }
 
-    const { result: user } = await assignMembershipNumberWithRetry((num) =>
-      prisma.user.create({
-        data: {
-          name,
-          email,
-          passwordHash: null,
-          hasSetPassword: false,
-          role: UserRole.USER,
-          membership: {
-            create: {
-              membershipNumber: num,
-              status: MembershipStatus.APPROVED,
-              approvedAt: new Date(),
-              approvedBy: actor.id,
-            },
+    const legacyNumber = legacyValidation.valid ? legacyValidation.value : null
+
+    // Check if user exists (case-insensitive)
+    const existing = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: { id: true },
+    })
+    if (existing) {
+      return {
+        success: false as const,
+        error: 'A user with this email already exists.',
+        code: 'CONFLICT',
+        fieldErrors: {
+          email: ['A user with this email already exists.'],
+        },
+      }
+    }
+
+    // Check if old membership number is already in use (case-insensitive)
+    if (legacyNumber) {
+      const existingLegacy = await prisma.membership.findFirst({
+        where: {
+          legacyMembershipNumber: {
+            equals: legacyNumber,
+            mode: 'insensitive',
           },
         },
-      }),
-    )
+        select: { id: true },
+      })
+      if (existingLegacy) {
+        return {
+          success: false as const,
+          error: 'Another member already has this old membership number.',
+          code: 'CONFLICT',
+          fieldErrors: {
+            legacyMembershipNumber: [
+              'Another member already has this old membership number.',
+            ],
+          },
+        }
+      }
+    }
+
+    let membershipNumber: string
+    let user: Prisma.UserGetPayload<Record<string, never>>
+    try {
+      const created = await assignMembershipNumberWithRetry((num) =>
+        prisma.$transaction(async (tx) => {
+          const createdUser = await tx.user.create({
+            data: {
+              name,
+              email,
+              passwordHash: null,
+              hasSetPassword: false,
+              role: UserRole.USER,
+              membership: {
+                create: {
+                  membershipNumber: num,
+                  legacyMembershipNumber: legacyNumber,
+                  status: MembershipStatus.APPROVED,
+                  approvedAt: new Date(),
+                  approvedBy: actor.id,
+                },
+              },
+            },
+          })
+
+          await recordAuditEvent(
+            {
+              actorId: actor.id,
+              actorRole: actor.role,
+              affectedUserId: createdUser.id,
+              action: AuditAction.MEMBER_CREATED,
+              entityType: 'User',
+              entityId: createdUser.id,
+              outcome: AuditOutcome.SUCCESS,
+              metadata: {
+                membershipNumber: num,
+                legacyMembershipNumber: legacyNumber,
+                source: 'ADMIN_CREATE',
+              },
+            },
+            tx,
+          )
+
+          return createdUser
+        }),
+      )
+      membershipNumber = created.membershipNumber
+      user = created.result
+    } catch (createErr: unknown) {
+      const prismaErr = createErr as {
+        code?: string
+        meta?: unknown
+        message?: string
+      }
+      if (prismaErr?.code === 'P2002') {
+        const combined = `${JSON.stringify(prismaErr.meta ?? '')} ${prismaErr.message ?? ''}`
+        if (/legacyMembershipNumber/i.test(combined)) {
+          return {
+            success: false as const,
+            error: 'Another member already has this old membership number.',
+            code: 'CONFLICT',
+            fieldErrors: {
+              legacyMembershipNumber: [
+                'Another member already has this old membership number.',
+              ],
+            },
+          }
+        }
+        if (/users_email_key|"email"|`email`|\("email"\)/i.test(combined)) {
+          return {
+            success: false as const,
+            error: 'A user with this email already exists.',
+            code: 'CONFLICT',
+            fieldErrors: {
+              email: ['A user with this email already exists.'],
+            },
+          }
+        }
+      }
+      throw createErr
+    }
 
     const issued = await issuePasswordSetupToken({
       userId: user.id,
@@ -320,6 +449,7 @@ export const createMemberAction = async (formData: {
       'http://localhost:3000'
     const setPasswordUrl = `${appUrl.replace(/\/+$/, '')}/set-password?token=${encodeURIComponent(issued.rawToken)}`
 
+    let emailSent = true
     try {
       // P4-03: editable system template; the name is escaped (it was interpolated raw before).
       await sendAccountEmail({
@@ -331,13 +461,25 @@ export const createMemberAction = async (formData: {
         triggeredBy: actor.id,
       })
     } catch (emailErr) {
+      emailSent = false
       console.error('Member activation email failed:', emailErr)
     }
 
     try {
       revalidatePath('/admin/members')
     } catch {}
-    return { success: true, data: user }
+    return {
+      success: true as const,
+      // Only what the success screen needs; never the whole user record.
+      data: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        membershipNumber,
+        legacyMembershipNumber: legacyNumber,
+        emailSent,
+      },
+    }
   } catch (error: unknown) {
     const err = toActionErrorResult(error, {
       actionName: 'createMemberAction',
@@ -345,7 +487,7 @@ export const createMemberAction = async (formData: {
       context: { email: formData.email },
     })
     return {
-      success: false,
+      success: false as const,
       error: err.error,
       code: err.code,
       fieldErrors: err.fieldErrors,
