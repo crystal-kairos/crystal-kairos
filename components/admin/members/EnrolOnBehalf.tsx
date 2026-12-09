@@ -30,7 +30,8 @@ export interface EnrolGroup {
 const selectClass = 'h-9 rounded-sm border border-outline-variant/40 bg-background px-2 text-sm'
 
 /**
- * Owner decision OQ-23: staff may enrol a member on their behalf (members without a phone).
+ * Owner decision OQ-23 / UF-05: staff may enrol an approved member on their behalf when the
+ * corresponding owner switch (`allowStaffEnrolSavings` / `allowStaffEnrolEAjo`) is enabled.
  * Both go through the member's own rules: a savings plan waits for its first deposit; an e-ajo
  * application needs the guarantor's consent and an approval.
  */
@@ -42,15 +43,15 @@ export const EnrolOnBehalf = ({
 }: {
   memberId: string
   memberName: string
-  /** null = staff member may not manage savings */
+  /** null = staff member may not manage savings or society switch is off */
   products: EnrolProduct[] | null
-  /** null = staff member may not manage e-ajo */
+  /** null = staff member may not manage e-ajo or society switch is off */
   groups: EnrolGroup[] | null
 }) => {
   const [open, setOpen] = useState<'savings' | 'eajo' | null>(null)
   if (!products && !groups) return null
   return (
-    <div className='flex flex-wrap gap-2 mt-4'>
+    <div className='flex flex-wrap gap-2 mt-4 mb-6'>
       {products ? (
         <Button variant='outline' size='sm' onClick={() => setOpen('savings')}>
           <PiggyBank className='w-4 h-4' /> Enrol in savings plan

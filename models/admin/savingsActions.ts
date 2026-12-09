@@ -25,6 +25,7 @@ import {
   confirmSavingsWithdrawalPayout,
   subscribeToSavingsPlan,
 } from '@/lib/services/savings.service'
+import { getSocietySetting } from '@/lib/services/society-settings.service'
 
 function revalidateAdminSavings(savingsId?: string, memberId?: string) {
   try {
@@ -214,7 +215,15 @@ export const createSavingsForMemberAction = async (data: {
     const actor = await requirePermission(AdminPermission.SAVINGS_MANAGE)
     // D-15 first: staff can never hold savings, whatever else is wrong with the request.
     await assertTargetUserIsMember(z.string().min(1).parse(data?.userId))
-    // OQ-23 (owner, 2026-12-02): staff may subscribe a member on their behalf — same rules as the member's own.
+    // OQ-23 / UF-05: on-behalf savings enrolment is controlled by an owner switch (off by default).
+    const staffEnrolSavingsAllowed = await getSocietySetting('allowStaffEnrolSavings')
+    if (!staffEnrolSavingsAllowed) {
+      throw new AppError(
+        'STAFF_ENROLMENT_DISABLED',
+        'Staff enrolment in savings plans is currently disabled in society settings.',
+        { statusCode: 403 },
+      )
+    }
     const parsed = z
       .object({
         userId: z.string().min(1),

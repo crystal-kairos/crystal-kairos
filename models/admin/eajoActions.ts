@@ -30,6 +30,7 @@ import {
 } from '@/lib/services/eajo.service'
 import { confirmPaymentSubmission, rejectPaymentSubmission } from '@/lib/services/payments.service'
 import { runPayoutEligibilityJob } from '@/lib/jobs/payout-eligibility.job'
+import { getSocietySetting } from '@/lib/services/society-settings.service'
 
 /*
  * Admin e-ajo actions (PR P3-05). Every action enforces its own permission; ids, amounts and
@@ -366,8 +367,15 @@ export const addMemberToEAjoGroupAction = async (data: {
   try {
     const actor = await requirePermission(AdminPermission.EAJO_MANAGE)
     await assertTargetUserIsMember(data.userId)
-    // OQ-23 (owner, 2026-12-02): staff may file an e-ajo application on a member's behalf —
-    // the same rules as the member's own application (slot, guarantor consent, approval).
+    // OQ-23 / UF-05: on-behalf e-ajo applications are controlled by an owner switch (off by default).
+    const staffEnrolEAjoAllowed = await getSocietySetting('allowStaffEnrolEAjo')
+    if (!staffEnrolEAjoAllowed) {
+      throw new AppError(
+        'STAFF_ENROLMENT_DISABLED',
+        'Staff e-ajo applications on behalf of members are currently disabled in society settings.',
+        { statusCode: 403 },
+      )
+    }
     if (!data.guarantorId && data.guarantorEmail?.trim()) {
       const g = await prisma.user.findUnique({
         where: { email: data.guarantorEmail.trim().toLowerCase() },
