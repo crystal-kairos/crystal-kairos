@@ -100,7 +100,9 @@ describe('Near-live dashboard queries & authorization (P4-06)', () => {
     expect(statsRes.success).toBe(true)
     expect(statsRes.data!.pendingReceiptsCount).toBeGreaterThanOrEqual(1)
     expect(typeof statsRes.data!.pendingProfileChangesCount).toBe('number')
-    expect(statsRes.data!.recentActions.some((a) => a.id === subConfirmed.id && a.status === 'CONFIRMED')).toBe(true)
+    // UF-06: recent actions come from the audit log (see admin-dashboard.test.ts), not from receipts.
+    expect(Array.isArray(statsRes.data!.recentActions)).toBe(true)
+    expect(subConfirmed.status).toBe(PaymentSubmissionStatus.CONFIRMED)
 
     // Member sees their own recent receipts (both SUBMITTED and CONFIRMED)
     mockSessionHolder.session = {
