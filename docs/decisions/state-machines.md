@@ -70,7 +70,7 @@ stateDiagram-v2
     PENDING --> CANCELLED: Member cancels own request
 ```
 
-- **Change types:** `PRIMARY_BANK` (switch default payout account), `BANK_DETAILS` (replace bank/account number of an existing account; resolved server-side), `NEXT_OF_KIN`.
+- **Change types:** `PRIMARY_BANK` (switch default payout account), `BANK_DETAILS` (replace bank/account number of an existing account; resolved server-side), `NEXT_OF_KIN` (UF-13: the next of kin's account is resolved server-side on submission; a request stored before UF-13 without `bankCode` cannot be approved, `NEXT_OF_KIN_UNVERIFIED_REQUEST`, only rejected).
 - **Concurrency:** every submission, approval, rejection and cancellation runs in one transaction that first takes `lockMembers(tx, [memberId])`, then moves the status with a conditional `updateMany({ where: { id, status: 'PENDING' } })` that must affect exactly one row (`STALE_STATE` otherwise). The audit event is written in the same transaction.
 - **Transitions:**
   | From | To | Guard / Prerequisite | Actor | Side Effects |

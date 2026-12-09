@@ -1,6 +1,10 @@
 import { User, Phone, Home, Heart, Briefcase, Landmark, Clock } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card'
 import { Badge } from '../ui/badge'
+import {
+  displayNextOfKinValue,
+  hasNextOfKinBankAccount,
+} from '@/lib/domain/next-of-kin'
 
 interface NextOfKinCardProps {
   name: string
@@ -79,7 +83,7 @@ export const NextOfKinCard = ({
             <Briefcase className='w-4 h-4 text-muted-foreground mt-0.5' />
             <div className='flex flex-col gap-0.5'>
               <span className='text-xs text-muted-foreground'>Occupation</span>
-              <span className='font-medium'>{occupation}</span>
+              <span className='font-medium'>{displayNextOfKinValue(occupation)}</span>
             </div>
           </div>
         </div>
@@ -90,34 +94,34 @@ export const NextOfKinCard = ({
             <span className='text-xs text-muted-foreground'>
               Residential Address
             </span>
-            <span className='font-medium'>{address}</span>
+            <span className='font-medium'>{displayNextOfKinValue(address)}</span>
           </div>
         </div>
 
-        {/* Bank details if provided */}
-        {bankName && accountNumber && (
-          <div className='flex flex-col gap-2.5 border-t border-outline-variant/20 pt-3'>
-            <div className='flex items-start gap-2.5'>
-              <Landmark className='w-4 h-4 text-muted-foreground mt-0.5' />
-              <div className='flex flex-col gap-1 w-full'>
-                <span className='text-xs text-muted-foreground'>
-                  Nominated Bank Payout
-                </span>
+        {/* Bank details. Rows from before UF-13 may hold 'Not Specified'. */}
+        <div className='flex flex-col gap-2.5 border-t border-outline-variant/20 pt-3'>
+          <div className='flex items-start gap-2.5'>
+            <Landmark className='w-4 h-4 text-muted-foreground mt-0.5' />
+            <div className='flex flex-col gap-1 w-full min-w-0'>
+              <span className='text-xs text-muted-foreground'>Bank account</span>
+              {hasNextOfKinBankAccount({ bankName, accountNumber, accountName }) ? (
                 <div className='bg-surface-container-low p-3 rounded-sm flex flex-col gap-0.5'>
                   <span className='font-semibold text-xs'>{bankName}</span>
                   <span className='font-mono text-sm font-medium tracking-wide'>
                     {accountNumber}
                   </span>
-                  {accountName && (
-                    <span className='text-[10px] text-muted-foreground uppercase'>
-                      {accountName}
-                    </span>
-                  )}
+                  <span className='text-[11px] text-muted-foreground uppercase break-words'>
+                    {accountName}
+                  </span>
                 </div>
-              </div>
+              ) : (
+                <span className='font-medium text-muted-foreground'>
+                  {displayNextOfKinValue(null)}
+                </span>
+              )}
             </div>
           </div>
-        )}
+        </div>
       </CardContent>
     </Card>
   )

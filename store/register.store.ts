@@ -40,6 +40,7 @@ const initialState: InitialState = {
       relationship: Relationship.FRIEND,
       occupation: '',
       address: '',
+      bankCode: '',
       bankName: '',
       accountNumber: '',
       accountName: '',

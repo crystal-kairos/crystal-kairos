@@ -88,12 +88,18 @@ export const nextOfKinSchema = z.object({
   relationship: z.enum(Object.values(Relationship)),
   occupation: z.string().trim().min(1, 'Occupation is required'),
   address: z.string().trim().min(1, 'Address is required'),
-  bankName: z.string().trim().min(1, 'Bank name is required'),
+  // UF-13: the bank comes from the bank list (code + name) and the account name is looked up
+  // with the bank; the server resolves the account again and ignores the browser's name.
+  bankCode: z.string().trim().min(1, 'Select the bank'),
+  bankName: z.string().trim().min(1, 'Select the bank'),
   accountNumber: z
     .string()
     .trim()
-    .length(10, 'Account number must be 10 digits'),
-  accountName: z.string().trim().min(1, 'Account name is required'),
+    .regex(/^\d{10}$/, 'Account number must be 10 digits'),
+  accountName: z
+    .string()
+    .trim()
+    .min(1, 'Enter the bank and account number to look up the account name'),
 })
 
 export const membershipInfoSchema = z.object({

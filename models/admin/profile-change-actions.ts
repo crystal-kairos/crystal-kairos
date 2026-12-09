@@ -346,6 +346,14 @@ async function applyApprovedChange(
 
     case ProfileChangeType.NEXT_OF_KIN: {
       const value = parsed.value
+      // UF-13: requests made before account resolution carry an account name the member typed.
+      // Never store it: the reviewer rejects and the member submits again with a bank lookup.
+      if (!value.bankCode) {
+        throw new AppError(
+          'NEXT_OF_KIN_UNVERIFIED_REQUEST',
+          'This request was made before next-of-kin accounts were checked with the bank. Reject it and ask the member to submit the change again.',
+        )
+      }
       const data = {
         name: value.name,
         phoneNumber: value.phoneNumber,

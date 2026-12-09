@@ -358,3 +358,19 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
      **Open for the owner:** whether accounts that existed before UF-09 should instead be accepted automatically
      (a one-off override recorded by the system).
 
+### OQ-41: Next-of-kin account name that shares no name with the next of kin (UF-13)
+- **Context:** UF-13 resolves the next of kin's bank account with the bank (registration, the member's change request
+  and the staff direct update); the account name is no longer typed. `bankNamePolicy` does **not** apply: the account
+  belongs to the next of kin, not the member. The plan asks the owner whether a resolved name that shares no name with
+  the next of kin should **block** the save or only **warn**.
+- **Conservative behaviour until the owner decides (implemented):** **warn only.** The form shows "This account name
+  shares no name with your next of kin…" (titles and initials ignored, `nextOfKinNameSharesToken` in
+  `lib/domain/next-of-kin.ts`); the change request stores `nameSharesToken: false` and the review queue shows
+  "Account name shares no name with the next of kin" to the reviewer, who decides. Audit metadata records
+  `accountNameSharesKinName`. Registration accepts it the same way.
+- **Also decided in UF-13 (conservative):** next-of-kin change requests stored before UF-13 carry an account name the
+  member typed; approving them is refused (`NEXT_OF_KIN_UNVERIFIED_REQUEST`) and the queue tells staff to reject and
+  ask the member to resubmit. Registration no longer stores `'Not Specified'`: a next of kin is either skipped or
+  complete with a resolved account; legacy rows with that placeholder are shown as "Not provided".
+- **Open for the owner:** keep "warn" or switch to "block" (a one-line change in the three server paths).
+

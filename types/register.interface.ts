@@ -71,6 +71,8 @@ export interface Step3State {
     relationship: Relationship
     occupation: string
     address: string
+    /** Code from the bank list; `register` resolves the next of kin's account with it (UF-13). */
+    bankCode: string
     bankName: string
     accountNumber: string
     accountName: string

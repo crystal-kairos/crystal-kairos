@@ -536,6 +536,7 @@ describe('Server authorization matrix & invariants (PR P1-04)', () => {
           relationship: Relationship.SPOUSE,
           occupation: 'Engineer',
           address: '123 Lagos Way',
+          bankCode: '058',
           bankName: 'GTBank',
           accountNumber: '0123456789',
           accountName: 'Spouse',
