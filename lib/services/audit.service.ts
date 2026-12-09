@@ -164,6 +164,8 @@ export const AuditAction = {
   MEMBER_STATUS_CHANGED: 'MEMBER.STATUS_CHANGED',
   MEMBER_DEACTIVATED: 'MEMBER.DEACTIVATED',
   MEMBER_REACTIVATED: 'MEMBER.REACTIVATED',
+  // UF-10: staff add, correct or remove a member's old membership number
+  MEMBER_LEGACY_NUMBER_CHANGED: 'MEMBER.LEGACY_NUMBER_CHANGED',
 
   // Sensitive profile changes (P3-02B) and member bank accounts (P3-02)
   PROFILE_CHANGE_SUBMITTED: 'PROFILE_CHANGE.SUBMITTED',
