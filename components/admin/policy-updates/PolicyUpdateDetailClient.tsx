@@ -445,7 +445,7 @@ export function PolicyUpdateDetailClient({
                       href={`/admin/notifications/templates/${templateId || detail.defaultTemplateId}`}
                       className='text-xs text-primary hover:underline'
                     >
-                      Edit template in P4-03 editor
+                      Edit this email template
                     </Link>
                   )}
                 </div>
@@ -585,7 +585,7 @@ export function PolicyUpdateDetailClient({
                           <span className='text-[11px] font-medium uppercase tracking-wide text-primary'>
                             Policy update
                           </span>
-                          <span className='text-[11px] text-muted-foreground'>Just now</span>
+                          <span className='text-[11px] text-muted-foreground'>Preview</span>
                         </div>
                         <p className='font-semibold text-sm'>{preview.inAppPreview.title}</p>
                         <p className='text-xs text-muted-foreground whitespace-pre-wrap leading-relaxed'>

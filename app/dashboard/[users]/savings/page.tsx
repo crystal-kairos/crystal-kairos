@@ -2,6 +2,7 @@ import { auth } from '@/auth'
 import { redirect } from 'next/navigation'
 import { getMemberSavingsPlans, getSavingsProducts } from '@/models/savings/query'
 import { SavingsHubClient } from '@/components/savings/SavingsHubClient'
+import { MEMBER_PAGE_CONTAINER_CLASS } from '@/components/members/MemberPageHeader'
 import { summariseSavingsTermRates } from '@/lib/domain/rate-policy'
 import { ShieldAlert } from 'lucide-react'
 
@@ -42,7 +43,11 @@ const SavingsHubPage = async ({ params }: PageProps) => {
     (p) => ({ ...p, rateSummary: summariseSavingsTermRates(p.termRates) }),
   )
 
-  return <SavingsHubClient userId={profileId} savingsPlans={savingsPlans} availableProducts={availableProducts} />
+  return (
+    <div className={MEMBER_PAGE_CONTAINER_CLASS}>
+      <SavingsHubClient userId={profileId} savingsPlans={savingsPlans} availableProducts={availableProducts} />
+    </div>
+  )
 }
 
 export default SavingsHubPage

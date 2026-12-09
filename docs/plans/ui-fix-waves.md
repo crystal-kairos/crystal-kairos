@@ -786,13 +786,68 @@ which are merged by now.
     in the page). Pick one place (the page) for every member hub.
   - The dashboard's collapsed receiving-account card shows the cooperative's account number in full: confirmed by the owner (2026-12-09),
     it is the account members pay into.
+- **From UF-15 (copy and dummy-content sweep):**
+  - Removed untrue claims: landing page (invented member/savings stats, three made-up testimonials, "Trusted by 12,400+",
+    floating "Payout received ₦500,000" card, "end-to-end encryption", "start your own private group", "Guaranteed",
+    "Secured & Encrypted", dead Privacy / Terms / Security footer items), login side panel ("Join 2,500+ active members" with
+    fake avatars), login "Regulated" badge ("Secure SSL" → "Secure connection"), savings hub "Secure Cooperative Trust …
+    physical asset backing", e-ajo "guaranteed payout", policy preview "Just now" → "Preview". The copy now describes what the
+    app does (offline transfer + receipt checked by staff, payouts to checked bank accounts, reversals instead of edits).
+  - **Admin settings:** the "Notification preferences" tab was a mock (toggles saved nothing, then showed "saved successfully")
+    and was removed; staff alerts are defined by the P4-02 catalogue. The staff list's status pill was hard-coded "Active": it
+    now reads `User.isActive` (`getAdminStaffMembers` selects it) and shows "Deactivated" when false; roles read "Owner" / "Admin".
+  - `app/dashboard/style-test` (a design test page with mock data, reachable in production) was deleted. The `style-test`
+    branch in `features/realtime/refresh-policy.ts` and its unit test are now unused but harmless.
+  - Wording: "e-ajo" everywhere (sidebar "Eajo" → "E-ajo", "Ajo" / "E-Ajo" / "eAjo" → e-ajo), "plan" not "package", sentence case on
+    buttons, links and dialog titles (e.g. "Choose this plan", was "Configure Plan" — `e2e/savings-periods.spec.ts` updated;
+    sessions "Revoke All" → "Revoke all sessions" so it never collides with the trusted-devices "Revoke all" the e2e clicks with
+    `exact: true`). Headings and table headers keep their Title Case for now.
+  - Every member hub now gets `MEMBER_PAGE_CONTAINER_CLASS` from its page (`savings/page.tsx` wraps `SavingsHubClient`).
+  - Dead colour classes in app code replaced with theme tokens (`success-green`, `light-blue`, `light-green`, `warning-amber`,
+    `surface-bright`, `surface-variant`, `*-fixed`, `primary-foreground`). **Still dead (owner decision):** the shadcn tokens
+    `muted`, `card`, `border`, `accent`, `popover`, `destructive`, `*-foreground` (about 200 uses, mostly `components/ui/*` and
+    hover states) have no `--color-*` in `app/globals.css`, so they render nothing. Mapping them to theme tokens there is one small
+    change but alters hover/background colours app-wide; it needs a visual review of its own.
+    **Owner (2026-12-09): fix this immediately after UF-15 is merged**, in its own branch from `dev`
+    (`fix/uf-16-theme-tokens`), with before/after screenshots of the shared components at 393 px and 1366 px.
+  - **Before go-live (P5-05, owner 2026-12-09):** the site has no privacy policy or terms pages; counsel supplies them and the
+    landing-page footer links them (listed in `CLAUDE.md` → "Before go-live").
+
+
+- **From UF-13 (next-of-kin account resolution):**
+  - Server paths: `register` (`resolveRegistrationNextOfKin` in `models/auth/query.ts`, through the public rate-limited
+    `resolveRegistrationAccount`), `requestNextOfKinChangeAction` and staff `updateNextOfKinAction` (both through
+    `resolveNextOfKinAccount`, `lib/services/next-of-kin-bank.service.ts`). The forms send `bankCode` (added to
+    `nextOfKinSchema` and registration `step3`); the bank name and account name stored are the bank's.
+  - Signed-in lookup for the dialog: `resolveNextOfKinAccountNameAction` (any signed-in user, 30 lookups/hour per user,
+    returns only the account name and `nameSharesToken`). It does **not** run the A-22 duplicate check: a next of kin may
+    hold an account that is also a member's (e.g. a spouse who is a member).
+  - Warning, not block (OQ-41, owner decision 2026-12-09): `nextOfKinNameSharesToken` (titles/initials ignored). Change requests store
+    `bankCode` and `nameSharesToken`; the review queue shows the warning, and a pending request without `bankCode`
+    (made before UF-13) is flagged and cannot be approved (`NEXT_OF_KIN_UNVERIFIED_REQUEST`).
+  - Legacy `'Not Specified'` values: `displayNextOfKinValue` / `hasNextOfKinBankAccount` / `nextOfKinFormValue`
+    (`lib/domain/next-of-kin.ts`); used by `NextOfKinCard`, the settlement case card and the edit dialog defaults.
+  - No migration (no `NextOfKin.bankCode` column): the dialog finds the code from the stored bank name in the bank list.
+  - **UF-14:** the profile-change queue's NEXT_OF_KIN summary is now two to three lines (account + warning); keep them
+    when reworking that table for phones. **UF-15:** `NextOfKinCard` still shows the full account number on the
+    member's own profile (pre-existing; mask it if the owner wants list-style masking there too).
+
+- **From UF-16 (theme tokens):**
+  - `app/globals.css` `@theme inline` now defines the shadcn names as aliases of the theme: `muted`/`accent` →
+    `surface-container`, `card`/`popover` → `surface`, `*-foreground` → `on-surface` / `on-primary` / `on-secondary`,
+    `destructive` → `error`, `border` → a new `--border` variable (light: `outline-variant` at 35 %, dark: the dark
+    `outline-variant`, 12 % white). Dark mode follows because the aliases point at the variables `.dark` already overrides.
+  - Effect: filter "segmented" controls, table headers, hover rows, menu highlights, cards and explicit `border-border`
+    borders now show their intended subtle colours; the base "ghost" border (`outline-variant/15`) is unchanged.
+  - Use theme names (`surface-container`, `on-surface`, `error`, …) in new code; the shadcn names stay for the shared
+    `components/ui/*`. Before/after screenshots of admin and member screens at 393 px and 1366 px are in the PR.
 
 - **From UF-14 (admin mobile pass: tables and queues):**
   - Shared mobile primitives: `ScrollableTable` (`components/ui/ScrollableTable.tsx`, edge fades + `Swipe for more →` hint, wired into shared `<Table>` in `components/ui/table.tsx` as well as custom admin tables), `HorizontalScrollStrip` (`components/ui/HorizontalScrollStrip.tsx`, single-row `flex-nowrap overflow-x-auto` with edge fades and `scrollIntoView({ inline: 'center' })` whenever `activeKey` changes), and opt-in `mobileSheet` + `DialogBody` on `components/ui/dialog.tsx` (full-height `h-[94dvh]` phone sheet with pinned header/footer and scrollable body; forms directly inside `<DialogContent mobileSheet>` must use `className='flex min-h-0 flex-1 flex-col'`).
   - `DataTable` (`components/molecules/DataTable.tsx`) accepts an optional `renderMobileRow` prop for stacked mobile cards below `md` while keeping the desktop table & Playwright `tr` selectors intact on `md+`; `TablePagination` wraps cleanly on 393 px phones.
-  - UF-05 follow-up: `/admin/settings` tab strip (`AdminSettingsClient.tsx`) wraps its 5 tabs in `HorizontalScrollStrip` (`activeKey={activeTab}`) so selecting **Society** scrolls it into view at 393 px.
+  - UF-05 follow-up: `/admin/settings` tab strip (`AdminSettingsClient.tsx`) wraps its tabs (four since UF-15 removed the mock notifications tab) in `HorizontalScrollStrip` (`activeKey={activeTab}`) so selecting **Society** scrolls it into view at 393 px.
   - UF-07 follow-ups: `buildMembersExportCsv` (`lib/services/members-query.service.ts`) exports `EXPORT_MAX_ROWS = 50_000` and reports `truncated` / `maxRows`; `/api/admin/members/export` emits `X-Export-Row-Count`, plus `X-Export-Truncated: true` and `X-Export-Limit` when capped (also audited); `MembersData.tsx` shows a `toast.warning` when truncated and clears `rowSelection` whenever search or filters change (keeping selection across page/size/sort).
-  - Replaced `text-primary-foreground` (dark text on primary in this theme) with `text-on-primary` on active filter chips in `WalletWithdrawalsQueueClient`, `UnidentifiedDepositsClient`, and `BankPostingsClient`, and replaced dead `bg-light-green text-success-green` in `AdminSettingsClient`.
+  - Merged with UF-15/UF-16 (review, 2026-12-09): the filter chips keep `text-on-primary` and gain `shrink-0`; the phone staff cards in `AdminSettingsClient` use the same status (`isActive`, Active / Deactivated), role labels (Owner / Admin) and theme colours as the desktop table.
 
 ## Status
 
@@ -810,6 +865,7 @@ which are merged by now.
 | UF-10 | Done | Member detail mini-dashboard: `getMemberOverviewForStaff` (`models/members/query.ts`) + `loadMemberOverview` (`lib/services/member-overview.service.ts`), per-card permissions in `lib/domain/member-overview.ts`; cards Open items / Wallet / Savings / Loans (write-off aware) / E-ajo / Guarantees in `MemberOverview.tsx`; old number shown with `MembershipNumber` and edited by `MEMBERS_CREATE`/OWNER (`updateLegacyMembershipNumberAction`, audit `MEMBER.LEGACY_NUMBER_CHANGED` with old/new value, case-insensitive duplicate = field error); `showLegacyMembershipNumber` in the Society tab; see notes |
 | UF-11 | Done | Unified `MemberPageHeader` + container across member dashboard/hubs/wallet/guarantees (dropped redundant "Back to Dashboard" links); greeting first with `MembershipNumber` (`showLegacyMembershipNumber` read on server) above compact collapsible `SocietyAccountBanner` (narration always uses canonical new number); wallet card CTA clarified ("Manage wallet"); mobile list layout for recent activity, withdrawal history, and e-ajo schedule; compact 2-column stat grids (total wide) on Savings, Loans, and Wallet hubs; phone-friendly `max-h-[90dvh]` receipt upload dialogs with pinned footers preserving P4-06 optimistic states; see notes |
 | UF-12 | Done | Shared Lagos date formatter `lib/domain/format-date.ts` (`formatDate` "15 May 1992", `formatDateTime`, `formatMonthYear`); profile reordered (summary with `MembershipNumber` + setting, photo, personal, next of kin, masked bank accounts, change requests), no role badge, "None" for empty interests; `/savings/new` without a product redirects to the plans list; loan form guarantor field stacks on phones and terms are a 3-column grid; `StickyFormActions` sticky submit on loan/savings/e-ajo forms, 16 px inputs; see notes |
-| UF-13 | Not started | |
+| UF-13 | Done | Next-of-kin bank account resolved with the bank on registration step 3, the member's change dialog and the staff direct update (bank from the list, read-only account name, server re-resolves; `lib/services/next-of-kin-bank.service.ts`, `lib/domain/next-of-kin.ts`); no name-match rule, warning only when the name shares nothing with the next of kin (OQ-41: owner chose warn, 2026-12-09); `register` no longer stores `'Not Specified'` (skipped or complete), legacy rows shown as "Not provided"; pre-UF-13 pending change requests cannot be approved (`NEXT_OF_KIN_UNVERIFIED_REQUEST`); see notes |
 | UF-14 | Done | Shared `ScrollableTable` (edge fades + swipe hint, wired into `<Table>`), `HorizontalScrollStrip` (single-row scrollable tabs/chips with active scroll-into-view, including `/admin/settings` **Society** tab), `DataTable` `renderMobileRow` + `TablePagination` wrap, and opt-in `DialogContent mobileSheet` + `DialogBody` full-height phone sheets across admin screens (verification, disbursements, members, loans, savings, e-ajo, wallet withdrawals, reversals, reconciliation, settlements, recovery, profile changes, activity log, notifications, policy updates, settings & jobs); shortened clipped admin search placeholders; UF-07 follow-ups (`EXPORT_MAX_ROWS` truncation headers/audit + warning toast, clearing member row selection on search/filter change); verified 0 horizontal overflows across all 20 admin routes at 393 px & 1366 px; see notes |
-| UF-15 | Not started | |
+| UF-15 | Done | Untrue marketing/dummy copy removed (landing stats, testimonials, payout card, encryption/guarantee claims, login "2,500+ members" and "Regulated", savings "physical asset backing", "Just now"); mock "Notification preferences" settings tab removed, staff status from `isActive`; `style-test` page deleted; "e-ajo" / "plan" wording and sentence-case buttons; member hub container from the page; dead colour classes in app code replaced; see notes |
+| UF-16 | Done | Theme tokens (owner follow-up to UF-15): shadcn colour names (`muted`, `card`, `popover`, `accent`, `destructive`, `border`, `*-foreground`) mapped onto the theme in `app/globals.css`, light and dark; see notes |

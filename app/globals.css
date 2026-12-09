@@ -69,6 +69,23 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  /* ── SHADCN COMPONENT TOKENS (UF-16) ──────────────────── */
+  /* The shadcn-style components and many screens use these names. Until UF-16 they had no
+     --color-* entry, so classes such as bg-muted, bg-card, border-border, text-destructive or
+     bg-accent produced no CSS at all. They are aliases of the theme above, so light and dark
+     mode follow the same palette. */
+  --color-muted: var(--surface-container);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--on-surface);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--on-surface);
+  --color-accent: var(--surface-container);
+  --color-accent-foreground: var(--on-surface);
+  --color-destructive: var(--error);
+  --color-primary-foreground: var(--on-primary);
+  --color-secondary-foreground: var(--on-secondary);
+  --color-border: var(--border);
+
   /* ── SIDEBAR (admin portal) ───────────────────────────── */
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -130,6 +147,8 @@
   /* outline/border layers */
   --outline: oklch(0.3 0.18 264);
   --outline-variant: oklch(0.65 0.03 264);
+  /* explicit component borders (border-border): stronger than the ghost default below */
+  --border: oklch(0.65 0.03 264 / 35%);
   /* interactive elements */
   --input: oklch(0.91 0.008 264);
   --ring: oklch(0.3 0.18 264);
@@ -192,6 +211,7 @@
   /* outline/border layers */
   --outline: oklch(0.55 0.18 264);
   --outline-variant: oklch(1 0 0 / 12%);
+  --border: oklch(1 0 0 / 12%);
   /* interactive elements */
   --input: oklch(0.23 0.03 264);
   --ring: oklch(0.55 0.18 264);

@@ -116,7 +116,7 @@ export const SocietyAccountBanner = ({
                 ) : (
                   <>
                     <Copy className='w-3.5 h-3.5' />
-                    <span className='hidden sm:inline'>Copy Account</span>
+                    <span className='hidden sm:inline'>Copy account</span>
                   </>
                 )}
               </Button>
@@ -193,7 +193,7 @@ export const SocietyAccountBanner = ({
                   onClick={() => setModalOpen(true)}
                   className='h-8 px-3 text-xs gap-1.5 cursor-pointer rounded-lg bg-primary text-on-primary'
                 >
-                  <HelpCircle className='w-3.5 h-3.5' /> How to Pay
+                  <HelpCircle className='w-3.5 h-3.5' /> How to pay
                 </Button>
               </div>
             </div>

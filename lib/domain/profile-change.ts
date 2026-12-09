@@ -66,11 +66,16 @@ export const bankDetailsProposedSchema = z.object({
 })
 
 export const nextOfKinProposedSchema = nextOfKinSchema.extend({
+  // Optional only so requests stored before UF-13 still parse; such requests carry a typed
+  // account name and are refused on approval (`NEXT_OF_KIN_UNVERIFIED_REQUEST`).
+  bankCode: z.string().trim().min(1).optional(),
   accountNumber: z
     .string()
     .trim()
     .regex(ACCOUNT_NUMBER_RE, 'Account number must be exactly 10 digits'),
   accountNumberMasked: z.string().trim().optional(),
+  /** UF-13: `false` when the resolved account name shares no name with the next of kin (warning only). */
+  nameSharesToken: z.boolean().optional(),
 })
 
 export type PrimaryBankProposed = z.infer<typeof primaryBankProposedSchema>

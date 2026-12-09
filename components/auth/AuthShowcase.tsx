@@ -70,30 +70,12 @@ export const AuthShowcase = () => {
       <div className='relative z-10 w-full max-w-lg mb-10'>
         <div className='bg-white/10 backdrop-blur-md border border-white/20 p-8 rounded-2xl shadow-2xl'>
           <h2 className='text-white font-heading text-3xl md:text-4xl font-bold leading-tight mb-4'>
-            Empowering Your Financial Future
+            Your cooperative, online
           </h2>
           <p className='text-blue-100 text-lg leading-relaxed'>
-            Join our cooperative platform to access seamless savings, structured
-            eAjo pools, and reliable loan facilities designed for your growth.
+            Save with the society, join an e-ajo group and apply for loans,
+            all from one account.
           </p>
-
-          <div className='flex items-center gap-4 mt-8'>
-            <div className='flex -space-x-3'>
-              <div className='w-10 h-10 rounded-full border-2 border-primary-container bg-blue-400 flex items-center justify-center text-xs font-bold text-white'>
-                JD
-              </div>
-              <div className='w-10 h-10 rounded-full border-2 border-primary-container bg-emerald-400 flex items-center justify-center text-xs font-bold text-white'>
-                SM
-              </div>
-              <div className='w-10 h-10 rounded-full border-2 border-primary-container bg-orange-400 flex items-center justify-center text-xs font-bold text-white'>
-                OA
-              </div>
-            </div>
-            <p className='text-sm text-blue-200 font-medium'>
-              Join <span className='text-white font-bold'>2,500+</span> active
-              members
-            </p>
-          </div>
         </div>
       </div>
     </div>

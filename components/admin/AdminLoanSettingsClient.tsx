@@ -123,7 +123,7 @@ export const AdminLoanSettingsClient = ({
     <div className='flex flex-col gap-6 w-full max-w-4xl mx-auto py-6'>
       <div className='flex items-center gap-1.5 text-muted-foreground hover:text-primary cursor-pointer transition-colors w-fit text-sm font-semibold'>
         <ArrowLeft className='w-4 h-4' />
-        <Link href='/admin/loans'>Back to Loan Management</Link>
+        <Link href='/admin/loans'>Back to loan management</Link>
       </div>
 
       <header className='flex flex-col gap-1'>
@@ -145,7 +145,7 @@ export const AdminLoanSettingsClient = ({
       {/* Duration Selector Tabs */}
       <HorizontalScrollStrip
         activeKey={selectedDuration}
-        role='tablist'
+        role='group'
         aria-label='Loan term months'
         className='p-1 bg-surface-container rounded-xl border border-outline-variant/30'
         contentClassName='gap-1.5 pb-0 md:flex-wrap'
@@ -157,8 +157,7 @@ export const AdminLoanSettingsClient = ({
             <button
               key={m}
               type='button'
-              role='tab'
-              aria-selected={isSelected}
+              aria-pressed={isSelected}
               onClick={() => setSelectedDuration(m)}
               className={`shrink-0 md:flex-1 min-w-17.5 py-2 px-3 text-xs font-semibold rounded-lg transition-all text-center ${
                 isSelected

@@ -117,11 +117,14 @@ describe('Unit: UF-01 navigation helpers and app shell', () => {
   describe('LandingPage', () => {
     it('shows Login and Register CTAs when signed out', () => {
       render(<LandingPage dashboardHref={null} />)
-      expect(screen.getByRole('link', { name: 'Log In' })).toHaveAttribute('href', '/login')
-      expect(screen.getByRole('link', { name: 'Get Started' })).toHaveAttribute('href', '/register')
-      expect(screen.getByRole('link', { name: /Start Saving Today/i })).toHaveAttribute('href', '/register')
-      expect(screen.getByRole('link', { name: /Create Free Account/i })).toHaveAttribute('href', '/register')
-      expect(screen.getByRole('link', { name: /Sign In Instead/i })).toHaveAttribute('href', '/login')
+      const loginLinks = screen.getAllByRole('link', { name: 'Log in' })
+      expect(loginLinks.length).toBe(2)
+      for (const link of loginLinks) expect(link).toHaveAttribute('href', '/login')
+      expect(screen.getByRole('link', { name: 'Register' })).toHaveAttribute('href', '/register')
+      const memberLinks = screen.getAllByRole('link', { name: /Become a member/i })
+      expect(memberLinks.length).toBe(2)
+      for (const link of memberLinks) expect(link).toHaveAttribute('href', '/register')
+      expect(screen.getByRole('link', { name: /Apply for membership/i })).toHaveAttribute('href', '/register')
       expect(screen.queryByRole('link', { name: /Go to dashboard/i })).toBeNull()
     })
 
@@ -132,9 +135,9 @@ describe('Unit: UF-01 navigation helpers and app shell', () => {
       for (const link of dashboardLinks) {
         expect(link).toHaveAttribute('href', '/dashboard/mem-42')
       }
-      expect(screen.queryByRole('link', { name: 'Log In' })).toBeNull()
-      expect(screen.queryByRole('link', { name: 'Get Started' })).toBeNull()
-      expect(screen.queryByRole('link', { name: /Create Free Account/i })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Log in' })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Register' })).toBeNull()
+      expect(screen.queryByRole('link', { name: /Apply for membership/i })).toBeNull()
     })
   })
 

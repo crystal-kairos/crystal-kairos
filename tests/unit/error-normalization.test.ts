@@ -126,6 +126,7 @@ describe('Error Normalisation, Validation & Receipt Upload Limit (PR P1-06)', ()
       relationship: Relationship.SIBLING,
       occupation: '',
       address: 'Short',
+      bankCode: '',
       bankName: '',
       accountNumber: '12345', // Not 10 digits
       accountName: '',

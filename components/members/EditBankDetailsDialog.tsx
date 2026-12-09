@@ -137,12 +137,12 @@ export const EditBankDetailsDialog = ({
           className='cursor-pointer h-8 text-[11px] font-semibold flex items-center gap-1'
         >
           <Pencil className='w-3.5 h-3.5' />
-          <span>{isPendingForThisAccount ? 'Change Pending' : 'Change Details'}</span>
+          <span>{isPendingForThisAccount ? 'Change pending' : 'Change details'}</span>
         </Button>
       </DialogTrigger>
       <DialogContent className='max-w-md rounded-md'>
         <DialogHeader>
-          <DialogTitle className='font-semibold text-lg'>Change Bank Details</DialogTitle>
+          <DialogTitle className='font-semibold text-lg'>Change bank details</DialogTitle>
           <DialogDescription className='text-muted-foreground text-sm'>
             Request new details for your {currentBankName} account. Your current details stay
             active until an administrator approves the change.
@@ -219,7 +219,7 @@ export const EditBankDetailsDialog = ({
               disabled={isSubmitting || isResolving || !resolvedName}
               className='cursor-pointer rounded-sm text-on-primary h-10 px-5 text-xs'
             >
-              {isSubmitting ? 'Submitting...' : 'Request Change'}
+              {isSubmitting ? 'Submitting...' : 'Request change'}
             </Button>
           </div>
         </form>

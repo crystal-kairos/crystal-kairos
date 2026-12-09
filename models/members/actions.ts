@@ -47,6 +47,7 @@ import { requireStepUp } from '@/lib/authz/step-up'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
 import { notifySecurityEvent } from '@/lib/services/security-notifications'
 import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
+import { resolveNextOfKinAccount } from '@/lib/services/next-of-kin-bank.service'
 import { TrustedDeviceRevokeReason } from '@/lib/domain/trusted-device'
 
 assertMockSessionAllowed()
@@ -57,6 +58,8 @@ interface NextOfKinInput {
   relationship: Relationship
   occupation: string
   address: string
+  /** Code from the bank list (UF-13); the server resolves the account with it. */
+  bankCode: string
   bankName: string
   accountNumber: string
   accountName: string
@@ -120,15 +123,22 @@ export const updateNextOfKinAction = async (
     }
 
     const parsedData = nextOfKinSchema.parse(data)
+    // UF-13: the account name comes from the bank, never from the browser. No name-match rule
+    // (the account is the next of kin's); a name that shares nothing is only flagged (OQ-41).
+    const account = await resolveNextOfKinAccount({
+      bankCode: parsedData.bankCode,
+      accountNumber: parsedData.accountNumber,
+      nextOfKinName: parsedData.name,
+    })
     const nokData = {
       name: parsedData.name,
       phoneNumber: parsedData.phoneNumber,
       relationship: parsedData.relationship,
       occupation: parsedData.occupation,
       address: parsedData.address,
-      bankName: parsedData.bankName,
-      accountNumber: parsedData.accountNumber,
-      accountName: parsedData.accountName,
+      bankName: account.bankName,
+      accountNumber: account.accountNumber,
+      accountName: account.accountName,
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -148,7 +158,10 @@ export const updateNextOfKinAction = async (
           action: AuditAction.MEMBER_NEXT_OF_KIN_SET,
           entityType: 'NextOfKin',
           entityId: saved.id,
-          metadata: { source: 'STAFF_DIRECT_UPDATE' },
+          metadata: {
+            source: 'STAFF_DIRECT_UPDATE',
+            accountNameSharesKinName: account.nameSharesToken,
+          },
         },
         tx,
       )
@@ -157,7 +170,7 @@ export const updateNextOfKinAction = async (
     })
 
     revalidateMemberBankPaths(userId)
-    return { success: true, data: result }
+    return { success: true, data: result, nameSharesToken: account.nameSharesToken }
   } catch (error) {
     const err = actionFailure(error, 'updateNextOfKinAction', 'Failed to update next of kin', {
       userId,

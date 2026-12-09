@@ -98,7 +98,7 @@ export function SavingsProductForm({ initial }: { initial?: SavingsProductFormVa
   return (
     <div className='flex flex-col gap-6 w-full max-w-2xl mx-auto'>
       <Link href='/admin/savings' className='flex items-center gap-1.5 text-muted-foreground hover:text-primary text-sm font-semibold w-fit'>
-        <ArrowLeft className='w-4 h-4' /> Back to Savings Management
+        <ArrowLeft className='w-4 h-4' /> Back to savings
       </Link>
       <header>
         <h2 className='text-2xl font-bold text-primary'>{isEdit ? 'Edit savings plan' : 'Create savings plan'}</h2>

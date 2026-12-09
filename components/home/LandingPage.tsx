@@ -5,44 +5,36 @@ import { useTranslation } from 'react-i18next'
 import Image from 'next/image'
 import {
   ArrowRight,
-  PlayCircle,
   Users,
   Wallet,
   BadgeCheck,
   ShieldCheck,
   TrendingUp,
-  Star,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useState, useEffect } from 'react'
 import heroImage from '@/public/cooperative_hero.png'
 
-const STATS = [
-  { label: 'Active Members', value: '12,400+', icon: Users },
-  { label: 'Total Savings Managed', value: '₦2.8B+', icon: TrendingUp },
-  { label: 'Avg. Payout per Cycle', value: '₦850K', icon: BadgeCheck },
-]
-
 const HOW_IT_WORKS = [
   {
     step: '01',
     icon: Users,
-    title: 'Join a Group',
-    body: 'Select a verified Ajo circle that matches your financial capacity or start your own private group with trusted peers.',
+    title: 'Join an e-ajo group',
+    body: 'Apply for a slot in an e-ajo group set up by the society. Pick the month you want your payout and name a guarantor.',
     accent: 'bg-[#EAF1FB]',
   },
   {
     step: '02',
     icon: Wallet,
-    title: 'Save Consistently',
-    body: 'Make your scheduled contributions securely through our platform. Automated reminders ensure no one misses a payment.',
+    title: 'Pay your contributions',
+    body: "Pay by bank transfer to the society's account and upload the receipt. Staff check every receipt before it is added to your account.",
     accent: 'bg-[#F1F3F5]',
   },
   {
     step: '03',
     icon: BadgeCheck,
-    title: 'Collect Payout',
-    body: "Receive the lump sum directly into your linked bank account when it's your turn in the rotation. Guaranteed and secure.",
+    title: 'Receive your payout',
+    body: 'When your month comes and your contributions are up to date, the society pays the payout into your approved bank account.',
     accent: 'bg-[#FFF8E6]',
   },
 ]
@@ -50,39 +42,18 @@ const HOW_IT_WORKS = [
 const FEATURES = [
   {
     icon: ShieldCheck,
-    title: 'Bank-Grade Security',
-    body: 'All funds are protected with end-to-end encryption and are verified by our admin team before any ledger entry is made.',
+    title: 'Checked by staff',
+    body: 'Every receipt is checked by the society’s staff before it counts, and payouts go only to bank accounts the society has checked.',
   },
   {
     icon: BadgeCheck,
-    title: 'Fully Transparent',
-    body: 'Every contribution and payout is logged immutably on our ledger. Members can audit every transaction at any time.',
+    title: 'Clear records',
+    body: 'Every payment is recorded in the society’s accounts. Mistakes are corrected with a reversal, never by editing, and you can see your own payments and balances at any time.',
   },
   {
     icon: TrendingUp,
-    title: 'Multiple Savings Products',
-    body: 'Choose from fixed-term, regular, or staggered savings plans. Apply for personal or cooperative loans backed by your savings history.',
-  },
-]
-
-const TESTIMONIALS = [
-  {
-    name: 'Amaka Okafor',
-    role: 'Small Business Owner, Lagos',
-    body: 'Crystal Kairos transformed how I save. I received my ₦1.2M payout in record time — completely transparent and stress-free.',
-    initials: 'AO',
-  },
-  {
-    name: 'Chukwuemeka Nwosu',
-    role: 'Civil Servant, Abuja',
-    body: "The automated reminders and real-time tracking gave me peace of mind. I'm now in my third Ajo cycle with the same group.",
-    initials: 'CN',
-  },
-  {
-    name: 'Fatima Bello',
-    role: 'Teacher, Kano',
-    body: 'Applying for a cooperative loan was seamless. The guarantor process was clear and the approval came within 48 hours.',
-    initials: 'FB',
+    title: 'Savings plans and loans',
+    body: 'Choose from the society’s fixed, regular and flexible savings plans. Members can apply for loans with a guarantor, based on their savings.',
   },
 ]
 
@@ -128,13 +99,13 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                 href='/login'
                 className='text-sm font-semibold text-primary hover:bg-surface-container-low px-3 sm:px-4 py-2 rounded-lg transition-colors whitespace-nowrap'
               >
-                Log In
+                Log in
               </Link>
               <Button
                 asChild
                 className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-4 sm:px-5 py-2 h-9 rounded-lg shadow-sm active:scale-95 transition-all whitespace-nowrap'
               >
-                <Link href='/register'>Get Started</Link>
+                <Link href='/register'>Register</Link>
               </Button>
             </>
           )}
@@ -151,23 +122,15 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
         <div className='relative max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center'>
           {/* Left — copy */}
           <div className='flex flex-col gap-6 z-10'>
-            {/* Trust badge */}
-            <div className='inline-flex items-center gap-2 bg-[#EAF1FB] text-primary border border-primary/10 px-3 py-1.5 rounded-full text-xs font-bold w-fit'>
-              <ShieldCheck className='w-3.5 h-3.5' />
-              <span>Trusted by 12,400+ cooperative members</span>
-            </div>
-
             <h1 className='text-4xl md:text-5xl font-bold font-heading text-primary leading-tight tracking-tight'>
-              Modernize Your <br className='hidden md:block' />
-              <span className='text-secondary'>Cooperative Savings.</span>{' '}
-              <br className='hidden md:block' />
-              Securely.
+              Your cooperative <br className='hidden md:block' />
+              <span className='text-secondary'>savings, online.</span>
             </h1>
 
             <p className='text-base text-muted-foreground max-w-lg leading-relaxed'>
-              Crystal Kairos brings the traditional Ajo/Esusu into the digital
-              age. Transparent, auditable, and built for community trust. Join
-              thousands securing their financial future together.
+              Crystal Kairos brings the traditional ajo/esusu online. Save,
+              join an e-ajo group and apply for loans with your cooperative
+              society, and follow every payment from your dashboard.
             </p>
 
             <div className='flex flex-col sm:flex-row gap-3 mt-2'>
@@ -185,7 +148,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                   className='bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md active:scale-[0.98] transition-all flex items-center gap-2 w-full sm:w-auto'
                 >
                   <Link href='/register'>
-                    Start Saving Today
+                    Become a member
                     <ArrowRight className='w-4 h-4' />
                   </Link>
                 </Button>
@@ -196,8 +159,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                 className='border border-outline text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg flex items-center justify-center gap-2 active:scale-[0.98] transition-all'
               >
                 <a href='#how-it-works'>
-                  <PlayCircle className='w-4 h-4' />
-                  See How It Works
+                  See how it works
                 </a>
               </Button>
             </div>
@@ -212,44 +174,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
               className='object-cover'
               priority
             />
-            {/* Floating payout card */}
-            <div
-              className='absolute bottom-5 left-5 bg-white rounded-xl shadow-lg border border-outline-variant/30 flex items-center gap-3 px-4 py-3'
-              style={{ animation: 'float 3s ease-in-out infinite' }}
-            >
-              <div className='w-10 h-10 rounded-full bg-[#FFF8E6] flex items-center justify-center text-[#C99A2E] shrink-0'>
-                <BadgeCheck className='w-5 h-5' />
-              </div>
-              <div>
-                <p className='text-[10px] text-muted-foreground font-semibold uppercase tracking-wider'>
-                  Payout Received
-                </p>
-                <p className='text-base font-bold text-primary font-mono'>
-                  ₦500,000.00
-                </p>
-              </div>
-            </div>
           </div>
-        </div>
-      </section>
-
-      {/* ─── STATS BAR ─────────────────────────────────── */}
-      <section className='bg-primary py-10 px-6 md:px-10'>
-        <div className='max-w-6xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8'>
-          {STATS.map(({ label, value, icon: Icon }) => (
-            <div
-              key={label}
-              className='flex flex-col items-center gap-1 text-center'
-            >
-              <Icon className='w-6 h-6 text-on-primary opacity-60 mb-1' />
-              <span className='text-3xl font-bold font-mono text-on-primary'>
-                {value}
-              </span>
-              <span className='text-xs font-semibold text-on-primary opacity-60 uppercase tracking-wider'>
-                {label}
-              </span>
-            </div>
-          ))}
         </div>
       </section>
 
@@ -257,14 +182,14 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
       <section id='how-it-works' className='py-24 px-6 md:px-10 bg-[#F5F7FA]'>
         <div className='max-w-6xl mx-auto flex flex-col items-center'>
           <p className='text-xs font-bold text-secondary uppercase tracking-widest mb-3'>
-            Simple Process
+            How e-ajo works
           </p>
           <h2 className='text-3xl md:text-4xl font-bold font-heading text-primary text-center mb-4'>
-            Transparent Savings, Three Steps Away
+            Three steps to your payout
           </h2>
           <p className='text-base text-muted-foreground text-center max-w-2xl mb-14'>
-            Our platform simplifies group savings while maintaining the robust
-            security of a modern financial institution.
+            Group savings the way your society already runs them, with every
+            receipt and payout recorded.
           </p>
 
           <div className='grid grid-cols-1 md:grid-cols-3 gap-6 w-full'>
@@ -305,12 +230,12 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                 Why Crystal Kairos
               </p>
               <h2 className='text-3xl md:text-4xl font-bold font-heading text-primary leading-tight'>
-                Built for trust. <br />
-                Designed for growth.
+                Built around your <br />
+                cooperative society.
               </h2>
               <p className='text-base text-muted-foreground max-w-md leading-relaxed'>
-                We digitize the century-old cooperative savings model with the
-                transparency and security your community deserves.
+                Your savings, loans and e-ajo contributions in one place, with
+                the society’s staff checking every payment.
               </p>
               {dashboardHref ? (
                 <Button
@@ -326,7 +251,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                   className='mt-2 w-fit bg-primary text-on-primary hover:bg-primary-container text-sm font-bold px-6 py-2 h-10 rounded-lg shadow-sm flex items-center gap-2'
                 >
                   <Link href='/register'>
-                    Join the Community
+                    Become a member
                     <ArrowRight className='w-4 h-4' />
                   </Link>
                 </Button>
@@ -356,51 +281,6 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
         </div>
       </section>
 
-      {/* ─── TESTIMONIALS ──────────────────────────────── */}
-      <section className='py-24 px-6 md:px-10 bg-[#F5F7FA]'>
-        <div className='max-w-6xl mx-auto flex flex-col items-center'>
-          <p className='text-xs font-bold text-secondary uppercase tracking-widest mb-3'>
-            Member Stories
-          </p>
-          <h2 className='text-3xl md:text-4xl font-bold font-heading text-primary text-center mb-4'>
-            Trusted by Thousands Across Nigeria
-          </h2>
-          <p className='text-base text-muted-foreground text-center max-w-xl mb-14'>
-            Real members, real results. See how Crystal Kairos is changing
-            cooperative savings.
-          </p>
-          <div className='grid grid-cols-1 md:grid-cols-3 gap-6 w-full'>
-            {TESTIMONIALS.map(({ name, role, body, initials }) => (
-              <div
-                key={name}
-                className='bg-white rounded-2xl p-6 shadow-sm border border-outline-variant/20 flex flex-col gap-4'
-              >
-                <div className='flex gap-1'>
-                  {[...Array(5)].map((_, i) => (
-                    <Star
-                      key={i}
-                      className='w-4 h-4 fill-[#C99A2E] text-[#C99A2E]'
-                    />
-                  ))}
-                </div>
-                <p className='text-sm text-muted-foreground leading-relaxed flex-1'>
-                  &ldquo;{body}&rdquo;
-                </p>
-                <div className='flex items-center gap-3 pt-3 border-t border-outline-variant/15'>
-                  <div className='w-9 h-9 rounded-full bg-primary flex items-center justify-center text-on-primary text-xs font-bold shrink-0'>
-                    {initials}
-                  </div>
-                  <div>
-                    <p className='text-xs font-bold text-primary'>{name}</p>
-                    <p className='text-[10px] text-muted-foreground'>{role}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* ─── CTA BANNER ────────────────────────────────── */}
       <section className='py-24 px-6 md:px-10 bg-primary relative overflow-hidden'>
         {/* Decorative blobs */}
@@ -409,11 +289,11 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
 
         <div className='max-w-4xl mx-auto flex flex-col items-center gap-6 text-center relative'>
           <h2 className='text-3xl md:text-4xl font-bold font-heading text-on-primary leading-tight'>
-            Ready to start your cooperative journey?
+            Ready to join?
           </h2>
           <p className='text-base text-on-primary/70 max-w-lg leading-relaxed'>
-            Join Crystal Kairos today and experience the power of community
-            savings backed by modern technology.
+            Apply for membership online. The society reviews every
+            application before your account is opened.
           </p>
           <div className='flex flex-col sm:flex-row gap-3 mt-2'>
             {dashboardHref ? (
@@ -431,7 +311,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                   className='bg-white text-primary hover:bg-surface-container-low text-sm font-bold px-8 py-4 h-12 rounded-lg shadow-md flex items-center gap-2 active:scale-[0.98] transition-all'
                 >
                   <Link href='/register'>
-                    Create Free Account
+                    Apply for membership
                     <ArrowRight className='w-4 h-4' />
                   </Link>
                 </Button>
@@ -440,7 +320,7 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
                   variant='outline'
                   className='border border-on-primary/30 bg-transparent text-on-primary hover:bg-white/10 text-sm font-bold px-8 py-4 h-12 rounded-lg flex items-center gap-2 active:scale-[0.98] transition-all'
                 >
-                  <Link href='/login'>Sign In Instead</Link>
+                  <Link href='/login'>Log in</Link>
                 </Button>
               </>
             )}
@@ -456,32 +336,20 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
               Crystal Kairos
             </span>
             <p className='text-sm text-on-primary/70 max-w-sm leading-relaxed'>
-              Empowering communities through secure, transparent, and digital
-              cooperative savings. Building financial resilience together.
+              Online savings, loans and e-ajo for members of the Crystal Kairos
+              cooperative society.
             </p>
           </div>
           <div className='flex flex-col gap-3'>
-            <h4 className='text-sm font-bold text-on-primary'>Product</h4>
-            <span className='text-sm text-on-primary/60 hover:text-on-primary transition-colors cursor-pointer'>
-              Ajo Circles
+            <h4 className='text-sm font-bold text-on-primary'>What we offer</h4>
+            <span className='text-sm text-on-primary/60'>
+              E-ajo groups
             </span>
-            <span className='text-sm text-on-primary/60 hover:text-on-primary transition-colors cursor-pointer'>
-              Target Savings
+            <span className='text-sm text-on-primary/60'>
+              Savings plans
             </span>
-            <span className='text-sm text-on-primary/60 hover:text-on-primary transition-colors cursor-pointer'>
-              Cooperative Loans
-            </span>
-          </div>
-          <div className='flex flex-col gap-3'>
-            <h4 className='text-sm font-bold text-on-primary'>Legal</h4>
-            <span className='text-sm text-on-primary/60 hover:text-on-primary transition-colors cursor-pointer'>
-              Privacy Policy
-            </span>
-            <span className='text-sm text-on-primary/60 hover:text-on-primary transition-colors cursor-pointer'>
-              Terms of Service
-            </span>
-            <span className='text-sm text-on-primary/60 hover:text-on-primary transition-colors cursor-pointer'>
-              Security
+            <span className='text-sm text-on-primary/60'>
+              Loans
             </span>
           </div>
         </div>
@@ -489,10 +357,6 @@ export const LandingPage = ({ dashboardHref = null }: LandingPageProps) => {
           <p className='text-xs text-on-primary/50'>
             © {new Date().getFullYear()} Crystal Kairos. All rights reserved.
           </p>
-          <div className='flex items-center gap-1.5 text-xs text-on-primary/50'>
-            <ShieldCheck className='w-3.5 h-3.5' />
-            <span>Secured & Encrypted</span>
-          </div>
         </div>
       </footer>
 

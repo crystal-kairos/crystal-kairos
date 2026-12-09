@@ -89,7 +89,7 @@ export default function BanksClient({
           className="text-xs text-muted-foreground hover:text-primary flex items-center gap-1 w-fit transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to Profile</span>
+          <span>Back to profile</span>
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3 min-w-0">
@@ -195,7 +195,7 @@ export default function BanksClient({
                           className="cursor-pointer h-8 text-[11px] font-semibold flex items-center gap-1"
                         >
                           <Star className="w-3.5 h-3.5 text-secondary" />
-                          <span>{hasPendingPrimary ? 'Review Pending' : 'Set Primary'}</span>
+                          <span>{hasPendingPrimary ? 'Review pending' : 'Set as primary'}</span>
                         </Button>
                       )}
                       <EditBankDetailsDialog

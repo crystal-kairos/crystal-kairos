@@ -11,7 +11,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '../ui/input-group'
 import { Button } from '../ui/button'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { BankIcon, LoginFoot, ShieldIcon } from './login-icons'
+import { LoginFoot, ShieldIcon } from './login-icons'
 import { getSession, signIn, signOut, useSession } from 'next-auth/react'
 import { homePathFor, mfaChallengePath } from '@/lib/authz/redirects'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -213,10 +213,6 @@ const LoginForm = () => {
             <LoginFoot
               Icon={<ShieldIcon />}
               label={t('login.footer.secure_ssl')}
-            />
-            <LoginFoot
-              Icon={<BankIcon />}
-              label={t('login.footer.regulated')}
             />
           </section>
         </div>

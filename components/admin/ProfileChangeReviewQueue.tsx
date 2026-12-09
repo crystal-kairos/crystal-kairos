@@ -48,6 +48,7 @@ import {
   MIN_NAME_OVERRIDE_REASON_LENGTH,
   type BankNamePolicy,
 } from '@/lib/domain/bank-name-policy'
+import { NEXT_OF_KIN_NAME_WARNING_STAFF } from '@/lib/domain/next-of-kin'
 
 /** Redacted snapshot shape shown to reviewers (full account numbers are never sent). */
 export interface ProfileChangeValueView {
@@ -58,6 +59,10 @@ export interface ProfileChangeValueView {
   relationship?: string
   phoneNumber?: string
   nameMatch?: { isMatch: boolean; similarityScore?: number; policy?: BankNamePolicy }
+  /** NEXT_OF_KIN (UF-13): bank code present = account resolved with the bank. */
+  bankCode?: string
+  /** NEXT_OF_KIN (UF-13): `false` = the account name shares no name with the next of kin. */
+  nameSharesToken?: boolean
 }
 
 export interface ProfileChangeRequestItem {
@@ -634,14 +639,30 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
                         )}
 
                         {req.changeType === ProfileChangeType.NEXT_OF_KIN && (
-                          <div className='flex items-center gap-1.5 text-xs truncate'>
-                            <span className='text-muted-foreground truncate'>
-                              {previous?.name ? `${previous.name} (${previous.relationship})` : 'New'}
-                            </span>
-                            <ArrowRight className='w-3 h-3 text-primary shrink-0' />
-                            <span className='font-medium text-foreground truncate'>
-                              {proposed?.name} ({proposed?.relationship})
-                            </span>
+                          <div className='flex flex-col gap-0.5'>
+                            <div className='flex items-center gap-1.5 text-xs truncate'>
+                              <span className='text-muted-foreground truncate'>
+                                {previous?.name ? `${previous.name} (${previous.relationship})` : 'New'}
+                              </span>
+                              <ArrowRight className='w-3 h-3 text-primary shrink-0' />
+                              <span className='font-medium text-foreground truncate'>
+                                {proposed?.name} ({proposed?.relationship})
+                              </span>
+                            </div>
+                            {proposed?.accountName && (
+                              <span className='text-[11px] text-muted-foreground truncate'>
+                                {proposed.bankName} ({proposed.accountNumberMasked}) · {proposed.accountName}
+                              </span>
+                            )}
+                            {req.status === ProfileChangeStatus.PENDING && !proposed?.bankCode ? (
+                              <span className='text-[10px] text-error font-medium flex items-center gap-1'>
+                                <AlertTriangle className='w-3 h-3 shrink-0' /> Account not checked with the bank: reject and ask the member to resubmit
+                              </span>
+                            ) : proposed?.nameSharesToken === false ? (
+                              <span className='text-[10px] text-warning font-medium flex items-center gap-1'>
+                                <AlertTriangle className='w-3 h-3 shrink-0' /> {NEXT_OF_KIN_NAME_WARNING_STAFF}
+                              </span>
+                            ) : null}
                           </div>
                         )}
 
@@ -864,10 +885,10 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
               className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
               {isProcessing
-                ? 'Applying Change...'
+                ? 'Applying change...'
                 : selectedRequest?.requiresNamePolicyOverride
-                  ? 'Override & Approve'
-                  : 'Confirm & Apply'}
+                  ? 'Override & approve'
+                  : 'Confirm & apply'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -884,7 +905,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
         <DialogContent mobileSheet className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2'>
-              <FileText className='w-5 h-5' /> Change Request Details
+              <FileText className='w-5 h-5' /> Change request details
             </DialogTitle>
             <DialogDescription>Recorded outcome of this profile change request.</DialogDescription>
           </DialogHeader>
@@ -986,7 +1007,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
               onClick={handleReject}
               disabled={isProcessing || !rejectionReason.trim()}
             >
-              {isProcessing ? 'Rejecting...' : 'Confirm Rejection'}
+              {isProcessing ? 'Rejecting...' : 'Confirm rejection'}
             </Button>
           </DialogFooter>
         </DialogContent>

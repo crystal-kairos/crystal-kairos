@@ -180,7 +180,7 @@ export const SocietyBankAccountsManager = () => {
         <div>
           <CardTitle className='text-base sm:text-lg flex items-center gap-2'>
             <Landmark className='w-5 h-5 text-primary' />
-            Cooperative Receiving Accounts
+            Society receiving accounts
           </CardTitle>
           <CardDescription className='text-xs sm:text-sm mt-1'>
             Manage verified bank accounts where cooperative members submit offline deposits for savings, loans, and e-ajo.
@@ -190,13 +190,13 @@ export const SocietyBankAccountsManager = () => {
         <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
           <DialogTrigger asChild>
             <Button size='sm' className='gap-1.5 rounded-lg cursor-pointer text-xs'>
-              <Plus className='w-4 h-4' /> Add Receiving Account
+              <Plus className='w-4 h-4' /> Add receiving account
             </Button>
           </DialogTrigger>
           <DialogContent mobileSheet className='sm:max-w-md'>
             <form onSubmit={handleCreate} className='flex min-h-0 flex-1 flex-col'>
               <DialogHeader>
-                <DialogTitle>Add Society Receiving Account</DialogTitle>
+                <DialogTitle>Add society receiving account</DialogTitle>
                 <DialogDescription>
                   Select a registered commercial bank and enter the 10-digit NUBAN account number.
                 </DialogDescription>
@@ -293,7 +293,7 @@ export const SocietyBankAccountsManager = () => {
                       <Loader2 className='w-3.5 h-3.5 animate-spin mr-1' /> Saving...
                     </>
                   ) : (
-                    'Save Account'
+                    'Save account'
                   )}
                 </Button>
               </DialogFooter>
@@ -309,7 +309,7 @@ export const SocietyBankAccountsManager = () => {
           </div>
         ) : accounts.length === 0 ? (
           <div className='py-8 text-center text-xs text-muted-foreground border border-dashed border-outline-variant/50 rounded-xl'>
-            No society bank accounts configured yet. Click &quot;Add Receiving Account&quot; to configure one.
+            No society bank accounts configured yet. Click &quot;Add receiving account&quot; to configure one.
           </div>
         ) : (
           <div className='grid gap-3 sm:grid-cols-2'>
@@ -371,7 +371,7 @@ export const SocietyBankAccountsManager = () => {
                       onClick={() => handleSetActive(acc.id)}
                       className='h-7 text-xs px-2.5 cursor-pointer text-primary hover:bg-primary/10'
                     >
-                      Set as Active
+                      Set as active
                     </Button>
                   ) : (
                     <span className='text-[11px] text-success font-medium flex items-center gap-1'>

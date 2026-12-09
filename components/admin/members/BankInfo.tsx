@@ -51,7 +51,7 @@ const BankInfo = ({
               href='/admin/profile-changes'
               className='underline font-semibold text-[11px] hover:text-amber-800 shrink-0 ml-2'
             >
-              Open Review Queue &rarr;
+              Open review queue &rarr;
             </Link>
           </div>
         )}

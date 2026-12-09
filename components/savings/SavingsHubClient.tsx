@@ -5,7 +5,6 @@ import {
   PlusCircle,
   PiggyBank,
   ArrowRight,
-  ShieldCheck,
   ChevronRight,
 } from 'lucide-react'
 import * as LucideIcons from 'lucide-react'
@@ -14,7 +13,7 @@ import { Card } from '../ui/card'
 import { Button } from '../ui/button'
 import { SavingsStatusBadge } from './SavingsStatusBadge'
 import { RateSummary } from './RateSummary'
-import { MemberPageHeader, MEMBER_PAGE_CONTAINER_CLASS } from '../members/MemberPageHeader'
+import { MemberPageHeader } from '../members/MemberPageHeader'
 import type { SavingsRateSummary } from '@/lib/domain/rate-policy'
 import { formatMonthYear } from '@/lib/domain/format-date'
 
@@ -152,10 +151,10 @@ export const SavingsHubClient = ({
   const awaitingFirstDeposit = savingsPlans.filter((p) => p.status === 'PENDING').length
 
   return (
-    <div className={MEMBER_PAGE_CONTAINER_CLASS}>
+    <>
       <MemberPageHeader
         title='Savings Hub'
-        description='Grow your wealth with competitive interest savings packages.'
+        description='Save with the society and earn interest on your savings plans.'
         action={
           <Button
             asChild
@@ -222,8 +221,8 @@ export const SavingsHubClient = ({
         {currentPlans.length === 0 ? (
           <div className='border border-dashed border-outline-variant/30 rounded-lg py-12 text-center text-xs text-muted-foreground font-medium bg-surface-container-lowest'>
             {closedPlans.length > 0
-              ? 'You have no running savings plans. Choose a package below to start saving again.'
-              : 'You have no savings plans yet. Choose a package below to start saving!'}
+              ? 'You have no running savings plans. Choose a plan below to start saving again.'
+              : 'You have no savings plans yet. Choose a plan below to start saving.'}
           </div>
         ) : (
           <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
@@ -254,7 +253,7 @@ export const SavingsHubClient = ({
         <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6'>
           {availableProducts.length === 0 ? (
             <div className='col-span-full border border-dashed border-outline-variant/30 rounded-lg py-12 text-center text-xs text-muted-foreground font-medium bg-surface-container-lowest'>
-              No savings packages are currently available. Check back later.
+              No savings plans are available right now. Check back later.
             </div>
           ) : (
             availableProducts.map((p) => {
@@ -269,7 +268,7 @@ export const SavingsHubClient = ({
                         {getIcon(p.icon)}
                       </div>
                       {p.badge ? (
-                        <span className='px-2.5 py-0.5 rounded-full bg-light-blue text-primary text-[9px] font-bold uppercase tracking-wider border border-primary/10'>
+                        <span className='px-2.5 py-0.5 rounded-full bg-primary/10 text-primary text-[9px] font-bold uppercase tracking-wider border border-primary/10'>
                           {p.badge}
                         </span>
                       ) : null}
@@ -297,7 +296,7 @@ export const SavingsHubClient = ({
                     <Link
                       href={`/dashboard/${userId}/savings/new?type=${p.type}&productId=${p.id}`}
                     >
-                      <span>Configure Plan</span>
+                      <span>Choose this plan</span>
                       <ArrowRight className='w-4 h-4' />
                     </Link>
                   </Button>
@@ -308,19 +307,7 @@ export const SavingsHubClient = ({
         </div>
       </section>
 
-      <div className='bg-success/10 border border-success/20 rounded-xl p-4 flex items-start gap-2.5 mt-4'>
-        <ShieldCheck className='w-5 h-5 text-success shrink-0 mt-0.5' />
-        <div>
-          <h4 className='text-xs font-bold text-primary'>
-            Secure Cooperative Trust
-          </h4>
-          <p className='text-[10px] text-muted-foreground leading-normal mt-0.5'>
-            All savings deposits are secured by physical asset backing and
-            subject to administrative reconciliation checks.
-          </p>
-        </div>
-      </div>
-    </div>
+    </>
   )
 }
 export default SavingsHubClient

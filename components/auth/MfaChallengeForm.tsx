@@ -129,7 +129,7 @@ export function MfaChallengeForm({ trustedDeviceDays }: { trustedDeviceDays: num
             disabled={loading}
             className='w-full py-6 font-bold text-on-secondary rounded-xl'
           >
-            {loading ? <Spinner /> : 'Verify Code'}
+            {loading ? <Spinner /> : 'Verify code'}
             {!loading && <ArrowRight className='w-4 h-4 ml-2' />}
           </Button>
 

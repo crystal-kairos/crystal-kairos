@@ -41,7 +41,7 @@ const MemberDetailsPage = async ({
       <div className='flex flex-col justify-center items-center gap-5'>
         <p>Member not found</p>
         <Button asChild className='text-on-primary rounded-sm'>
-          <Link href='/admin/members'>Back to Members List</Link>
+          <Link href='/admin/members'>Back to members</Link>
         </Button>
       </div>
     )

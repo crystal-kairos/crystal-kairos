@@ -66,7 +66,7 @@ export default function ErrorBoundary({
         <div className='flex items-center gap-3 mt-2'>
           <Button type='button' onClick={handleRetry} className='gap-2'>
             <RotateCcw className='w-4 h-4' />
-            Try Again
+            Try again
           </Button>
           <Button type='button' variant='outline' asChild>
             <ReturnHomeLink href={homeHref} />

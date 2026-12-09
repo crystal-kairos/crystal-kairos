@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { displayNextOfKinValue, isUnspecifiedNextOfKinValue } from '@/lib/domain/next-of-kin'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { useStepUp } from '@/components/auth/StepUpDialog'
@@ -506,8 +507,15 @@ function NextOfKinCard({ data }: { data: SettlementCaseView }) {
           <Row label="Name" value={n.name} />
           <Row label="Relationship" value={words(n.relationship)} />
           <Row label="Phone" value={n.phoneNumber} />
-          <Row label="Address" value={n.address} />
-          <Row label="Bank (on record, not verified)" value={`${n.bankName} · ${n.accountName} · ${n.accountNumberMasked}`} />
+          <Row label="Address" value={displayNextOfKinValue(n.address)} />
+          <Row
+            label="Bank (on record)"
+            value={
+              isUnspecifiedNextOfKinValue(n.bankName) || isUnspecifiedNextOfKinValue(n.accountName)
+                ? displayNextOfKinValue(null)
+                : `${n.bankName} · ${n.accountName} · ${n.accountNumberMasked}`
+            }
+          />
           <p className="text-xs text-muted-foreground pt-1">Viewing these details is logged.</p>
         </>
       )}

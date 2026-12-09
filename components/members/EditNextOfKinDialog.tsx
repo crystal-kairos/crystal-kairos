@@ -1,7 +1,7 @@
 'use client'
 
-import React, { useState } from 'react'
-import { useForm, Controller } from 'react-hook-form'
+import React, { useEffect, useRef, useState } from 'react'
+import { useForm, Controller, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 import { nextOfKinSchema } from '@/schema/auth.schema'
 import { standardSchemaResolver } from '@hookform/resolvers/standard-schema'
@@ -15,7 +15,7 @@ import {
   DialogTrigger,
 } from '../ui/dialog'
 import { Button } from '../ui/button'
-import { Field, FieldError, FieldLabel } from '../ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel } from '../ui/field'
 import { Input } from '../ui/input'
 import {
   Select,
@@ -25,11 +25,54 @@ import {
   SelectValue,
 } from '../ui/select'
 import { Textarea } from '../ui/textarea'
-import { requestNextOfKinChangeAction } from '@/models/members/profile-change-actions'
+import {
+  requestNextOfKinChangeAction,
+  resolveNextOfKinAccountNameAction,
+} from '@/models/members/profile-change-actions'
 import { toast } from 'sonner'
-import { Pencil, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Loader2, Pencil, ShieldAlert, ShieldCheck } from 'lucide-react'
+import banksList from '@/data/bank-list.json'
+import { BankSelectCombobox } from '@/components/banking/BankSelectCombobox'
+import type { Bank } from '@/lib/banking/provider'
+import {
+  NEXT_OF_KIN_NAME_WARNING,
+  nextOfKinFormValue,
+  nextOfKinNameSharesToken,
+} from '@/lib/domain/next-of-kin'
 
 type NextOfKinFormValues = z.infer<typeof nextOfKinSchema>
+
+const BANKS: Bank[] = (banksList as Bank[])
+  .filter((bank) => bank.active !== false)
+  .sort((a, b) => a.name.localeCompare(b.name))
+
+const lookupKey = (bankCode?: string, accountNumber?: string) =>
+  `${bankCode ?? ''}:${accountNumber ?? ''}`
+
+/** The bank-list entry for a stored bank name (records keep the name only). */
+function findBankByName(name: string): Bank | undefined {
+  const clean = name.trim().toLowerCase()
+  return clean ? BANKS.find((b) => b.name.toLowerCase() === clean) : undefined
+}
+
+/** Default form values; legacy `'Not Specified'` placeholders become empty fields (UF-13). */
+function toDefaults(values?: Partial<NextOfKinFormValues> | null): NextOfKinFormValues {
+  const bank = findBankByName(nextOfKinFormValue(values?.bankName))
+  const accountNumber = nextOfKinFormValue(values?.accountNumber)
+  const hasAccount = Boolean(bank) && /^\d{10}$/.test(accountNumber)
+  return {
+    name: values?.name || '',
+    phoneNumber: values?.phoneNumber || '',
+    relationship: values?.relationship || Relationship.SPOUSE,
+    occupation: nextOfKinFormValue(values?.occupation),
+    address: nextOfKinFormValue(values?.address),
+    bankCode: bank?.code ?? '',
+    bankName: bank?.name ?? '',
+    accountNumber: hasAccount ? accountNumber : '',
+    // A stored name is kept only with a bank from the list; it is looked up again on submit.
+    accountName: hasAccount ? nextOfKinFormValue(values?.accountName) : '',
+  }
+}
 
 interface EditNextOfKinDialogProps {
   userId: string
@@ -47,20 +90,59 @@ export const EditNextOfKinDialog = ({
   const [open, setOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const { control, handleSubmit, reset } = useForm<NextOfKinFormValues>({
+  const { control, handleSubmit, setValue, getValues } = useForm<NextOfKinFormValues>({
     resolver: standardSchemaResolver(nextOfKinSchema),
     mode: 'onChange',
-    defaultValues: {
-      name: defaultValues?.name || '',
-      phoneNumber: defaultValues?.phoneNumber || '',
-      relationship: defaultValues?.relationship || Relationship.SPOUSE,
-      occupation: defaultValues?.occupation || '',
-      address: defaultValues?.address || '',
-      bankName: defaultValues?.bankName || '',
-      accountNumber: defaultValues?.accountNumber || '',
-      accountName: defaultValues?.accountName || '',
-    },
+    defaultValues: toDefaults(defaultValues),
   })
+
+  const [isResolving, setIsResolving] = useState(false)
+  const [lookupError, setLookupError] = useState<string | null>(null)
+
+  const kinName = useWatch({ control, name: 'name' })
+  const bankCode = useWatch({ control, name: 'bankCode' })
+  const bankName = useWatch({ control, name: 'bankName' })
+  const accountNumber = useWatch({ control, name: 'accountNumber' })
+  const accountName = useWatch({ control, name: 'accountName' })
+
+  // UF-13: the account name is looked up with the bank (bank + 10 digits) and cannot be typed.
+  const lastLookup = useRef<string | null>(
+    accountName ? lookupKey(bankCode, accountNumber) : null,
+  )
+  const requestId = useRef(0)
+  const key = lookupKey(bankCode, accountNumber?.trim())
+  const ready = open && Boolean(bankCode) && /^\d{10}$/.test(accountNumber?.trim() ?? '')
+
+  useEffect(() => {
+    if (!ready || lastLookup.current === key) return
+    lastLookup.current = key
+    const id = ++requestId.current
+
+    const lookup = async () => {
+      setIsResolving(true)
+      setLookupError(null)
+      const res = await resolveNextOfKinAccountNameAction({
+        bankCode: bankCode ?? '',
+        accountNumber: accountNumber?.trim() ?? '',
+        nextOfKinName: getValues('name')?.trim() || undefined,
+      })
+      if (id !== requestId.current) return
+      setIsResolving(false)
+      if (res.success) {
+        setValue('accountName', res.accountName, { shouldValidate: true })
+      } else {
+        setValue('accountName', '', { shouldValidate: false })
+        setLookupError(res.error ?? 'We could not look up this account.')
+        lastLookup.current = null
+      }
+    }
+
+    void lookup()
+  }, [ready, key, bankCode, accountNumber, getValues, setValue])
+
+  // Warning only (OQ-41): the account belongs to the next of kin, so no name-match rule applies.
+  const showNameWarning =
+    Boolean(accountName) && !isResolving && !nextOfKinNameSharesToken(kinName, accountName)
 
   const onSubmit = async (data: NextOfKinFormValues) => {
     setIsSubmitting(true)
@@ -88,14 +170,14 @@ export const EditNextOfKinDialog = ({
         >
           <Pencil className='w-3.5 h-3.5' />
           <span>
-            {isPendingReview ? 'Modify Pending Request' : 'Edit Next of Kin'}
+            {isPendingReview ? 'Edit pending request' : 'Edit next of kin'}
           </span>
         </Button>
       </DialogTrigger>
       <DialogContent className='max-w-lg max-h-[90vh] overflow-y-auto rounded-md'>
         <DialogHeader>
           <DialogTitle className='font-semibold text-lg flex items-center gap-2'>
-            <span>Update Next of Kin</span>
+            <span>Update next of kin</span>
           </DialogTitle>
           <DialogDescription className='text-muted-foreground text-sm'>
             Enter updated contact details and payout routing options. To protect
@@ -231,21 +313,29 @@ export const EditNextOfKinDialog = ({
 
           <div className='border-t border-outline-variant/30 pt-4 flex flex-col gap-3'>
             <h4 className='font-semibold text-sm'>
-              Nominated Bank Payout Details
+              Next of kin&apos;s bank account
             </h4>
 
             <div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
               <Controller
                 control={control}
-                name='bankName'
-                render={({ field, fieldState }) => (
+                name='bankCode'
+                render={({ fieldState }) => (
                   <Field>
-                    <FieldLabel htmlFor='nok-bank'>Bank Name</FieldLabel>
-                    <Input
-                      {...field}
+                    <FieldLabel htmlFor='nok-bank'>Bank</FieldLabel>
+                    <BankSelectCombobox
                       id='nok-bank'
-                      placeholder='e.g. Access Bank'
-                      className='rounded-sm'
+                      banks={BANKS}
+                      selectedBankCode={bankCode}
+                      selectedBankName={bankName}
+                      placeholder='Select or search the bank'
+                      className='h-9 text-sm bg-input'
+                      onSelectBank={(bank) => {
+                        setValue('bankCode', bank.code, { shouldValidate: true })
+                        setValue('bankName', bank.name, { shouldValidate: true })
+                        setValue('accountName', '')
+                        setLookupError(null)
+                      }}
                     />
                     {fieldState.invalid && (
                       <FieldError errors={[fieldState.error]} />
@@ -260,14 +350,30 @@ export const EditNextOfKinDialog = ({
                 render={({ field, fieldState }) => (
                   <Field>
                     <FieldLabel htmlFor='nok-account-num'>
-                      Account Number
+                      Account number
                     </FieldLabel>
-                    <Input
-                      {...field}
-                      id='nok-account-num'
-                      placeholder='10-digit number'
-                      className='rounded-sm font-mono'
-                    />
+                    <div className='relative'>
+                      <Input
+                        {...field}
+                        id='nok-account-num'
+                        inputMode='numeric'
+                        autoComplete='off'
+                        maxLength={10}
+                        placeholder='10-digit number'
+                        className='rounded-sm font-mono tracking-wider pr-9'
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, '').slice(0, 10)
+                          field.onChange(digits)
+                          if (digits !== accountNumber) {
+                            setValue('accountName', '')
+                            setLookupError(null)
+                          }
+                        }}
+                      />
+                      {isResolving && (
+                        <Loader2 className='w-4 h-4 animate-spin text-primary absolute right-3 top-2.5' />
+                      )}
+                    </div>
                     {fieldState.invalid && (
                       <FieldError errors={[fieldState.error]} />
                     )}
@@ -282,16 +388,44 @@ export const EditNextOfKinDialog = ({
               render={({ field, fieldState }) => (
                 <Field>
                   <FieldLabel htmlFor='nok-account-name'>
-                    Account Name
+                    Account name
                   </FieldLabel>
                   <Input
-                    {...field}
                     id='nok-account-name'
-                    placeholder='e.g. Mary Doe'
-                    className='rounded-sm'
+                    name={field.name}
+                    value={field.value ?? ''}
+                    readOnly
+                    aria-readonly='true'
+                    tabIndex={-1}
+                    placeholder={
+                      isResolving ? 'Looking up account name…' : 'Filled in from the bank'
+                    }
+                    className='rounded-sm uppercase bg-muted/40 cursor-default'
                   />
-                  {fieldState.invalid && (
-                    <FieldError errors={[fieldState.error]} />
+                  {field.value && !isResolving && !showNameWarning ? (
+                    <span className='text-xs text-success flex items-center gap-1 font-medium'>
+                      <ShieldCheck className='w-3.5 h-3.5' /> Account name from the bank
+                    </span>
+                  ) : !showNameWarning ? (
+                    <FieldDescription>
+                      We look up the name on the account from the bank. It cannot be typed.
+                    </FieldDescription>
+                  ) : null}
+                  {showNameWarning && (
+                    <div
+                      role='status'
+                      className='text-xs text-foreground bg-warning-container border border-warning/50 rounded-md p-2.5 flex items-start gap-2'
+                    >
+                      <AlertTriangle className='w-4 h-4 shrink-0 mt-0.5' />
+                      <span>{NEXT_OF_KIN_NAME_WARNING}</span>
+                    </div>
+                  )}
+                  {lookupError ? (
+                    <p role='alert' className='text-sm text-destructive'>
+                      {lookupError}
+                    </p>
+                  ) : (
+                    fieldState.invalid && <FieldError errors={[fieldState.error]} />
                   )}
                 </Field>
               )}
@@ -312,7 +446,7 @@ export const EditNextOfKinDialog = ({
               disabled={isSubmitting}
               className='cursor-pointer rounded-sm text-on-primary h-10'
             >
-              {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
+              {isSubmitting ? 'Submitting...' : 'Submit for approval'}
             </Button>
           </div>
         </form>
