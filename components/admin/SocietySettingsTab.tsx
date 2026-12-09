@@ -131,10 +131,13 @@ export const SocietySettingsTab = ({ isOwner }: SocietySettingsTabProps) => {
         setDraftValues(res.data.values)
         setFieldErrors({})
         const count = res.data.updatedKeys.length
+        const notified = res.data.bankPolicyAffectedCount ?? 0
+        const base =
+          count === 1 ? 'Society setting saved.' : `${count} society settings saved.`
         toast.success(
-          count === 1
-            ? 'Society setting saved.'
-            : `${count} society settings saved.`,
+          notified > 0
+            ? `${base} Notified ${notified} affected ${notified === 1 ? 'member' : 'members'} to update their primary bank account.`
+            : base,
         )
         router.refresh()
       } else if (res.code !== 'STEP_UP_REQUIRED') {

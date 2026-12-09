@@ -9,7 +9,7 @@ import {
 } from '@/generated/prisma/enums'
 
 const mockSessionHolder = {
-  session: null as { user: { id: string; role: UserRole; email: string } } | null,
+  session: null as { user: { id: string; role: UserRole; email: string; name?: string; sid?: string } } | null,
 }
 
 vi.mock('@/auth', () => ({
@@ -858,7 +858,7 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
     expect((await getMyProfileChangeHistoryAction()).success).toBe(false)
   })
 
-  it('20. Adding a bank account stores the server-resolved name; a name mismatch blocks members but not staff', async () => {
+  it('20. Adding a bank account stores the server-resolved name; a name mismatch blocks members and requires staff override reason + step-up', async () => {
     asUser(user1Id, UserRole.USER, user1Email)
     const blocked = await addBankAccountAction(user1Id, {
       bankCode: '058',
@@ -869,21 +869,50 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
     expect(blocked.success).toBe(false)
     expect(blocked.code).toBe('NAME_MISMATCH')
 
+    // UF-09: staff without a written override reason (>= 10 chars) is blocked
     asUser(adminId, UserRole.ADMIN, adminEmail)
-    const staffAdd = await addBankAccountAction(user1Id, {
+    const staffNoReason = await addBankAccountAction(user1Id, {
       bankCode: '058',
       bankName: 'GTBank',
       accountNumber: ACC_MISMATCH,
       accountName: 'Member One',
     })
-    expect(staffAdd.success).toBe(true)
-    expect(staffAdd.data!.accountName).toBe('TOTALLY DIFFERENT PERSON')
-    expect(staffAdd.data!.isPrimary).toBe(false)
+    expect(staffNoReason.success).toBe(false)
+    expect(staffNoReason.code).toBe('NAME_OVERRIDE_REASON_REQUIRED')
 
-    const audit = await prisma.auditEvent.findFirst({
-      where: { action: AuditAction.MEMBER_BANK_ACCOUNT_ADDED, entityId: staffAdd.data!.id },
+    // Staff with step-up and a written override reason (>= 10 chars) succeeds
+    const adminSession = await prisma.userSession.create({
+      data: {
+        userId: adminId,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        idleExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        mfaVerifiedAt: new Date(),
+        stepUpAt: new Date(),
+      },
     })
-    expect((audit?.metadata as { nameMatch?: boolean } | null)?.nameMatch).toBe(false)
+    mockSessionHolder.session = {
+      user: { id: adminId, role: UserRole.ADMIN, email: adminEmail, name: 'Test User', sid: adminSession.id },
+    }
+    try {
+      const staffAdd = await addBankAccountAction(user1Id, {
+        bankCode: '058',
+        bankName: 'GTBank',
+        accountNumber: ACC_MISMATCH,
+        accountName: 'Member One',
+        nameOverrideReason: 'Verified supporting identity documents for name mismatch.',
+      })
+      expect(staffAdd.success).toBe(true)
+      expect(staffAdd.data!.accountName).toBe('TOTALLY DIFFERENT PERSON')
+      expect(staffAdd.data!.isPrimary).toBe(false)
+      expect(staffAdd.data!.nameCheckOverrideAt).not.toBeNull()
+
+      const audit = await prisma.auditEvent.findFirst({
+        where: { action: AuditAction.MEMBER_BANK_ACCOUNT_ADDED, entityId: staffAdd.data!.id },
+      })
+      expect((audit?.metadata as { nameMatch?: boolean } | null)?.nameMatch).toBe(false)
+    } finally {
+      await prisma.userSession.deleteMany({ where: { id: adminSession.id } })
+    }
   })
 
   it('21. Members cannot resolve accounts against another member profile; staff direct NOK edits are audited', async () => {

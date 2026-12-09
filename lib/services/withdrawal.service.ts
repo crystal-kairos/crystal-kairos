@@ -23,7 +23,14 @@ import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audi
 import { postWalletWithdrawal, resolveRepostKey } from '@/lib/services/ledger.service'
 import { getLoanAllocationPeriods } from '@/lib/services/loans.service'
 import { getEAjoPeriodOutstanding } from '@/lib/services/schedules.service'
-import { getSocietySetting } from '@/lib/services/society-settings.service'
+import {
+  getSocietySetting,
+  getSocietySettingInTx,
+} from '@/lib/services/society-settings.service'
+import {
+  evaluateBankAccountNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
 import { applyWalletInTx, getWalletSummary } from '@/lib/services/wallet.service'
 import { enqueueWalletWithdrawalNotice } from '@/lib/services/withdrawal-notifications'
 
@@ -131,7 +138,7 @@ export async function hasOpenSettlementCase(tx: Tx, memberId: string): Promise<b
 async function loadMember(tx: Tx, memberId: string) {
   const member = await tx.user.findUnique({
     where: { id: memberId },
-    select: { id: true, role: true, isActive: true },
+    select: { id: true, name: true, role: true, isActive: true },
   })
   if (!member) throw new AppError('NOT_FOUND', 'Member not found.', { statusCode: 404 })
   if (member.role !== UserRole.USER) {
@@ -277,6 +284,20 @@ export async function requestWalletWithdrawal(tx: Tx, params: RequestWalletWithd
     })
   }
 
+  // UF-09: bank account must satisfy live bankNamePolicy (or carry a staff override).
+  const bankNamePolicy = normaliseBankNamePolicy(await getSocietySettingInTx(tx, 'bankNamePolicy'))
+  const policyCheck = evaluateBankAccountNamePolicy(member.name, bankAccount, bankNamePolicy)
+  if (!policyCheck.compliant) {
+    throw new AppError(
+      'BANK_NAME_POLICY_MISMATCH',
+      'This bank account does not match your registered name under the society’s bank name policy. Update your bank account or make a matching account primary before withdrawing.',
+      {
+        statusCode: 422,
+        fieldErrors: { bankAccountId: ['Account name does not match current policy'] },
+      },
+    )
+  }
+
   const wallet = await getWalletSummary(params.memberId, tx)
   if (amount.gt(wallet.availableBalance)) {
     throw new AppError(
@@ -324,6 +345,11 @@ export async function requestWalletWithdrawal(tx: Tx, params: RequestWalletWithd
         bankName: bankAccount.bankName,
         accountNumber: maskAccountNumber(bankAccount.accountNumber),
         availableBefore: wallet.availableBalance.toFixed(2),
+        // UF-09 disputes record: policy in force and match result (no full account number)
+        bankNamePolicy: policyCheck.policy,
+        bankNameMatch: policyCheck.isMatch,
+        bankNamePolicyOverridden: policyCheck.overridden,
+        bankNameSimilarityScore: policyCheck.similarityScore,
       },
     },
     tx,
@@ -371,9 +397,10 @@ export async function cancelWalletWithdrawal(tx: Tx, params: { withdrawalId: str
 
 /**
  * Staff with WALLET_WITHDRAWALS_REVIEW approve a REQUESTED withdrawal. The member must still have
- * nothing overdue and the wallet must still cover every hold. Creates the APPROVED
- * WALLET_WITHDRAWAL disbursement to the snapshotted account; it is paid only through
- * `recordWalletWithdrawalPaid` (the generic disbursement flow refuses it).
+ * nothing overdue, the snapshotted bank account must pass the live `bankNamePolicy` (UF-09, no
+ * grace period), and the wallet must still cover every hold. Creates the APPROVED WALLET_WITHDRAWAL
+ * disbursement to the snapshotted account; it is paid only through `recordWalletWithdrawalPaid`
+ * (already-approved withdrawals are still paid to the account they were approved with).
  */
 export async function approveWalletWithdrawal(
   tx: Tx,
@@ -404,6 +431,28 @@ export async function approveWalletWithdrawal(
   // OQ-25 (owner-confirmed): an obligation that became overdue after the request also blocks approval.
   const overdue = await findOverdueObligations(tx, w.memberId, today)
   if (overdue.length > 0) throw overdueError(overdue, true)
+
+  // UF-09 (owner decision 2026-12-08): requested but not yet approved withdrawals are checked
+  // against the live bankNamePolicy at approval time (no grace period).
+  const bankNamePolicy = normaliseBankNamePolicy(await getSocietySettingInTx(tx, 'bankNamePolicy'))
+  const linkedAccount = w.bankAccountId
+    ? await tx.bankAccount.findUnique({
+        where: { id: w.bankAccountId },
+        select: { nameCheckOverrideAt: true },
+      })
+    : null
+  const policyCheck = evaluateBankAccountNamePolicy(
+    member.name,
+    { accountName: w.accountName, nameCheckOverrideAt: linkedAccount?.nameCheckOverrideAt ?? null },
+    bankNamePolicy,
+  )
+  if (!policyCheck.compliant) {
+    throw new AppError(
+      'BANK_NAME_POLICY_MISMATCH',
+      `The withdrawal bank account (${w.accountName}) does not match the member’s registered name under the current ${bankNamePolicy.toLowerCase()} bank name policy. Reject this withdrawal so the member can update their bank account, or record a staff override first.`,
+      { statusCode: 422 },
+    )
+  }
 
   const wallet = await getWalletSummary(w.memberId, tx)
   if (wallet.availableBalance.lt(0)) {
@@ -456,6 +505,9 @@ export async function approveWalletWithdrawal(
         amount: w.amount.toFixed(2),
         disbursementId: disbursement.id,
         disbursementNumber: disbursement.disbursementNumber,
+        bankNamePolicy: policyCheck.policy,
+        bankNameMatch: policyCheck.isMatch,
+        bankNamePolicyOverridden: policyCheck.overridden,
       },
     },
     tx,
@@ -479,6 +531,9 @@ export interface RecordWalletWithdrawalPaidParams {
  * control with the approver (A-19). Posts Dr MEMBER_WALLET_LIABILITY / Cr COOPERATIVE_CASH exactly
  * once (journal key `wallet-withdrawal-paid:{id}`); the hold ends in the same transaction, so the
  * available wallet does not move.
+ *
+ * UF-09 (owner decision 2026-12-08): already-approved payouts are still paid to the snapshotted
+ * account they were approved with even if `bankNamePolicy` was tightened afterwards.
  */
 export async function recordWalletWithdrawalPaid(tx: Tx, params: RecordWalletWithdrawalPaidParams) {
   const today = params.today ?? lagosToday()
@@ -711,7 +766,7 @@ export async function markWalletWithdrawalFailed(
 // ---------------------------------------------------------------------------
 
 export async function getWithdrawalEligibility(memberId: string, today: string = lagosToday()) {
-  const [wallet, minimum, overdue, settlementOpen, accounts] = await Promise.all([
+  const [wallet, minimum, overdue, settlementOpen, accounts, member, rawPolicy] = await Promise.all([
     getWalletSummary(memberId),
     getSocietySetting('minWalletWithdrawal'),
     findOverdueObligations(prisma, memberId, today),
@@ -719,15 +774,40 @@ export async function getWithdrawalEligibility(memberId: string, today: string =
     prisma.bankAccount.findMany({
       where: { userId: memberId, isVerified: true },
       orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-      select: { id: true, bankName: true, accountNumber: true, accountName: true, isPrimary: true },
+      select: {
+        id: true,
+        bankName: true,
+        accountNumber: true,
+        accountName: true,
+        isPrimary: true,
+        nameCheckOverrideAt: true,
+      },
     }),
+    prisma.user.findUnique({ where: { id: memberId }, select: { name: true } }),
+    getSocietySetting('bankNamePolicy'),
   ])
+  const bankNamePolicy = normaliseBankNamePolicy(rawPolicy)
+  const annotatedAccounts = accounts.map((acc) => {
+    const check = member?.name
+      ? evaluateBankAccountNamePolicy(member.name, acc, bankNamePolicy)
+      : { compliant: true, overridden: Boolean(acc.nameCheckOverrideAt) }
+    return {
+      id: acc.id,
+      bankName: acc.bankName,
+      accountNumber: acc.accountNumber,
+      accountName: acc.accountName,
+      isPrimary: acc.isPrimary,
+      policyCompliant: check.compliant,
+      nameCheckOverridden: check.overridden,
+    }
+  })
   return {
     wallet,
     minimum: roundMoney(minimum),
     overdue,
     settlementOpen,
-    accounts,
+    bankNamePolicy,
+    accounts: annotatedAccounts,
   }
 }
 

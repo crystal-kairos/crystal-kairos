@@ -298,19 +298,38 @@ describe('Bank Search/Verification & Society Receiving Accounts (PR P3-02)', () 
     })
     expect(adminOverride.success).toBe(false)
 
-    // Owner can override with recorded reason
-    mockSessionHolder.session = {
-      user: { id: ownerId, email: ownerEmail, name: 'Cooperative Owner', role: UserRole.OWNER },
-    }
-    const ownerOverride = await addBankAccountAction(user2Id, {
-      bankCode: '044',
-      bankName: 'Access Bank',
-      accountNumber: testAccountNumber2,
-      accountName: 'EMEKA OKAFOR',
-      isOverride: true,
-      overrideReason: 'Verified joint spouse account per board approval',
+    // Owner can override with recorded reason + step-up (UF-09)
+    const ownerSession = await prisma.userSession.create({
+      data: {
+        userId: ownerId,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        idleExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        mfaVerifiedAt: new Date(),
+        stepUpAt: new Date(),
+      },
     })
-    expect(ownerOverride.success).toBe(true)
+    mockSessionHolder.session = {
+      user: {
+        id: ownerId,
+        email: ownerEmail,
+        name: 'Cooperative Owner',
+        role: UserRole.OWNER,
+        sid: ownerSession.id,
+      },
+    }
+    try {
+      const ownerOverride = await addBankAccountAction(user2Id, {
+        bankCode: '044',
+        bankName: 'Access Bank',
+        accountNumber: testAccountNumber2,
+        accountName: 'EMEKA OKAFOR',
+        isOverride: true,
+        overrideReason: 'Verified joint spouse account per board approval',
+      })
+      expect(ownerOverride.success).toBe(true)
+    } finally {
+      await prisma.userSession.deleteMany({ where: { id: ownerSession.id } })
+    }
   })
 
   it('5. Member cannot modify or set another member bank account as primary', async () => {

@@ -126,10 +126,13 @@ describe('society-settings-fields registry (UF-05)', () => {
       'allowStaffEnrolSavings',
       'allowStaffEnrolEAjo',
     ])
+    const keysIn = (id: string) => grouped.find((g) => g.section.id === id)?.fields.map((f) => f.key)
+    // UF-09
+    expect(keysIn('banking')).toEqual(['bankNamePolicy'])
+    expect(keysIn('security')).toEqual(['mfaTrustedDeviceDays'])
     // UF-10
-    expect(grouped.find((g) => g.section.id === 'membership')?.fields.map((f) => f.key)).toContain(
-      'showLegacyMembershipNumber',
-    )
+    expect(keysIn('membership')).toEqual(['showLegacyMembershipNumber'])
+    expect(grouped.map((g) => g.section.id)).toEqual(['enrolment', 'banking', 'security', 'membership'])
   })
   it('shows the Society tab to the OWNER and to staff with a society-settings read permission only', () => {
     expect(canViewSocietySettings('OWNER', [])).toBe(true)

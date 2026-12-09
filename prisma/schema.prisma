@@ -137,6 +137,8 @@ enum NotificationEventType {
   MFA_RESET
   POLICY_UPDATE
   ADMIN_BROADCAST
+  // UF-09: bank name-match policy tightened
+  BANK_POLICY_CHANGED
 }
 
 // P4-05: Custom and bulk notification campaigns
@@ -621,11 +623,15 @@ model BankAccount {
   accountName       String
   bankName          String
   userId            String
-  isPrimary         Boolean            @default(false) // Mark primary account
-  isVerified        Boolean            @default(false)
-  verifiedAt        DateTime?
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  isPrimary               Boolean            @default(false) // Mark primary account
+  isVerified              Boolean            @default(false)
+  verifiedAt              DateTime?
+  // UF-09: staff override of bank name-match policy (audited via BANK.NAME_POLICY_OVERRIDDEN)
+  nameCheckOverrideAt     DateTime?
+  nameCheckOverrideBy     String?
+  nameCheckOverrideReason String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
   user              User               @relation(fields: [userId], references: [id], onDelete: Restrict)
   walletWithdrawals WalletWithdrawal[]
   disbursements     Disbursement[]

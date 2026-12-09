@@ -321,3 +321,40 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
 - **Resolved (owner, 2026-12-08): as implemented.** The limits in 1 (20 per IP and 10 per email per hour) are confirmed,
   and a registration whose bank account cannot be verified is refused with a message that the bank step can be skipped
   (rather than registering the member without the account).
+
+### OQ-40: Bank account name-match policy, titles/initials, staff override, and policy tightening (UF-09)
+- **Context:** Previously, `checkNameSimilarity` used a fixed heuristic that accepted single-token overlaps and allowed
+  staff to add mismatched accounts without a written reason or step-up. The owner asked for a configurable policy
+  (`STRICT` / `PARTIAL` / `RELAXED`) in **Admin Settings → Society** with clear rules for titles, initials, overrides,
+  and policy tightening.
+- **Resolved (owner, 2026-12-08) and implemented (UF-09):**
+  1. **Setting:** `bankNamePolicy: 'STRICT' | 'PARTIAL' | 'RELAXED'`, default **`PARTIAL`**, managed by the OWNER with
+     step-up in **Admin Settings → Society** (alongside UF-04's `mfaTrustedDeviceDays`).
+  2. **Normalisation & rules (`lib/domain/bank-name-policy.ts`):** case-insensitive, diacritics/punctuation/extra spaces
+     stripped; honorific/professional/traditional **titles are ignored** (`IGNORED_NAME_TITLES`); single-letter
+     **initials (`T`, `T.`) do not count** as matching names.
+     - `STRICT`: same set of name tokens in any order (at least 2 tokens).
+     - `PARTIAL`: at least 2 distinct tokens in common in any order (works both ways: 2-name member vs 3-name account
+       and 3-name member vs 2-name account; 1 token in common or a 1-name member is rejected).
+     - `RELAXED`: any resolved account name is accepted (still stored and shown to staff).
+  3. **Where enforced:** adding a bank account, registration (`register` + early preview on `resolveRegistrationAccountNameAction`),
+     bank-detail profile changes, setting/requesting an account as primary (`BANK_NAME_POLICY_MISMATCH`), and
+     `getProfileCompletion` (live check, not stored: a non-compliant primary account is treated as missing so every
+     product and payout gate blocks immediately).
+  4. **Staff override:** staff (`PROFILE_CHANGES_REVIEW` or `MEMBERS_APPROVE`) may override a mismatch only with a
+     written reason of **at least 10 characters** and fresh **step-up verification**. The account records
+     `nameCheckOverrideAt` / `nameCheckOverrideBy` / `nameCheckOverrideReason` so live policy checks accept it, and an
+     audit event `BANK.NAME_POLICY_OVERRIDDEN` logs the policy, member, actor, masked account number, and reason (never
+     the full account number).
+  5. **Tightening the policy:** **no grace period** — blocks apply immediately. Affected active members are notified
+     **once** per policy level (in-app and email, `NotificationEventType.BANK_POLICY_CHANGED`, deduplicated per
+     `(dedupeKey, recipientId, channel)`). **Already-approved payouts** are still paid to the snapshotted account they
+     were approved with; **requested but not yet approved** withdrawals are checked against the new rule on approval.
+  6. **Disputes:** wallet withdrawal request and approval audit metadata record `bankNamePolicy`, `bankNameMatch`, and
+     `bankNamePolicyOverridden` (no full account number).
+  7. **Accounts accepted before UF-09 (review, 2026-12-09):** they are judged by the same live rule (no grandfathering, in
+     line with "no grace period"), so some members are blocked on deploy. The daily job `bank-name-policy-compliance`
+     tells each of them once, and staff can accept an account from the member page with a reason and step-up.
+     **Open for the owner:** whether accounts that existed before UF-09 should instead be accepted automatically
+     (a one-off override recorded by the system).
+

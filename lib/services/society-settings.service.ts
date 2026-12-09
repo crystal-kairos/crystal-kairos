@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { Prisma, UserRole } from '@/generated/prisma/client'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import type { BankNamePolicy } from '@/lib/domain/bank-name-policy'
 
 export interface SocietySettingsMap {
   finalNoticeDays: number
@@ -37,6 +38,9 @@ export interface SocietySettingsMap {
   // UF-07: old membership numbers
   /** When true, members see their old membership number struck through alongside the new one; staff always see it. */
   showLegacyMembershipNumber: boolean
+  // UF-09: bank name-match policy
+  /** Policy governing how bank-resolved account names must match member names (`STRICT` | `PARTIAL` | `RELAXED`). */
+  bankNamePolicy: BankNamePolicy
 }
 
 export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
@@ -67,6 +71,8 @@ export const DEFAULT_SOCIETY_SETTINGS: SocietySettingsMap = {
   allowStaffEnrolEAjo: false,
   // UF-07 (owner decision 2026-12-08)
   showLegacyMembershipNumber: true,
+  // UF-09 (owner decision 2026-12-08): default PARTIAL (at least two name tokens in common)
+  bankNamePolicy: 'PARTIAL',
 }
 
 function unwrapSettingValue<K extends keyof SocietySettingsMap>(

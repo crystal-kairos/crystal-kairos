@@ -10,19 +10,32 @@ import {
   ProfileChangeType,
   UserRole,
 } from '@/generated/prisma/enums'
-import { requireAnyPermission } from '@/lib/authz/guards'
+import { requireAnyPermission, type StaffActor } from '@/lib/authz/guards'
+import { requireStepUp } from '@/lib/authz/step-up'
 import { AppError } from '@/lib/errors/app-error'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { lockMembers, transition } from '@/lib/db/concurrency'
 import { recordAuditEvent, AuditAction } from '@/lib/services/audit.service'
 import { enqueueProfileChangeDecided } from '@/lib/services/profile-change-notifications'
 import {
+  maskAccountNumber,
   parseProposedValue,
   toRedactedProfileChange,
 } from '@/lib/domain/profile-change'
+import {
+  evaluateBankAccountNamePolicy,
+  matchesNamePolicy,
+  normaliseBankNamePolicy,
+  validateNameOverrideReason,
+  type BankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import {
+  getSocietySetting,
+  getSocietySettingInTx,
+} from '@/lib/services/society-settings.service'
 
 /**
- * Admin review actions for sensitive profile changes (PR P3-02B).
+ * Admin review actions for sensitive profile changes (PR P3-02B, UF-09).
  *
  * Approval and rejection run in one transaction that takes the member's advisory lock,
  * moves the request out of PENDING with a conditional update (exactly one row, else
@@ -35,6 +48,11 @@ export interface ProfileChangeFilter {
   changeType?: ProfileChangeType
   page?: number
   limit?: number
+}
+
+export interface ApproveProfileChangeOptions {
+  /** Required (min 10 chars) + step-up when approving a bank request that fails `bankNamePolicy`. */
+  nameOverrideReason?: string
 }
 
 const rejectionReasonSchema = z
@@ -68,7 +86,7 @@ async function loadReviewableRequest(requestId: string, reviewerId: string) {
       changeType: true,
       status: true,
       proposedValue: true,
-      user: { select: { role: true } },
+      user: { select: { role: true, name: true } },
     },
   })
 
@@ -101,10 +119,18 @@ async function loadReviewableRequest(requestId: string, reviewerId: string) {
 
 async function applyApprovedChange(
   tx: Prisma.TransactionClient,
-  userId: string,
-  changeType: ProfileChangeType,
-  proposedValue: unknown,
+  params: {
+    requestId: string
+    userId: string
+    memberName: string
+    actor: StaffActor
+    changeType: ProfileChangeType
+    proposedValue: unknown
+    nameOverrideReason?: string
+  },
 ): Promise<Record<string, unknown>> {
+  const { requestId, userId, memberName, actor, changeType, proposedValue, nameOverrideReason } =
+    params
   const parsed = parseProposedValue(changeType, proposedValue)
 
   switch (parsed.changeType) {
@@ -122,6 +148,61 @@ async function applyApprovedChange(
         throw new AppError('CONFLICT', 'The nominated bank account is not verified.')
       }
 
+      const bankNamePolicy = normaliseBankNamePolicy(
+        await getSocietySettingInTx(tx, 'bankNamePolicy'),
+      )
+      const policyCheck = evaluateBankAccountNamePolicy(memberName, target, bankNamePolicy)
+      let overrideData: {
+        nameCheckOverrideAt?: Date
+        nameCheckOverrideBy?: string
+        nameCheckOverrideReason?: string
+      } = {}
+
+      if (!policyCheck.compliant) {
+        if (!nameOverrideReason?.trim()) {
+          throw new AppError(
+            'BANK_NAME_POLICY_MISMATCH',
+            `This account (${target.accountName}) fails the current ${bankNamePolicy.toLowerCase()} bank name policy. Provide a written override reason of at least 10 characters to approve it as primary.`,
+            { statusCode: 422 },
+          )
+        }
+        const reasonCheck = validateNameOverrideReason(nameOverrideReason)
+        if (!reasonCheck.ok) {
+          throw new AppError('VALIDATION_ERROR', reasonCheck.error, {
+            statusCode: 422,
+            fieldErrors: { nameOverrideReason: [reasonCheck.error] },
+          })
+        }
+        await requireStepUp(actor)
+
+        overrideData = {
+          nameCheckOverrideAt: new Date(),
+          nameCheckOverrideBy: actor.id,
+          nameCheckOverrideReason: reasonCheck.reason,
+        }
+
+        await recordAuditEvent(
+          {
+            actorId: actor.id,
+            actorRole: actor.role,
+            affectedUserId: userId,
+            action: AuditAction.BANK_NAME_POLICY_OVERRIDDEN,
+            entityType: 'BankAccount',
+            entityId: target.id,
+            metadata: {
+              context: 'APPROVE_PRIMARY_BANK_CHANGE',
+              requestId,
+              policy: bankNamePolicy,
+              reason: reasonCheck.reason,
+              bankName: target.bankName,
+              accountNumberMasked: maskAccountNumber(target.accountNumber),
+              resolvedAccountName: target.accountName,
+            },
+          },
+          tx,
+        )
+      }
+
       // Invariant: exactly one primary account. Both writes run under the member lock.
       await tx.bankAccount.updateMany({
         where: { userId, isPrimary: true, id: { not: target.id } },
@@ -129,9 +210,16 @@ async function applyApprovedChange(
       })
       await tx.bankAccount.update({
         where: { id: target.id },
-        data: { isPrimary: true },
+        data: {
+          isPrimary: true,
+          ...overrideData,
+        },
       })
-      return { targetBankAccountId: target.id }
+      return {
+        targetBankAccountId: target.id,
+        bankNamePolicy,
+        namePolicyOverridden: Boolean(overrideData.nameCheckOverrideAt),
+      }
     }
 
     case ProfileChangeType.BANK_DETAILS: {
@@ -176,6 +264,67 @@ async function applyApprovedChange(
         throw new AppError('CONFLICT', 'The member has already registered this bank account.')
       }
 
+      // UF-09: re-evaluate the proposed account name against the live bankNamePolicy at approval time.
+      const bankNamePolicy = normaliseBankNamePolicy(
+        await getSocietySettingInTx(tx, 'bankNamePolicy'),
+      )
+      const nameMatch = matchesNamePolicy(memberName, value.accountName, bankNamePolicy)
+
+      let overrideColumns: {
+        nameCheckOverrideAt: Date | null
+        nameCheckOverrideBy: string | null
+        nameCheckOverrideReason: string | null
+      } = {
+        nameCheckOverrideAt: null,
+        nameCheckOverrideBy: null,
+        nameCheckOverrideReason: null,
+      }
+
+      if (!nameMatch.isMatch) {
+        if (!nameOverrideReason?.trim()) {
+          throw new AppError(
+            'BANK_NAME_POLICY_MISMATCH',
+            `The proposed account name (${value.accountName}) fails the current ${bankNamePolicy.toLowerCase()} bank name policy. Provide a written override reason of at least 10 characters to approve this change.`,
+            { statusCode: 422 },
+          )
+        }
+        const reasonCheck = validateNameOverrideReason(nameOverrideReason)
+        if (!reasonCheck.ok) {
+          throw new AppError('VALIDATION_ERROR', reasonCheck.error, {
+            statusCode: 422,
+            fieldErrors: { nameOverrideReason: [reasonCheck.error] },
+          })
+        }
+        await requireStepUp(actor)
+
+        overrideColumns = {
+          nameCheckOverrideAt: new Date(),
+          nameCheckOverrideBy: actor.id,
+          nameCheckOverrideReason: reasonCheck.reason,
+        }
+
+        await recordAuditEvent(
+          {
+            actorId: actor.id,
+            actorRole: actor.role,
+            affectedUserId: userId,
+            action: AuditAction.BANK_NAME_POLICY_OVERRIDDEN,
+            entityType: 'BankAccount',
+            entityId: account.id,
+            metadata: {
+              context: 'APPROVE_BANK_DETAILS_CHANGE',
+              requestId,
+              policy: bankNamePolicy,
+              reason: reasonCheck.reason,
+              bankName: value.bankName,
+              accountNumberMasked: maskAccountNumber(value.accountNumber),
+              resolvedAccountName: value.accountName,
+            },
+          },
+          tx,
+        )
+      }
+
       await tx.bankAccount.update({
         where: { id: account.id },
         data: {
@@ -185,9 +334,14 @@ async function applyApprovedChange(
           accountName: value.accountName,
           isVerified: true,
           verifiedAt: new Date(),
+          ...overrideColumns,
         },
       })
-      return { bankAccountId: account.id }
+      return {
+        bankAccountId: account.id,
+        bankNamePolicy,
+        namePolicyOverridden: Boolean(overrideColumns.nameCheckOverrideAt),
+      }
     }
 
     case ProfileChangeType.NEXT_OF_KIN: {
@@ -230,7 +384,7 @@ export const getProfileChangeRequestsAction = async (
     if (filters.status) where.status = filters.status
     if (filters.changeType) where.changeType = filters.changeType
 
-    const [total, requests, countsByStatus] = await Promise.all([
+    const [total, requests, countsByStatus, rawPolicy] = await Promise.all([
       prisma.profileChangeRequest.count({ where }),
       prisma.profileChangeRequest.findMany({
         where,
@@ -246,7 +400,75 @@ export const getProfileChangeRequestsAction = async (
         by: ['status'],
         _count: { id: true },
       }),
+      getSocietySetting('bankNamePolicy'),
     ])
+    const bankNamePolicy: BankNamePolicy = normaliseBankNamePolicy(rawPolicy)
+
+    // Pre-fetch target bank accounts for pending PRIMARY_BANK requests so we can check
+    // live policy compliance and whether an existing override already applies (UF-09).
+    const pendingPrimaryAccountIds = requests
+      .filter(
+        (r) =>
+          r.status === ProfileChangeStatus.PENDING &&
+          r.changeType === ProfileChangeType.PRIMARY_BANK,
+      )
+      .map((r) => (r.proposedValue as { targetBankAccountId?: string } | null)?.targetBankAccountId)
+      .filter((id): id is string => Boolean(id))
+
+    const targetBankAccounts =
+      pendingPrimaryAccountIds.length > 0
+        ? await prisma.bankAccount.findMany({
+            where: { id: { in: pendingPrimaryAccountIds } },
+            select: { id: true, accountName: true, nameCheckOverrideAt: true },
+          })
+        : []
+    const bankById = new Map(targetBankAccounts.map((b) => [b.id, b]))
+
+    const enrichedRequests = requests.map((r) => {
+      const redacted = toRedactedProfileChange(r)
+      let requiresNamePolicyOverride = false
+      let namePolicyReason: string | undefined
+
+      if (r.status === ProfileChangeStatus.PENDING) {
+        if (r.changeType === ProfileChangeType.BANK_DETAILS) {
+          const proposed = r.proposedValue as { accountName?: string } | null
+          if (proposed?.accountName) {
+            const match = matchesNamePolicy(r.user.name, proposed.accountName, bankNamePolicy)
+            if (!match.isMatch) {
+              requiresNamePolicyOverride = true
+              namePolicyReason = match.reason
+            }
+          }
+        } else if (r.changeType === ProfileChangeType.PRIMARY_BANK) {
+          const proposed = r.proposedValue as {
+            targetBankAccountId?: string
+            accountName?: string
+          } | null
+          const target = proposed?.targetBankAccountId
+            ? bankById.get(proposed.targetBankAccountId)
+            : null
+          const accountName = target?.accountName ?? proposed?.accountName
+          if (accountName) {
+            const check = evaluateBankAccountNamePolicy(
+              r.user.name,
+              { accountName, nameCheckOverrideAt: target?.nameCheckOverrideAt ?? null },
+              bankNamePolicy,
+            )
+            if (!check.compliant) {
+              requiresNamePolicyOverride = true
+              namePolicyReason = check.reason
+            }
+          }
+        }
+      }
+
+      return {
+        ...redacted,
+        bankNamePolicy,
+        requiresNamePolicyOverride,
+        namePolicyReason,
+      }
+    })
 
     const countFor = (status: ProfileChangeStatus) =>
       countsByStatus.find((c) => c.status === status)?._count.id || 0
@@ -254,7 +476,8 @@ export const getProfileChangeRequestsAction = async (
     return {
       success: true,
       data: {
-        requests: requests.map((r) => toRedactedProfileChange(r)),
+        requests: enrichedRequests,
+        bankNamePolicy,
         pagination: {
           total,
           page,
@@ -288,8 +511,13 @@ export const getProfileChangeRequestsAction = async (
 
 /**
  * Approves a PENDING request and applies the change atomically.
+ * UF-09: approving a BANK_DETAILS or PRIMARY_BANK request that fails the live
+ * `bankNamePolicy` requires a written `nameOverrideReason` (>= 10 chars) and step-up.
  */
-export const approveProfileChangeRequestAction = async (requestId: string) => {
+export const approveProfileChangeRequestAction = async (
+  requestId: string,
+  options?: ApproveProfileChangeOptions,
+) => {
   try {
     const actor = await requireAnyPermission([AdminPermission.PROFILE_CHANGES_REVIEW])
     const request = await loadReviewableRequest(requestId, actor.id)
@@ -310,12 +538,15 @@ export const approveProfileChangeRequestAction = async (requestId: string) => {
         'This request was already reviewed or cancelled. Refresh and try again.',
       )
 
-      const applied = await applyApprovedChange(
-        tx,
-        request.userId,
-        request.changeType,
-        request.proposedValue,
-      )
+      const applied = await applyApprovedChange(tx, {
+        requestId: request.id,
+        userId: request.userId,
+        memberName: request.user.name,
+        actor,
+        changeType: request.changeType,
+        proposedValue: request.proposedValue,
+        nameOverrideReason: options?.nameOverrideReason,
+      })
 
       await recordAuditEvent(
         {

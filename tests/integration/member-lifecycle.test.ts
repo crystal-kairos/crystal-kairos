@@ -9,6 +9,7 @@ const mockSessionState = vi.hoisted(() => ({
       name: string
       role: UserRole
       sessionVersion?: number
+      sid?: string
     }
   } | null,
 }))
@@ -328,7 +329,16 @@ describe('Member Lifecycle, Profile State, Bank Settings and Soft Deactivation (
     expect(blockedResult.success).toBe(false)
     expect(blockedResult.error).toContain('already registered by another member')
 
-    // Owner override with recorded reason -> allowed
+    // Owner override with recorded reason + step-up (UF-09) -> allowed
+    const ownerSession = await prisma.userSession.create({
+      data: {
+        userId: owner.id,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        idleExpiresAt: new Date(Date.now() + 30 * 60 * 1000),
+        mfaVerifiedAt: new Date(),
+        stepUpAt: new Date(),
+      },
+    })
     mockSessionState.session = {
       user: {
         id: owner.id,
@@ -336,26 +346,31 @@ describe('Member Lifecycle, Profile State, Bank Settings and Soft Deactivation (
         name: owner.name,
         role: UserRole.OWNER,
         sessionVersion: 0,
+        sid: ownerSession.id,
       },
     }
     process.env.MOCK_SESSION_USER = JSON.stringify(mockSessionState.session)
 
-    const overrideResult = await addBankAccountAction(memberB.id, {
-      bankCode: '058',
-      bankName: 'GTBank',
-      accountNumber: sharedAccNumber,
-      accountName: 'Member B Joint Account',
-      isOverride: true,
-      overrideReason: 'Confirmed legitimate spousal joint account with Member A',
-    })
-    expect(overrideResult.success).toBe(true)
-    expect(overrideResult.data?.accountNumber).toBe(sharedAccNumber)
-
-    // Remove Member B's shared bank account so that subsequent invariant checks reflect single accounts
-    if (overrideResult.data?.id) {
-      await prisma.bankAccount.delete({
-        where: { id: overrideResult.data.id },
+    try {
+      const overrideResult = await addBankAccountAction(memberB.id, {
+        bankCode: '058',
+        bankName: 'GTBank',
+        accountNumber: sharedAccNumber,
+        accountName: 'Member B Joint Account',
+        isOverride: true,
+        overrideReason: 'Confirmed legitimate spousal joint account with Member A',
       })
+      expect(overrideResult.success).toBe(true)
+      expect(overrideResult.data?.accountNumber).toBe(sharedAccNumber)
+
+      // Remove Member B's shared bank account so that subsequent invariant checks reflect single accounts
+      if (overrideResult.data?.id) {
+        await prisma.bankAccount.delete({
+          where: { id: overrideResult.data.id },
+        })
+      }
+    } finally {
+      await prisma.userSession.deleteMany({ where: { id: ownerSession.id } })
     }
   })
 
