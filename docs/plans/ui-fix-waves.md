@@ -808,8 +808,10 @@ which are merged by now.
     `muted`, `card`, `border`, `accent`, `popover`, `destructive`, `*-foreground` (about 200 uses, mostly `components/ui/*` and
     hover states) have no `--color-*` in `app/globals.css`, so they render nothing. Mapping them to theme tokens there is one small
     change but alters hover/background colours app-wide; it needs a visual review of its own.
-  - **Before go-live (P5-05):** the landing page has no privacy policy or terms pages; counsel should supply them and the footer
-    should link them.
+    **Owner (2026-12-09): fix this immediately after UF-15 is merged**, in its own branch from `dev`
+    (`fix/uf-16-theme-tokens`), with before/after screenshots of the shared components at 393 px and 1366 px.
+  - **Before go-live (P5-05, owner 2026-12-09):** the site has no privacy policy or terms pages; counsel supplies them and the
+    landing-page footer links them (listed in `CLAUDE.md` → "Before go-live").
 
 
 ## Status
