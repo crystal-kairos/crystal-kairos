@@ -15,7 +15,7 @@ export default function NewLoanPage() {
           Staff cannot create loans directly. The member applies from their own Loans page (with the
           real rates, a guarantor and their consent), and you review and approve the application from{' '}
           <Link href='/admin/loans' className='underline font-semibold'>
-            Loan Management
+            Loan management
           </Link>
           .
         </p>

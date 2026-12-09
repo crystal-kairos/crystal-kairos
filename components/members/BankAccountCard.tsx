@@ -129,7 +129,7 @@ export const BankAccountCard = ({
                   disabled={!policyCompliant}
                   className='text-xs text-secondary hover:text-secondary hover:bg-secondary/10 cursor-pointer h-8 px-2'
                 >
-                  Make Default
+                  Make primary
                 </Button>
               )}
               {isPendingPrimary && (

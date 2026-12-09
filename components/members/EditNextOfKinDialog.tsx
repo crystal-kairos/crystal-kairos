@@ -88,14 +88,14 @@ export const EditNextOfKinDialog = ({
         >
           <Pencil className='w-3.5 h-3.5' />
           <span>
-            {isPendingReview ? 'Modify Pending Request' : 'Edit Next of Kin'}
+            {isPendingReview ? 'Edit pending request' : 'Edit next of kin'}
           </span>
         </Button>
       </DialogTrigger>
       <DialogContent className='max-w-lg max-h-[90vh] overflow-y-auto rounded-md'>
         <DialogHeader>
           <DialogTitle className='font-semibold text-lg flex items-center gap-2'>
-            <span>Update Next of Kin</span>
+            <span>Update next of kin</span>
           </DialogTitle>
           <DialogDescription className='text-muted-foreground text-sm'>
             Enter updated contact details and payout routing options. To protect
@@ -312,7 +312,7 @@ export const EditNextOfKinDialog = ({
               disabled={isSubmitting}
               className='cursor-pointer rounded-sm text-on-primary h-10'
             >
-              {isSubmitting ? 'Submitting...' : 'Submit for Approval'}
+              {isSubmitting ? 'Submitting...' : 'Submit for approval'}
             </Button>
           </div>
         </form>

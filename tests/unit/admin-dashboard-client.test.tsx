@@ -58,7 +58,7 @@ describe('AdminDashboardClient (UF-06)', () => {
       '/admin/members?status=pending',
     )
     expect(screen.getByText('Profile Changes').closest('a')?.getAttribute('href')).toBe('/admin/profile-changes')
-    expect(screen.getByRole('link', { name: 'Start Queue Processing' }).getAttribute('href')).toBe('/admin/verification')
+    expect(screen.getByRole('link', { name: 'Start queue processing' }).getAttribute('href')).toBe('/admin/verification')
   })
 
   it('makes every recent action a link to the activity log', () => {

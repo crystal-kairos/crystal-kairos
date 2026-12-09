@@ -56,7 +56,7 @@ export const LoansHubClient = ({ userId, loans, totalSavings }: LoansHubClientPr
           >
             <Link href={`/dashboard/${userId}/loans/new`}>
               <PlusCircle className='w-4 h-4' />
-              <span>Apply for Loan</span>
+              <span>Apply for a loan</span>
             </Link>
           </Button>
         }
@@ -70,7 +70,7 @@ export const LoansHubClient = ({ userId, loans, totalSavings }: LoansHubClientPr
         <Card className='col-span-2 lg:col-span-1 border-0 bg-primary text-on-primary rounded-md shadow-none relative overflow-hidden p-4 sm:p-5 flex flex-col justify-between gap-0'>
           <div className='absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl pointer-events-none' />
           <span className='text-[10px] uppercase tracking-wider font-semibold opacity-85'>
-            Standalone Borrowing Limit
+            Your borrowing limit
           </span>
           <span className='text-2xl sm:text-3xl font-extrabold font-mono mt-1.5'>
             {formatCurrency(maxBorrowLimit)}
@@ -94,13 +94,13 @@ export const LoansHubClient = ({ userId, loans, totalSavings }: LoansHubClientPr
 
         <Card className='border-0 bg-surface-container rounded-md shadow-none p-3.5 sm:p-5 flex flex-col justify-between gap-0'>
           <span className='text-[10px] text-muted-foreground uppercase tracking-wider font-semibold leading-tight'>
-            Active Credit Lines
+            Active loans
           </span>
           <span className='text-xl sm:text-2xl lg:text-3xl font-extrabold text-primary font-mono mt-1.5'>
             {loans.filter((l) => l.status === 'ACTIVE' || l.status === 'OVERDUE').length} / {loans.length}
           </span>
           <span className='text-[11px] text-muted-foreground mt-1 leading-snug'>
-            Total loan applications approved
+            Active or overdue, of all your loans
           </span>
         </Card>
       </section>
@@ -110,7 +110,7 @@ export const LoansHubClient = ({ userId, loans, totalSavings }: LoansHubClientPr
         <h2 className='font-bold text-sm text-primary uppercase tracking-wide'>My Loans</h2>
         {loans.length === 0 ? (
           <div className='border border-dashed border-outline-variant/30 rounded-lg py-10 sm:py-12 text-center text-xs text-muted-foreground font-medium bg-surface-container-lowest'>
-            No loans requested yet. Click &ldquo;Apply for Loan&rdquo; above to begin.
+            No loans requested yet. Click &ldquo;Apply for a loan&rdquo; above to begin.
           </div>
         ) : (
           <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
@@ -174,7 +174,7 @@ export const LoansHubClient = ({ userId, loans, totalSavings }: LoansHubClientPr
       <div className='bg-success/10 border border-success/20 rounded-xl p-4 flex items-start gap-2.5'>
         <ShieldCheck className='w-5 h-5 text-success shrink-0 mt-0.5' />
         <div>
-          <h3 className='text-xs font-bold text-primary'>Cooperative Credit Backing</h3>
+          <h3 className='text-xs font-bold text-primary'>How loans work</h3>
           <p className='text-[11px] text-muted-foreground leading-normal mt-0.5'>
             Rates are flat per month on the amount borrowed and are set by the cooperative for each term. Every loan is reviewed by an administrator and needs a consenting guarantor.
           </p>

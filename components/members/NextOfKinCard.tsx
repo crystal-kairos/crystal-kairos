@@ -30,7 +30,7 @@ export const NextOfKinCard = ({
       <CardHeader className='pb-3 border-b border-outline-variant/30 flex flex-row items-center justify-between'>
         <CardTitle className='text-sm font-semibold flex items-center gap-2'>
           <Heart className='w-4 h-4 text-secondary' />
-          <span>Next of Kin details</span>
+          <span>Next of kin</span>
         </CardTitle>
         {isPendingReview && (
           <Badge

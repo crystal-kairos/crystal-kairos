@@ -79,7 +79,7 @@ export const AdminEAjoClient = ({ groups }: AdminEAjoClientProps) => {
         <Button asChild className="bg-primary text-on-primary hover:bg-primary/90 h-9 px-5 text-sm font-bold rounded-lg flex items-center gap-2 cursor-pointer self-start md:self-auto">
           <Link href="/admin/eajo/new">
             <Plus className="w-4 h-4" />
-            Create New Group
+            Create new group
           </Link>
         </Button>
       </div>
@@ -120,7 +120,7 @@ export const AdminEAjoClient = ({ groups }: AdminEAjoClientProps) => {
             <Button asChild variant="outline" className="border-primary text-primary hover:bg-primary/5 text-xs font-bold h-9 px-5 rounded-lg cursor-pointer">
               <Link href="/admin/eajo/new">
                 <Plus className="w-3.5 h-3.5 mr-1.5" />
-                Create First Group
+                Create first group
               </Link>
             </Button>
           </div>
@@ -190,7 +190,7 @@ export const AdminEAjoClient = ({ groups }: AdminEAjoClientProps) => {
                       </div>
                       <Button asChild variant="ghost" className="text-primary hover:bg-primary/5 h-7 px-3 text-[11px] font-bold rounded-md cursor-pointer">
                         <Link href={`/admin/eajo/${group.id}`}>
-                          View Details <ArrowRight className="w-3 h-3 ml-1" />
+                          View details <ArrowRight className="w-3 h-3 ml-1" />
                         </Link>
                       </Button>
                     </div>

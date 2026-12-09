@@ -74,7 +74,7 @@ export const DepositInstructionsModal = ({
         <DialogHeader className='px-4 pt-4 pb-3 sm:px-6 sm:pt-5 shrink-0 border-b border-outline-variant/15 pr-12'>
           <DialogTitle className='flex items-center gap-2'>
             <Landmark className='w-5 h-5 text-primary shrink-0' />
-            Deposit Instructions
+            How to pay
           </DialogTitle>
           <DialogDescription>
             Pay directly to the cooperative&apos;s verified bank account below via mobile transfer or cash deposit.

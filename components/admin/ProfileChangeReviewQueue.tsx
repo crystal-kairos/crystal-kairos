@@ -712,10 +712,10 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
               className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
               {isProcessing
-                ? 'Applying Change...'
+                ? 'Applying change...'
                 : selectedRequest?.requiresNamePolicyOverride
-                  ? 'Override & Approve'
-                  : 'Confirm & Apply'}
+                  ? 'Override & approve'
+                  : 'Confirm & apply'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -732,7 +732,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2'>
-              <FileText className='w-5 h-5' /> Change Request Details
+              <FileText className='w-5 h-5' /> Change request details
             </DialogTitle>
             <DialogDescription>Recorded outcome of this profile change request.</DialogDescription>
           </DialogHeader>
@@ -818,7 +818,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
               onClick={handleReject}
               disabled={isProcessing || !rejectionReason.trim()}
             >
-              {isProcessing ? 'Rejecting...' : 'Confirm Rejection'}
+              {isProcessing ? 'Rejecting...' : 'Confirm rejection'}
             </Button>
           </DialogFooter>
         </DialogContent>

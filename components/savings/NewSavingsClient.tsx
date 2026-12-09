@@ -94,7 +94,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
         href={`/dashboard/${userId}/savings`}
         className='flex items-center gap-1.5 text-muted-foreground hover:text-primary text-xs font-semibold w-fit'
       >
-        <ArrowLeft className='w-4 h-4' /> Back to Savings Hub
+        <ArrowLeft className='w-4 h-4' /> Back to savings
       </Link>
 
       <header className='flex items-start gap-3'>

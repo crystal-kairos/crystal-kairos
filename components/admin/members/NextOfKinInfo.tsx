@@ -32,7 +32,7 @@ const NextOfKinInfo = ({
               href='/admin/profile-changes'
               className='underline font-semibold text-[11px] hover:text-amber-800 shrink-0 ml-2'
             >
-              Open Queue &rarr;
+              Open queue &rarr;
             </Link>
           </div>
         )}

@@ -76,7 +76,7 @@ export const ProfileChangeHistory = ({ items }: { items: ProfileChangeHistoryIte
     <Card className='border-0 bg-surface-container rounded-md shadow-none'>
       <CardHeader className='pb-2'>
         <CardTitle className='text-sm font-bold text-primary uppercase tracking-wide flex items-center gap-2'>
-          <History className='w-4 h-4' /> Change Requests
+          <History className='w-4 h-4' /> Change requests
         </CardTitle>
         <CardDescription className='text-xs'>
           Changes to bank details and next of kin take effect after an administrator approves them.
