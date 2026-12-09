@@ -32,6 +32,11 @@ import {
   memberOrderBy,
   resolveMemberSort,
 } from '@/lib/services/members-query.service'
+import { ADMIN_NAV_SECTION_PERMISSIONS } from '@/lib/authz/permissions'
+import { resolveMemberOverviewAccess } from '@/lib/domain/member-overview'
+import { loadMemberOverview } from '@/lib/services/member-overview.service'
+import { toActionErrorResult } from '@/lib/errors/to-action-result'
+import { getGuaranteeUsageRecordsQuery } from '@/models/recovery/query'
 
 export const getAllMembers = async (filters: AllMembersQueryParams) => {
   try {
@@ -492,6 +497,84 @@ export const getMemberRecentSubmissions = async (userId: string, limit = 5) => {
       success: false as const,
       data: [] as MemberRecentReceiptSummary[],
       error: error instanceof Error ? error.message : 'Failed to load recent receipts.',
+    }
+  }
+}
+
+/**
+ * UF-10: data for the member detail mini-dashboard (admin). Staff who may open the member page
+ * (`ADMIN_NAV_SECTION_PERMISSIONS.members`) get the member's identifiers plus each overview card
+ * their own permissions allow (`resolveMemberOverviewAccess`); a card they may not see is not read.
+ * Read-only and not audited (bank and next-of-kin views are audited by `getMemberById`).
+ */
+export const getMemberOverviewForStaff = async (memberId: string) => {
+  try {
+    const actor = await requireAnyPermission(ADMIN_NAV_SECTION_PERMISSIONS.members)
+    await assertTargetUserIsMember(memberId)
+
+    const member = await prisma.user.findUnique({
+      where: { id: memberId },
+      select: {
+        id: true,
+        username: true,
+        membership: { select: { membershipNumber: true, legacyMembershipNumber: true } },
+      },
+    })
+    if (!member) {
+      return { success: false as const, error: 'Member not found.', code: 'NOT_FOUND' }
+    }
+
+    const access = resolveMemberOverviewAccess(actor.role, actor.permissions)
+    const target = {
+      id: member.id,
+      username: member.username,
+      membershipNumber: member.membership?.membershipNumber ?? null,
+    }
+
+    const overview = await loadMemberOverview(target, access, {
+      // OQ-22 usage records: reuse the existing query (it applies its own guard).
+      loadUsage: async () => {
+        const res = await getGuaranteeUsageRecordsQuery(memberId)
+        if (!res.success) return null
+        return res.data.map((r) => ({
+          id: r.id,
+          role: r.role,
+          usedOn: r.usedOn,
+          amount: Number(r.amount),
+          borrowerName: r.borrowerName,
+          guarantorName: r.guarantorName,
+          label: r.label,
+          reversed: r.reversed,
+          caseHref: `/admin/recovery/${r.caseId}`,
+        }))
+      },
+    })
+
+    return {
+      success: true as const,
+      data: {
+        member: {
+          id: member.id,
+          membershipNumber: target.membershipNumber,
+          legacyMembershipNumber: member.membership?.legacyMembershipNumber ?? null,
+          hasMembership: Boolean(member.membership),
+        },
+        access,
+        overview,
+      },
+    }
+  } catch (error) {
+    const err = toActionErrorResult(error, {
+      actionName: 'getMemberOverviewForStaff',
+      fallbackMessage: 'Failed to load the member overview.',
+      context: { memberId },
+    })
+    return {
+      success: false as const,
+      error: err.error,
+      code: err.code,
+      fieldErrors: err.fieldErrors,
+      correlationId: err.correlationId,
     }
   }
 }

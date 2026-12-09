@@ -2,9 +2,9 @@
 
 import BreadCrumb from '@/components/molecules/BreadCrumb'
 import StatusChip from '@/components/molecules/StatusChip'
-import { Button } from '@/components/ui/button'
 import { MembershipStatus } from '@/generated/prisma/enums'
-import { CheckCheck, ClipboardIcon } from 'lucide-react'
+import { MembershipNumber } from '@/components/members/MembershipNumber'
+import { LegacyMembershipNumberEditor } from './LegacyMembershipNumberEditor'
 import { breadcrumbData } from './data'
 import { cn } from '@/lib/utils'
 import { useSelector } from 'react-redux'
@@ -12,13 +12,14 @@ import { RootState } from '@/store'
 import { useTranslation } from 'react-i18next'
 import ApproveMemberDialog from './ApproveMemberDialog'
 import RejectMembershipDialog from './RejectMembershipDialog'
-import { useState } from 'react'
-import { toast } from 'sonner'
-import { COPIED_TIMEOUT } from '@/lib/constants'
 
 interface Props {
   name: string
   membershipNumber: string | null
+  /** UF-07 / UF-10: staff always see the old number here, whatever the member-facing setting says. */
+  legacyMembershipNumber?: string | null
+  /** UF-10: staff with MEMBERS_CREATE (or the OWNER) may add, correct or remove the old number. */
+  canEditLegacyNumber?: boolean
   status: MembershipStatus
   userId: string
   adminId: string
@@ -28,6 +29,8 @@ interface Props {
 const DetailsHeader = ({
   name,
   membershipNumber,
+  legacyMembershipNumber = null,
+  canEditLegacyNumber = false,
   status,
   userId,
   adminId,
@@ -35,20 +38,6 @@ const DetailsHeader = ({
 }: Props) => {
   const { sidebarIsCollapsed } = useSelector((store: RootState) => store.nav)
   const { t } = useTranslation('admin-members')
-  const [isCopied, setIsCopied] = useState(false)
-
-  const handleCopy = () => {
-    if (membershipNumber) {
-      navigator.clipboard.writeText(membershipNumber)
-
-      setIsCopied(true)
-      toast.success(t('details.header.copied_to_clipboard'))
-
-      setTimeout(() => {
-        setIsCopied(false)
-      }, COPIED_TIMEOUT)
-    }
-  }
 
   return (
     <div className='mb-6'>
@@ -66,26 +55,27 @@ const DetailsHeader = ({
             : 'md:flex-col md:items-start lg:flex-row lg:items-end',
         )}
       >
-        <section className='flex items-center gap-2 mb-2'>
-          <span className='flex text-xs text-muted-foreground'>
+        <section className='flex flex-wrap items-center gap-2 mb-2'>
+          <span className='flex flex-wrap items-center gap-1 text-xs text-muted-foreground'>
             {t('details.header.membership_number')}:{' '}
-            {membershipNumber || t('details.header.not_yet_assigned')}
+            <MembershipNumber
+              number={membershipNumber}
+              legacyNumber={legacyMembershipNumber}
+              showLegacy
+              copyable
+              fallback={t('details.header.not_yet_assigned')}
+              copyLabel={t('details.header.copy')}
+              copiedMessage={t('details.header.copied_to_clipboard')}
+              numberClassName='text-xs'
+            />
           </span>
-          {membershipNumber && (
-            <Button
-              variant='ghost'
-              size='icon-sm'
-              onClick={handleCopy}
-              className={cn(
-                isCopied
-                  ? 'text-success hover:text-success'
-                  : 'text-foreground',
-              )}
-              title={t('details.header.copy')}
-            >
-              {isCopied ? <CheckCheck /> : <ClipboardIcon />}
-            </Button>
-          )}
+          {canEditLegacyNumber ? (
+            <LegacyMembershipNumberEditor
+              memberId={userId}
+              memberName={name}
+              currentValue={legacyMembershipNumber}
+            />
+          ) : null}
 
           <StatusChip status={status} />
         </section>
