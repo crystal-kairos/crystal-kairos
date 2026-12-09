@@ -47,7 +47,7 @@ function RatesTable({ terms }: { terms: SavingsRateSummary['terms'] }) {
             <td className='py-1.5 text-primary'>
               {t.durationMonths} {t.durationMonths === 1 ? 'month' : 'months'}
             </td>
-            <td className='py-1.5 text-right font-mono font-semibold text-success-green'>
+            <td className='py-1.5 text-right font-mono font-semibold text-success'>
               {formatRate(t.ratePercent)}
             </td>
           </tr>
@@ -78,7 +78,7 @@ export function RateSummary({ summary, productTitle, audience }: RateSummaryProp
         {hasTerms ? (
           <>
             <dt className='text-muted-foreground font-medium'>Interest</dt>
-            <dd className='font-bold text-success-green text-right'>{summary.ratesLabel}</dd>
+            <dd className='font-bold text-success text-right'>{summary.ratesLabel}</dd>
           </>
         ) : null}
       </dl>

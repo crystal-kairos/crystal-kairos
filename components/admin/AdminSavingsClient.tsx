@@ -249,7 +249,7 @@ export const AdminSavingsClient = ({
                         <TableCell className='font-mono font-semibold'>
                           {formatCurrency(savings.currentBalance)}
                         </TableCell>
-                        <TableCell className='font-mono text-success-green'>
+                        <TableCell className='font-mono text-success'>
                           {savings.ratePercentSnapshot}% / {savings.durationMonths} mo
                         </TableCell>
                         <TableCell>
@@ -313,7 +313,7 @@ export const AdminSavingsClient = ({
                       </div>
                       <div className='flex items-center gap-1'>
                         <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${product.isActive ? 'bg-success-green/10 text-success-green' : 'bg-outline-variant/20 text-muted-foreground'}`}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${product.isActive ? 'bg-success/10 text-success' : 'bg-outline-variant/20 text-muted-foreground'}`}
                         >
                           {product.isActive ? 'Active' : 'Inactive'}
                         </span>
@@ -346,11 +346,11 @@ export const AdminSavingsClient = ({
                               </DropdownMenuItem>
                             ) : (
                               <DropdownMenuItem
-                                className='px-3 py-2 text-success-green'
+                                className='px-3 py-2 text-success'
                                 disabled={isToggling}
                                 onSelect={() => handleToggleProduct(product, true)}
                               >
-                                <Power className='text-success-green' /> Activate
+                                <Power className='text-success' /> Activate
                               </DropdownMenuItem>
                             )}
                           </DropdownMenuContent>

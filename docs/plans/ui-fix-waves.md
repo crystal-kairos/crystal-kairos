@@ -685,6 +685,8 @@ which are merged by now.
     a bottom sheet below `sm`. The e2e selector "Configure Plan" is unchanged.
   - The shared `DropdownMenuItem` has no padding of its own; UF-08 passes `px-3 py-2` per item rather than changing
     `components/ui/dropdown-menu.tsx` (also used by `MembersFilterUI`, UF-07). UF-14/UF-15 may move it into the component.
+  - **UF-15:** the dead `success-green` classes (see UF-06's note) are already replaced by the theme's `success` in
+    `AdminSavingsClient.tsx`, `SavingsHubClient.tsx` and `RateSummary.tsx`.
 
 ## Status
 

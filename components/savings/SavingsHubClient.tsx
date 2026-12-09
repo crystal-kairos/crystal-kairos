@@ -111,7 +111,7 @@ export const SavingsHubClient = ({
             <span className='text-[9px] text-muted-foreground uppercase tracking-wider block'>
               Rate (full term)
             </span>
-            <span className='font-bold text-success-green font-mono'>
+            <span className='font-bold text-success font-mono'>
               {plan.ratePercentSnapshot}%
             </span>
           </div>
@@ -318,8 +318,8 @@ export const SavingsHubClient = ({
         </div>
       </section>
 
-      <div className='bg-success-green/10 border border-success-green/20 rounded-xl p-4 flex items-start gap-2.5 mt-4'>
-        <ShieldCheck className='w-5 h-5 text-success-green shrink-0 mt-0.5' />
+      <div className='bg-success/10 border border-success/20 rounded-xl p-4 flex items-start gap-2.5 mt-4'>
+        <ShieldCheck className='w-5 h-5 text-success shrink-0 mt-0.5' />
         <div>
           <h4 className='text-xs font-bold text-primary'>
             Secure Cooperative Trust
