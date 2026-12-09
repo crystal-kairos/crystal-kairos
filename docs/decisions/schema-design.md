@@ -315,6 +315,10 @@ Next of kin contact for settlement in the event of death.
   - `createdAt`: `DateTime @default(now())`
   - `updatedAt`: `DateTime @updatedAt`
 - **Relations:** `user`: `User` (`onDelete: Restrict`)
+- **Bank account (UF-13):** `bankName`, `accountNumber` and `accountName` come from a bank lookup on the server (bank
+  code from the bank list + 10-digit number); the browser's account name is never stored. No column was added: the
+  bank code travels in the change request's `proposedValue` (`bankCode`, plus `nameSharesToken`, a warning flag).
+  Rows created before UF-13 may hold `'Not Specified'`; screens show it as "Not provided" (`lib/domain/next-of-kin.ts`).
 
 #### 3.2.5 `ProfileChangeRequest`
 Audited review queue for sensitive profile amendments (implemented in P3-02B).

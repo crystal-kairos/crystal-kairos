@@ -21,7 +21,8 @@ import { AdminPermission, PasswordSetupTokenPurpose } from '@/generated/prisma/e
 import { AuthzError, requireAnyPermission } from '@/lib/authz/guards'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import { normalizePhoneNumber } from '@/lib/domain/eligibility'
-import { Gender } from '@/generated/prisma/enums'
+import { Gender, Relationship } from '@/generated/prisma/enums'
+import type { Prisma } from '@/generated/prisma/client'
 import { checkDateOfBirth, DATE_OF_BIRTH_MESSAGES } from '@/lib/domain/date-of-birth'
 import { lagosToday, parseDateOnly, toLagosDateString } from '@/lib/domain/dates'
 import { getRequestClientIp } from '@/lib/authz/client-ip'
@@ -41,6 +42,82 @@ function toDateOfBirthYmd(value: Date | string): string | null {
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return value.trim()
   const parsed = new Date(value)
   return Number.isNaN(parsed.getTime()) ? null : toLagosDateString(parsed)
+}
+
+type RegistrationNextOfKin =
+  | { data: Omit<Prisma.NextOfKinUncheckedCreateInput, 'userId'> }
+  | { error: { success: false; error: string; code: string } }
+
+const NEXT_OF_KIN_STEP_HINT = 'You can also skip the next-of-kin step and add one after approval.'
+
+/**
+ * Checks and resolves the registration next of kin (UF-13). Returns `null` when the step was
+ * skipped (no name, phone or relationship), the row to create, or an error result.
+ */
+async function resolveRegistrationNextOfKin(
+  nextOfKin: Partial<Step3State['data']> | null | undefined,
+  email: string,
+): Promise<RegistrationNextOfKin | null> {
+  const name = nextOfKin?.name?.trim()
+  const phoneNumber = nextOfKin?.phoneNumber?.trim()
+  const relationship = nextOfKin?.relationship
+  // A skipped step still carries the store's default relationship, so only typed fields count.
+  const typed = [
+    name,
+    phoneNumber,
+    nextOfKin?.occupation,
+    nextOfKin?.address,
+    nextOfKin?.bankCode,
+    nextOfKin?.accountNumber,
+  ].some((value) => Boolean(value?.trim()))
+  if (!nextOfKin || !typed) return null
+
+  const fail = (error: string, code = 'VALIDATION_ERROR') => ({
+    error: { success: false as const, error: `Next of kin: ${error} ${NEXT_OF_KIN_STEP_HINT}`, code },
+  })
+
+  const occupation = nextOfKin.occupation?.trim()
+  const address = nextOfKin.address?.trim()
+  if (!name || !phoneNumber || !relationship || !occupation || !address) {
+    return fail('name, phone number, relationship, occupation and address are all required.')
+  }
+  if (!Object.values(Relationship).includes(relationship)) {
+    return fail('please select a valid relationship.')
+  }
+  const bankCode = nextOfKin.bankCode?.trim()
+  const accountNumber = nextOfKin.accountNumber?.trim()
+  if (!bankCode || !accountNumber) {
+    return fail('select the bank and enter the 10-digit account number.')
+  }
+
+  let account: RegistrationAccount
+  try {
+    account = await resolveRegistrationAccount({
+      bankCode,
+      accountNumber,
+      email,
+      clientIp: await getRequestClientIp(),
+    })
+  } catch (error) {
+    const message =
+      error instanceof AppError
+        ? error.message
+        : 'We could not verify the bank account. Please try again.'
+    return fail(message, error instanceof AppError ? error.code : 'EXTERNAL_SERVICE_ERROR')
+  }
+
+  return {
+    data: {
+      name,
+      phoneNumber,
+      relationship,
+      occupation,
+      address,
+      bankName: account.bankName,
+      accountNumber: account.accountNumber,
+      accountName: account.accountName,
+    },
+  }
 }
 
 export const register = async (
@@ -168,6 +245,13 @@ export const register = async (
       }
     }
 
+    // Next of kin (UF-13): optional as a whole, but when given every field is required and the
+    // bank account is resolved here from the bank code and number; the browser's account name is
+    // ignored. No name-match rule (the account is the next of kin's); a name that shares nothing
+    // with the next of kin is accepted (warning only, OQ-41).
+    const kin = await resolveRegistrationNextOfKin(nextOfKin, email)
+    if (kin && 'error' in kin) return kin.error
+
     // Create a new user
     const { user } = await prisma.$transaction(async (tx) => {
       const newUser = await tx.user.create({
@@ -203,26 +287,8 @@ export const register = async (
         })
       }
 
-      const hasNextOfKinDetails = Boolean(
-        nextOfKin?.name &&
-        nextOfKin?.phoneNumber &&
-        nextOfKin?.relationship,
-      )
-
-      if (hasNextOfKinDetails && nextOfKin) {
-        await tx.nextOfKin.create({
-          data: {
-            userId: newUser.id,
-            name: nextOfKin.name!.trim(),
-            phoneNumber: nextOfKin.phoneNumber!.trim(),
-            relationship: nextOfKin.relationship!,
-            occupation: nextOfKin.occupation?.trim() || 'Not Specified',
-            address: nextOfKin.address?.trim() || 'Not Specified',
-            bankName: nextOfKin.bankName?.trim() || 'Not Specified',
-            accountNumber: nextOfKin.accountNumber?.trim() || 'Not Specified',
-            accountName: nextOfKin.accountName?.trim() || 'Not Specified',
-          },
-        })
+      if (kin) {
+        await tx.nextOfKin.create({ data: { userId: newUser.id, ...kin.data } })
       }
 
       await tx.membership.create({

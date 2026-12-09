@@ -57,9 +57,12 @@ test.describe('Member profile completion and profile-change approval', () => {
     await nokDialog.locator('#nok-phone').fill('+2348091112233')
     await nokDialog.locator('#nok-occupation').fill('Pharmacist')
     await nokDialog.locator('#nok-address').fill('8 Allen Avenue, Ikeja, Lagos')
-    await nokDialog.locator('#nok-bank').fill('Access Bank')
-    await nokDialog.locator('#nok-account-num').fill('0222333444')
-    await nokDialog.locator('#nok-account-name').fill('Bola Ade')
+    // UF-13: bank from the list; the account name is looked up with the bank (mock: 2... -> "Chinedu Okafor").
+    await nokDialog.locator('#nok-bank').click()
+    await page.getByPlaceholder('Type bank name or code...').fill('Access Bank')
+    await page.getByRole('button', { name: /Access Bank/i }).first().click()
+    await nokDialog.locator('#nok-account-num').fill('2222333444')
+    await expect(nokDialog.locator('#nok-account-name')).toHaveValue('Chinedu Okafor', { timeout: 15_000 })
     await nokDialog.getByRole('button', { name: 'Submit for Approval' }).click()
 
     await expect(nokDialog).toBeHidden({ timeout: 20_000 })
@@ -95,9 +98,12 @@ test.describe('Member profile completion and profile-change approval', () => {
     await nokDialog2.locator('#nok-phone').fill('+2348094445566')
     await nokDialog2.locator('#nok-occupation').fill('Trader')
     await nokDialog2.locator('#nok-address').fill('99 Broad Street, Lagos')
-    await nokDialog2.locator('#nok-bank').fill('Access Bank')
-    await nokDialog2.locator('#nok-account-num').fill('0333444555')
-    await nokDialog2.locator('#nok-account-name').fill('Unverified Kin')
+    // UF-13: bank from the list; the account name is looked up with the bank (mock: 3... -> "Amina Ibrahim").
+    await nokDialog2.locator('#nok-bank').click()
+    await page.getByPlaceholder('Type bank name or code...').fill('Access Bank')
+    await page.getByRole('button', { name: /Access Bank/i }).first().click()
+    await nokDialog2.locator('#nok-account-num').fill('3333444555')
+    await expect(nokDialog2.locator('#nok-account-name')).toHaveValue('Amina Ibrahim', { timeout: 15_000 })
     await nokDialog2.getByRole('button', { name: 'Submit for Approval' }).click()
     await expect(nokDialog2).toBeHidden({ timeout: 20_000 })
 

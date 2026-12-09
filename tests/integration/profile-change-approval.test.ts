@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest'
 import {
   AdminPermission,
   MembershipStatus,
@@ -39,6 +39,7 @@ import {
   getMemberPendingProfileChangesAction,
   getMyProfileChangeHistoryAction,
   cancelProfileChangeRequestAction,
+  resolveNextOfKinAccountNameAction,
 } from '@/models/members/profile-change-actions'
 import { setBankProviderForTesting } from '@/lib/banking/paystack.provider'
 import {
@@ -88,7 +89,8 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
     relationship: Relationship.SIBLING,
     occupation: 'Architect',
     address: '77 Broad Street',
-    bankName: 'UBA',
+    bankCode: '057',
+    bankName: 'Zenith Bank',
     accountNumber: '1029384756',
     accountName: `${name} Account`,
   })
@@ -265,6 +267,7 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
       relationship: Relationship.SIBLING,
       occupation: 'Lecturer',
       address: '45 University Way, Ibadan',
+      bankCode: '057',
       bankName: 'Zenith Bank',
       accountNumber: '2222333344',
       accountName: 'Alice Aunt',
@@ -328,7 +331,9 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
       relationship: Relationship.SIBLING,
       occupation: 'Senior Lecturer',
       address: '45 University Way, Ibadan',
-      bankName: 'Zenith Bank',
+      bankCode: '057',
+      // UF-13: a forged bank name and account name are ignored; the server resolves both.
+      bankName: 'Forged Bank',
       accountNumber: '2222333344',
       accountName: 'Alice Aunt Updated',
     }
@@ -359,6 +364,7 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
     expect(activeNok?.name).toBe('Aunt Alice Updated')
     expect(activeNok?.phoneNumber).toBe('08055556666')
     expect(activeNok?.bankName).toBe('Zenith Bank')
+    expect(activeNok?.accountName).toBe('MEMBER ONE')
   })
 
   it('4. Adding a second verified bank account creates it with isPrimary: false', async () => {
@@ -932,5 +938,89 @@ describe('PR P3-02B — Require Admin Approval for Sensitive Profile Changes', (
       where: { action: AuditAction.MEMBER_NEXT_OF_KIN_SET, affectedUserId: user1Id, actorId: adminId },
     })
     expect(audit).not.toBeNull()
+    // UF-13: the staff path stores the bank's account name, not the browser's.
+    const direct = await prisma.nextOfKin.findUnique({ where: { userId: user1Id } })
+    expect(direct?.accountName).toBe('MEMBER ONE')
+    expect(staffDirect.nameSharesToken).toBe(false)
+  })
+
+  describe('UF-13 next-of-kin account resolution', () => {
+    const clearPending = async () => {
+      await prisma.profileChangeRequest.deleteMany({
+        where: { userId: user1Id, status: ProfileChangeStatus.PENDING },
+      })
+    }
+    beforeEach(clearPending)
+    afterEach(clearPending)
+
+    it('stores the resolved account and a name warning flag, never the browser values', async () => {
+      asUser(user1Id, UserRole.USER, user1Email)
+      const sub = await requestNextOfKinChangeAction(user1Id, {
+        ...nokInput('Grace Kin'),
+        bankName: 'Typed Bank',
+        accountName: 'GRACE KIN',
+      })
+      expect(sub.success).toBe(true)
+      const stored = await prisma.profileChangeRequest.findUnique({ where: { id: sub.data!.id } })
+      const proposed = stored!.proposedValue as Record<string, unknown>
+      expect(proposed.bankCode).toBe('057')
+      expect(proposed.bankName).toBe('Zenith Bank')
+      expect(proposed.accountName).toBe('MEMBER ONE')
+      expect(proposed.nameSharesToken).toBe(false)
+      // The member-facing copy never holds the full number.
+      expect((sub.data!.proposedValue as Record<string, unknown>).accountNumber).toBeUndefined()
+    })
+
+    it('flags no warning when the account name shares a name with the next of kin', async () => {
+      asUser(user1Id, UserRole.USER, user1Email)
+      const sub = await requestNextOfKinChangeAction(user1Id, nokInput('Mrs Member Okafor'))
+      expect(sub.success).toBe(true)
+      const stored = await prisma.profileChangeRequest.findUnique({ where: { id: sub.data!.id } })
+      expect((stored!.proposedValue as Record<string, unknown>).nameSharesToken).toBe(true)
+    })
+
+    it('refuses a bank that is not on the list and an account number that is not 10 digits', async () => {
+      asUser(user1Id, UserRole.USER, user1Email)
+      const badBank = await requestNextOfKinChangeAction(user1Id, { ...nokInput('X Kin'), bankCode: '999' })
+      expect(badBank.success).toBe(false)
+      const badNumber = await requestNextOfKinChangeAction(user1Id, {
+        ...nokInput('X Kin'),
+        accountNumber: '12345',
+      })
+      expect(badNumber.success).toBe(false)
+    })
+
+    it('refuses to approve a request stored before UF-13 (no bank code); rejection still works', async () => {
+      const { bankCode: _omit, ...legacy } = nokInput('Legacy Kin')
+      void _omit
+      const req = await prisma.profileChangeRequest.create({
+        data: { userId: user1Id, changeType: ProfileChangeType.NEXT_OF_KIN, proposedValue: legacy },
+      })
+      asUser(adminId, UserRole.ADMIN, adminEmail)
+      const approve = await approveProfileChangeRequestAction(req.id)
+      expect(approve.success).toBe(false)
+      expect(approve.code).toBe('NEXT_OF_KIN_UNVERIFIED_REQUEST')
+      const still = await prisma.profileChangeRequest.findUnique({ where: { id: req.id } })
+      expect(still?.status).toBe(ProfileChangeStatus.PENDING)
+      const kin = await prisma.nextOfKin.findUnique({ where: { userId: user1Id } })
+      expect(kin?.name).not.toBe('Legacy Kin')
+
+      const reject = await rejectProfileChangeRequestAction(req.id, 'Please submit again with a bank lookup.')
+      expect(reject.success).toBe(true)
+    })
+
+    it('looks up a next-of-kin account for a signed-in user without a member name-match rule', async () => {
+      asUser(user1Id, UserRole.USER, user1Email)
+      const res = await resolveNextOfKinAccountNameAction({
+        bankCode: '057',
+        accountNumber: ACC_MISMATCH,
+        nextOfKinName: 'Ada Obi',
+      })
+      expect(res.success).toBe(true)
+      if (res.success) {
+        expect(res.accountName).toBe('TOTALLY DIFFERENT PERSON')
+        expect(res.nameSharesToken).toBe(false)
+      }
+    })
   })
 })

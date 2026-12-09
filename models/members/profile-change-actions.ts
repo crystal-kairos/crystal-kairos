@@ -12,6 +12,7 @@ import {
 } from '@/generated/prisma/enums'
 import {
   assertTargetUserIsMember,
+  requireAuthenticatedSession,
   requireMemberOrStaffWithPermission,
   requireMemberSession,
 } from '@/lib/authz/guards'
@@ -36,6 +37,10 @@ import {
   nextOfKinProposedSchema,
   toRedactedProfileChange,
 } from '@/lib/domain/profile-change'
+import {
+  assertNextOfKinLookupAllowed,
+  resolveNextOfKinAccount,
+} from '@/lib/services/next-of-kin-bank.service'
 
 /**
  * Member-side actions for sensitive profile changes (PR P3-02B).
@@ -45,12 +50,23 @@ import {
  * cannot race. The audit event is written inside the same transaction.
  */
 
+const nextOfKinLookupSchema = z.object({
+  bankCode: z.string().trim().min(1, 'Select the bank from the list.'),
+  accountNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{10}$/, 'Account number must be 10 digits.'),
+  nextOfKinName: z.string().trim().max(200).optional(),
+})
+
 export interface NextOfKinChangeInput {
   name: string
   phoneNumber: string
   relationship: Relationship
   occupation: string
   address: string
+  /** Code from the bank list (UF-13); the server resolves the account with it. */
+  bankCode: string
   bankName: string
   accountNumber: string
   accountName: string
@@ -380,6 +396,47 @@ export const requestBankDetailsChangeAction = async (
 }
 
 /**
+ * Looks up the account name of a next-of-kin bank account for the profile form (UF-13).
+ * Any signed-in user may look up (members for their own next of kin, staff for a member's);
+ * lookups are rate-limited per user. Returns only the account name and whether it shares a name
+ * with the next of kin (warning only). The request and staff update actions resolve again.
+ */
+export const resolveNextOfKinAccountNameAction = async (input: {
+  bankCode: string
+  accountNumber: string
+  nextOfKinName?: string
+}) => {
+  try {
+    const actor = await requireAuthenticatedSession()
+    const parsed = nextOfKinLookupSchema.parse(input)
+    await assertNextOfKinLookupAllowed(actor.id)
+    const account = await resolveNextOfKinAccount({
+      bankCode: parsed.bankCode,
+      accountNumber: parsed.accountNumber,
+      nextOfKinName: parsed.nextOfKinName,
+    })
+    return {
+      success: true as const,
+      accountName: account.accountName,
+      nameSharesToken: account.nameSharesToken,
+    }
+  } catch (error) {
+    const err = failure(
+      error,
+      'resolveNextOfKinAccountNameAction',
+      'We could not look up this account. Please check the details and try again.',
+    )
+    return {
+      success: false as const,
+      error: err.error,
+      code: err.code,
+      fieldErrors: err.fieldErrors,
+      correlationId: err.correlationId,
+    }
+  }
+}
+
+/**
  * Requests a change to the member's next-of-kin details. The active record changes
  * only on approval.
  */
@@ -393,6 +450,17 @@ export const requestNextOfKinChangeAction = async (
     await assertTargetUserIsMember(actor.id)
 
     const parsed = nextOfKinProposedSchema.parse(data)
+    if (!parsed.bankCode) {
+      throw new AppError('BAD_REQUEST', 'Select the bank from the list.')
+    }
+
+    // UF-13: resolve the account on the server; the browser's account name is never stored.
+    // No name-match rule: the account belongs to the next of kin (warning only, OQ-41).
+    const account = await resolveNextOfKinAccount({
+      bankCode: parsed.bankCode,
+      accountNumber: parsed.accountNumber,
+      nextOfKinName: parsed.name,
+    })
 
     const request = await prisma.$transaction(async (tx) => {
       await lockMembers(tx, [actor.id])
@@ -429,10 +497,12 @@ export const requestNextOfKinChangeAction = async (
             relationship: parsed.relationship,
             occupation: parsed.occupation,
             address: parsed.address,
-            bankName: parsed.bankName,
-            accountNumber: parsed.accountNumber,
-            accountNumberMasked: maskAccountNumber(parsed.accountNumber),
-            accountName: parsed.accountName,
+            bankCode: account.bankCode,
+            bankName: account.bankName,
+            accountNumber: account.accountNumber,
+            accountNumberMasked: maskAccountNumber(account.accountNumber),
+            accountName: account.accountName,
+            nameSharesToken: account.nameSharesToken,
           },
         },
       })
@@ -445,7 +515,10 @@ export const requestNextOfKinChangeAction = async (
           action: AuditAction.PROFILE_CHANGE_SUBMITTED,
           entityType: 'ProfileChangeRequest',
           entityId: created.id,
-          metadata: { changeType: ProfileChangeType.NEXT_OF_KIN },
+          metadata: {
+            changeType: ProfileChangeType.NEXT_OF_KIN,
+            accountNameSharesKinName: account.nameSharesToken,
+          },
         },
         tx,
       )
