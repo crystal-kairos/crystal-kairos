@@ -212,7 +212,7 @@ describe('ActivityLogClient (UF-03)', () => {
     const { rerender } = render(
       <ActivityLogClient initialData={sampleData} initialFilters={{ search: '' }} />,
     )
-    const input = screen.getByLabelText('Search activity log') as HTMLInputElement
+    const input = screen.getByLabelText(/^Search activity log/) as HTMLInputElement
 
     fireEvent.change(input, { target: { value: 'pay' } })
     act(() => {
@@ -236,7 +236,7 @@ describe('ActivityLogClient (UF-03)', () => {
     const { rerender } = render(
       <ActivityLogClient initialData={sampleData} initialFilters={{ search: 'pay' }} />,
     )
-    const input = screen.getByLabelText('Search activity log') as HTMLInputElement
+    const input = screen.getByLabelText(/^Search activity log/) as HTMLInputElement
     rerender(<ActivityLogClient initialData={sampleData} initialFilters={{ search: 'loan' }} />)
     expect(input.value).toBe('loan')
   })

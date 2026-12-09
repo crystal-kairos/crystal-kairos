@@ -25,7 +25,8 @@
     },
     "filters": {
       "search": {
-        "placeholder": "Search name, email, or ID"
+        "placeholder": "Search name, email, or ID",
+        "label": "Search members by name, email, membership number or old membership number"
       },
       "filter": "Filter",
       "gender": {

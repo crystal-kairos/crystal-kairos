@@ -219,7 +219,8 @@ export const PaymentReviewQueueClient = ({
             onChange={(e) => setSearch(e.target.value)}
             placeholder='Search member, receipt or ref…'
             className='pl-9 h-9 text-sm'
-            aria-label='Search receipts'
+            aria-label='Search receipts by member name, email or membership number, receipt number or bank reference'
+            title='Search receipts by member name, email or membership number, receipt number or bank reference'
           />
         </div>
         <Button type='submit' size='sm' className='h-9 shrink-0' disabled={isNavigating}>

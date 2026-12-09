@@ -308,7 +308,8 @@ export function ActivityLogClient({
           <div className='sm:col-span-2 lg:col-span-5 relative'>
             <Search className='absolute left-3 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none' />
             <Input
-              aria-label='Search activity log'
+              aria-label='Search activity log by action, record, staff or member name or email, or correlation ID'
+              title='Search activity log by action, record, staff or member name or email, or correlation ID'
               placeholder='Search action, user or ID…'
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}

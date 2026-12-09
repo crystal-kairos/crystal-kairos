@@ -195,7 +195,8 @@ export const AdminSavingsClient = ({
                 <Search className='w-4 h-4 text-muted-foreground shrink-0' />
                 <Input
                   name='q'
-                  aria-label='Search savings plans'
+                  aria-label='Search savings plans by member name, email or username, or by plan type, then press Enter'
+                  title='Search savings plans by member name, email or username, or by plan type, then press Enter'
                   placeholder='Search member or plan…'
                   defaultValue={search}
                   maxLength={100}

@@ -204,7 +204,8 @@ export function OpenSettlementCaseForm() {
         <div className="space-y-2">
           <div className="flex gap-2">
             <Input
-              aria-label="Search member by name, email or membership number"
+              aria-label="Search for a member by name, email or membership number"
+              title="Search for a member by name, email or membership number"
               placeholder="Search member or ID…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

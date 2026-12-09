@@ -26,6 +26,7 @@ vi.mock('react-i18next', () => ({
       }
       if (key === 'table.filters.download_all') return 'Download CSV'
       if (key === 'table.filters.search.placeholder') return 'Search name, email, or ID'
+      if (key === 'table.filters.search.label') return 'Search members by name, email, membership number or old membership number'
       return key
     },
   }),
@@ -175,7 +176,7 @@ describe('UF-14 admin mobile primitives & members follow-ups', () => {
     ).toBeInTheDocument()
 
     // Changing search clears selection so stale rows outside the filter cannot be exported
-    const searchInput = screen.getByLabelText('Search name, email, or ID')
+    const searchInput = screen.getByLabelText(/^Search members by name/)
     fireEvent.change(searchInput, { target: { value: 'Chuka' } })
 
     expect(

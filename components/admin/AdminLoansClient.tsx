@@ -161,7 +161,8 @@ export const AdminLoansClient = ({
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             name="q"
-            aria-label="Search loans by member"
+            aria-label="Search loans by member name, email or membership number, then press Enter"
+            title="Search loans by member name, email or membership number, then press Enter"
             placeholder="Search member or ID…"
             className="pl-9 h-9 text-sm rounded-lg border-outline-variant/50 focus-visible:ring-primary/20"
             defaultValue={search}

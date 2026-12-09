@@ -423,7 +423,8 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
           <div className='relative w-full lg:w-64 shrink-0'>
             <Search className='w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground' />
             <Input
-              aria-label='Search member name or email'
+              aria-label='Search requests by member name or email, or by request ID'
+              title='Search requests by member name or email, or by request ID'
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder='Search member or email…'

@@ -158,7 +158,8 @@ export const ReversalsClient = ({
       >
         <Input
           placeholder='Search payment or member…'
-          aria-label='Search payments and payouts'
+          aria-label='Search by payment or payout number, or by member name or username'
+          title='Search by payment or payout number, or by member name or username'
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
