@@ -131,6 +131,34 @@ describe('Bank Provider & Verification (Unit Tests)', () => {
       )
     })
 
+    it.each([
+      [401, 'Invalid key', 'BANK_SERVICE_MISCONFIGURED'],
+      [403, 'Forbidden', 'BANK_SERVICE_MISCONFIGURED'],
+      [400, 'Unknown bank code', 'INVALID_BANK_ACCOUNT'],
+      [503, 'Service unavailable', 'BANK_SERVICE_UNAVAILABLE'],
+    ])('maps a Paystack %i response to %s… and logs Paystack’s message without the account number', async (status, message, code) => {
+      process.env.PAYSTACK_SECRET_KEY = 'sk_test_mock_paystack_key'
+      const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: false,
+        status,
+        json: async () => ({ status: false, message }),
+      }) as any
+
+      try {
+        await expect(provider.resolveAccount('058', '0123456789')).rejects.toMatchObject({ code })
+        expect(errorLog).toHaveBeenCalledWith(
+          'Paystack account resolution failed',
+          expect.objectContaining({ status, providerMessage: message, bankCode: '058' }),
+        )
+        const logged = JSON.stringify(errorLog.mock.calls)
+        expect(logged).not.toContain('0123456789')
+        expect(logged).not.toContain('sk_test_mock_paystack_key')
+      } finally {
+        errorLog.mockRestore()
+      }
+    })
+
     it('handles network timeouts cleanly with 504 AppError', async () => {
       process.env.PAYSTACK_SECRET_KEY = 'sk_test_mock_paystack_key'
 
