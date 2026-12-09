@@ -174,3 +174,84 @@ export function formatSavingsProductRatesDisplay(
     })
     .join(' / ')
 }
+
+/** UF-08: short summary of a savings product's terms and rates, for product cards. */
+export interface SavingsRateSummary {
+  /** e.g. "1–12 months" or "3, 6, 12 months"; empty when no term is offered. */
+  termsLabel: string
+  /** e.g. "1%–12%" or "6.5%"; empty when no term is offered. */
+  ratesLabel: string
+  /** termsLabel and ratesLabel joined with " · ", or "No terms available". */
+  text: string
+  /** Offered terms in month order, with plain-number rates (safe to pass to the browser). */
+  terms: Array<{ durationMonths: number; ratePercent: number }>
+}
+
+/** How many terms are listed one by one before a non-contiguous set is shown as a range. */
+const MAX_LISTED_TERMS = 4
+
+/** Formats a percentage with at most two decimals and no trailing zeros: 12 → "12%", 2.5 → "2.5%". */
+export function formatRatePercent(value: Prisma.Decimal | number | string): string {
+  const fixed = new Prisma.Decimal(value).toFixed(2)
+  return `${fixed.replace(/\.?0+$/, '')}%`
+}
+
+/**
+ * Summarises the active term rates of a savings product (UF-08), instead of the long stored
+ * `rates` string:
+ * - three or more consecutive terms → a range: "1–12 months · 1%–12%";
+ * - otherwise up to four terms → the list itself: "3, 6, 12 months · 3%–12%";
+ * - more, non-consecutive terms → "5 terms, 1–12 months · …".
+ * Equal lowest and highest rates are shown once ("6 months · 5%"). Inactive terms are ignored.
+ */
+export function summariseSavingsTermRates(
+  rates: Array<{
+    durationMonths: number
+    ratePercent: Prisma.Decimal | number | string
+    isActive?: boolean
+  }>,
+): SavingsRateSummary {
+  const active = rates
+    .filter((r) => r.isActive !== false)
+    .map((r) => ({ durationMonths: r.durationMonths, rate: new Prisma.Decimal(r.ratePercent) }))
+    .sort((a, b) => a.durationMonths - b.durationMonths)
+
+  // One entry per term: if a term appears twice, the last one given wins.
+  const byMonth = new Map<number, Prisma.Decimal>()
+  for (const r of active) byMonth.set(r.durationMonths, r.rate)
+  const months = [...byMonth.keys()]
+
+  if (months.length === 0) {
+    return { termsLabel: '', ratesLabel: '', text: 'No terms available', terms: [] }
+  }
+
+  const first = months[0]
+  const last = months[months.length - 1]
+  const consecutive = last - first === months.length - 1
+  const unit = (n: number) => (n === 1 ? 'month' : 'months')
+
+  let termsLabel: string
+  if (months.length === 1) {
+    termsLabel = `${first} ${unit(first)}`
+  } else if (consecutive && months.length >= 3) {
+    termsLabel = `${first}–${last} months`
+  } else if (months.length <= MAX_LISTED_TERMS) {
+    termsLabel = `${months.join(', ')} months`
+  } else {
+    termsLabel = `${months.length} terms, ${first}–${last} months`
+  }
+
+  const values = [...byMonth.values()]
+  const min = values.reduce((a, b) => (b.lt(a) ? b : a))
+  const max = values.reduce((a, b) => (b.gt(a) ? b : a))
+  const ratesLabel = min.eq(max)
+    ? formatRatePercent(min)
+    : `${formatRatePercent(min)}–${formatRatePercent(max)}`
+
+  return {
+    termsLabel,
+    ratesLabel,
+    text: `${termsLabel} · ${ratesLabel}`,
+    terms: months.map((m) => ({ durationMonths: m, ratePercent: byMonth.get(m)!.toNumber() })),
+  }
+}

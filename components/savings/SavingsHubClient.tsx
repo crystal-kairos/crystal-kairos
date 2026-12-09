@@ -2,7 +2,6 @@
 
 import {
   Calendar,
-  RefreshCw,
   PlusCircle,
   PiggyBank,
   ArrowRight,
@@ -15,6 +14,8 @@ import Link from 'next/link'
 import { Card } from '../ui/card'
 import { Button } from '../ui/button'
 import { SavingsStatusBadge } from './SavingsStatusBadge'
+import { RateSummary } from './RateSummary'
+import type { SavingsRateSummary } from '@/lib/domain/rate-policy'
 
 interface SavingsPlan {
   id: string
@@ -36,10 +37,10 @@ interface SavingsProduct {
   type: string
   title: string
   description: string
-  rates: string
   badge: string | null
   icon: string
-  termRates: { durationMonths: number; ratePercent: number }[]
+  /** UF-08: built on the server from the product's active term rates. */
+  rateSummary: SavingsRateSummary
 }
 
 interface SavingsHubClientProps {
@@ -110,7 +111,7 @@ export const SavingsHubClient = ({
             <span className='text-[9px] text-muted-foreground uppercase tracking-wider block'>
               Rate (full term)
             </span>
-            <span className='font-bold text-success-green font-mono'>
+            <span className='font-bold text-success font-mono'>
               {plan.ratePercentSnapshot}%
             </span>
           </div>
@@ -260,7 +261,7 @@ export const SavingsHubClient = ({
         <h3 className='font-bold text-sm text-primary uppercase tracking-wide'>
           Available Savings Products
         </h3>
-        <div className='grid grid-cols-1 md:grid-cols-3 gap-6'>
+        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-6'>
           {availableProducts.length === 0 ? (
             <div className='col-span-full border border-dashed border-outline-variant/30 rounded-lg py-12 text-center text-xs text-muted-foreground font-medium bg-surface-container-lowest'>
               No savings packages are currently available. Check back later.
@@ -290,29 +291,12 @@ export const SavingsHubClient = ({
                       {p.description}
                     </p>
 
-                    <div className='flex flex-col gap-1.5 mt-4 pt-3 border-t border-outline-variant/20 text-xs'>
-                      <div className='flex justify-between'>
-                        <span className='text-muted-foreground'>
-                          Interest rate:
-                        </span>
-                        <span className='font-bold text-success-green'>
-                          {p.rates}
-                        </span>
-                      </div>
-                      <div className='flex justify-between'>
-                        <span className='text-muted-foreground'>
-                          Term Options:
-                        </span>
-                        <span className='font-semibold text-primary text-right'>
-                          {p.termRates.length > 0
-                            ? p.termRates.map((t) => t.durationMonths).join(', ') + ' months'
-                            : 'None available'}
-                        </span>
-                      </div>
-                      <p className='text-[10px] text-muted-foreground leading-normal'>
-                        Rates are simple interest for the whole term. Your rate is fixed when you
-                        subscribe.
-                      </p>
+                    <div className='mt-4 pt-3 border-t border-outline-variant/20'>
+                      <RateSummary
+                        summary={p.rateSummary}
+                        productTitle={p.title}
+                        audience='member'
+                      />
                     </div>
                   </div>
 
@@ -334,8 +318,8 @@ export const SavingsHubClient = ({
         </div>
       </section>
 
-      <div className='bg-success-green/10 border border-success-green/20 rounded-xl p-4 flex items-start gap-2.5 mt-4'>
-        <ShieldCheck className='w-5 h-5 text-success-green shrink-0 mt-0.5' />
+      <div className='bg-success/10 border border-success/20 rounded-xl p-4 flex items-start gap-2.5 mt-4'>
+        <ShieldCheck className='w-5 h-5 text-success shrink-0 mt-0.5' />
         <div>
           <h4 className='text-xs font-bold text-primary'>
             Secure Cooperative Trust

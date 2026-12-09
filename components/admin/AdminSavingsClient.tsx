@@ -18,20 +18,30 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { RateSummary } from '@/components/savings/RateSummary'
+import type { SavingsRateSummary } from '@/lib/domain/rate-policy'
+import { useState, useTransition } from 'react'
 import {
   MoreHorizontal,
   Plus,
   Search,
-  Check,
-  X,
-  Edit,
+  Power,
+  PowerOff,
+  Pencil,
   Eye,
-  ShieldCheck,
-  Lock,
   PiggyBank,
-  RefreshCw,
 } from 'lucide-react'
 import Link from 'next/link'
 import { toggleSavingsProductStatusAction } from '@/models/admin/savingsActions'
@@ -44,12 +54,11 @@ interface SavingsProduct {
   type: string
   title: string
   description: string
-  rates: string
   badge: string | null
   icon: string
   isActive: boolean
-  createdAt: Date
-  createdByUser: { name: string; email: string }
+  /** UF-08: built on the server from the product's active term rates. */
+  rateSummary: SavingsRateSummary
 }
 
 interface UserSavings {
@@ -106,14 +115,20 @@ export const AdminSavingsClient = ({
   const router = useRouter()
   const filteredUserSavings = userSavings
 
-  const handleToggleProduct = async (id: string, isActive: boolean) => {
-    toast.promise(toggleSavingsProductStatusAction(id, isActive), {
-      loading: isActive ? 'Activating product...' : 'Deactivating product...',
-      success: () => {
+  // UF-08: deactivation is confirmed first; activation is harmless and runs at once.
+  const [confirmDeactivate, setConfirmDeactivate] = useState<SavingsProduct | null>(null)
+  const [isToggling, startToggle] = useTransition()
+
+  const handleToggleProduct = (product: SavingsProduct, isActive: boolean) => {
+    startToggle(async () => {
+      const res = await toggleSavingsProductStatusAction(product.id, isActive)
+      if (res.success) {
+        toast.success(`${product.title} is now ${isActive ? 'active' : 'inactive'}`)
+        setConfirmDeactivate(null)
         router.refresh()
-        return `Product successfully ${isActive ? 'activated' : 'deactivated'}`
-      },
-      error: 'Failed to update product status',
+      } else {
+        toast.error(res.error ?? 'Could not update the product')
+      }
     })
   }
 
@@ -234,7 +249,7 @@ export const AdminSavingsClient = ({
                         <TableCell className='font-mono font-semibold'>
                           {formatCurrency(savings.currentBalance)}
                         </TableCell>
-                        <TableCell className='font-mono text-success-green'>
+                        <TableCell className='font-mono text-success'>
                           {savings.ratePercentSnapshot}% / {savings.durationMonths} mo
                         </TableCell>
                         <TableCell>
@@ -290,89 +305,79 @@ export const AdminSavingsClient = ({
                 products.map((product) => (
                   <Card
                     key={product.id}
-                    className='bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/20 p-5 flex flex-col justify-between hover:shadow-md transition-all'
+                    className='bg-surface-container-lowest rounded-xl shadow-sm border border-outline-variant/20 p-5 flex flex-col gap-4 hover:shadow-md transition-all'
                   >
-                    <div>
-                      <div className='flex justify-between items-start mb-3'>
-                        <div className='w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0'>
-                          {getIcon(product.icon)}
-                        </div>
-                        <div className='flex items-center gap-2'>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${product.isActive ? 'bg-success-green/10 text-success-green' : 'bg-outline-variant/20 text-muted-foreground'}`}
-                          >
-                            {product.isActive ? 'Active' : 'Inactive'}
-                          </span>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant='ghost'
-                                size='icon'
-                                className='h-8 w-8 text-muted-foreground hover:text-primary'
-                              >
-                                <MoreHorizontal className='w-4 h-4' />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align='end' className='w-40'>
-                              <DropdownMenuItem
-                                asChild
-                                className='cursor-pointer'
-                              >
-                                <Link
-                                  href={`/admin/savings/${product.id}/edit`}
-                                >
-                                  <Edit className='w-4 h-4 mr-2' /> Edit
-                                </Link>
-                              </DropdownMenuItem>
-                              {product.isActive ? (
-                                <DropdownMenuItem
-                                  className='cursor-pointer text-error focus:text-error'
-                                  onClick={() =>
-                                    handleToggleProduct(product.id, false)
-                                  }
-                                >
-                                  <X className='w-4 h-4 mr-2' /> Deactivate
-                                </DropdownMenuItem>
-                              ) : (
-                                <DropdownMenuItem
-                                  className='cursor-pointer text-success-green focus:text-success-green'
-                                  onClick={() =>
-                                    handleToggleProduct(product.id, true)
-                                  }
-                                >
-                                  <Check className='w-4 h-4 mr-2' /> Activate
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
+                    <div className='flex justify-between items-start gap-3'>
+                      <div className='w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0'>
+                        {getIcon(product.icon)}
                       </div>
+                      <div className='flex items-center gap-1'>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${product.isActive ? 'bg-success/10 text-success' : 'bg-outline-variant/20 text-muted-foreground'}`}
+                        >
+                          {product.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                        <DropdownMenu modal={false}>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant='ghost'
+                              size='icon'
+                              className='h-9 w-9 text-muted-foreground hover:text-primary'
+                              aria-label={`Actions for ${product.title}`}
+                            >
+                              <MoreHorizontal className='w-4 h-4' />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align='end' className='w-48 min-w-48 rounded-xl p-1'>
+                            <DropdownMenuItem asChild className='px-3 py-2'>
+                              <Link href={`/admin/savings/${product.id}/edit`}>
+                                <Pencil /> Edit
+                              </Link>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            {product.isActive ? (
+                              <DropdownMenuItem
+                                variant='destructive'
+                                className='px-3 py-2'
+                                disabled={isToggling}
+                                onSelect={() => setConfirmDeactivate(product)}
+                              >
+                                <PowerOff /> Deactivate…
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem
+                                className='px-3 py-2 text-success'
+                                disabled={isToggling}
+                                onSelect={() => handleToggleProduct(product, true)}
+                              >
+                                <Power className='text-success' /> Activate
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
 
-                      <h4 className='font-bold text-primary text-lg'>
-                        {product.title}
-                      </h4>
-                      <p className='text-muted-foreground text-xs mt-1 leading-relaxed'>
+                    <div>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <h4 className='font-bold text-primary text-lg leading-snug'>
+                          {product.title}
+                        </h4>
+                        <span className='px-2 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-wider'>
+                          {product.type}
+                        </span>
+                      </div>
+                      <p className='text-muted-foreground text-xs mt-1 leading-relaxed line-clamp-3'>
                         {product.description}
                       </p>
+                    </div>
 
-                      <div className='flex flex-col gap-1.5 mt-4 text-xs bg-surface-container/50 p-3 rounded-lg border border-outline-variant/20'>
-                        <div className='flex justify-between'>
-                          <span className='text-muted-foreground font-medium'>
-                            Type
-                          </span>
-                          <span className='font-bold text-primary'>
-                            {product.type}
-                          </span>
-                        </div>
-                        <div className='flex justify-between'>
-                          <span className='text-muted-foreground font-medium'>
-                            Rates
-                          </span>
-                          <span className='font-bold text-success-green'>
-                            {product.rates}
-                          </span>
-                        </div>
-                      </div>
+                    <div className='mt-auto bg-surface-container/50 p-3 rounded-lg border border-outline-variant/20'>
+                      <RateSummary
+                        summary={product.rateSummary}
+                        productTitle={product.title}
+                        audience='staff'
+                      />
                     </div>
                   </Card>
                 ))
@@ -381,6 +386,40 @@ export const AdminSavingsClient = ({
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog
+        open={confirmDeactivate !== null}
+        onOpenChange={(open) => {
+          if (!open && !isToggling) setConfirmDeactivate(null)
+        }}
+      >
+        <DialogContent showCloseButton={!isToggling}>
+          <DialogHeader>
+            <DialogTitle className='text-primary pr-8'>
+              Deactivate {confirmDeactivate?.title}?
+            </DialogTitle>
+            <DialogDescription>
+              Members will no longer be able to subscribe to this product. Existing plans are not
+              affected: they keep their rate and term, and deposits and withdrawals continue as
+              normal. You can activate the product again at any time.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant='outline' disabled={isToggling}>
+                Keep active
+              </Button>
+            </DialogClose>
+            <Button
+              variant='destructive'
+              disabled={isToggling}
+              onClick={() => confirmDeactivate && handleToggleProduct(confirmDeactivate, false)}
+            >
+              {isToggling ? 'Deactivating…' : 'Deactivate product'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
