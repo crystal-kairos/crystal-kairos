@@ -67,7 +67,7 @@ export const AdminEAjoClient = ({ groups }: AdminEAjoClientProps) => {
   const totalPending = groups.filter((g) => g.status === 'PENDING').length
 
   return (
-    <div className="flex flex-col gap-6 max-w-6xl mx-auto py-6">
+    <div className="flex flex-col gap-6 max-w-6xl mx-auto py-2 sm:py-6">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -85,20 +85,20 @@ export const AdminEAjoClient = ({ groups }: AdminEAjoClientProps) => {
       </div>
 
       {/* Summary stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {[
           { label: 'Total Groups', value: groups.length, icon: Users },
           { label: 'Active', value: totalActive, icon: TrendingUp },
           { label: 'Accepting Applications', value: totalPending, icon: Clock },
         ].map(({ label, value, icon: Icon }) => (
           <Card key={label} className="bg-surface-container shadow-none border-0 rounded-xl">
-            <CardContent className="p-4 flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
-                <Icon className="w-5 h-5" />
+            <CardContent className="p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+              <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary shrink-0">
+                <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <p className="text-xl font-bold text-primary font-mono">{value}</p>
-                <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">{label}</p>
+              <div className="min-w-0">
+                <p className="text-lg sm:text-xl font-bold text-primary font-mono leading-tight">{value}</p>
+                <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold leading-tight mt-0.5">{label}</p>
               </div>
             </CardContent>
           </Card>

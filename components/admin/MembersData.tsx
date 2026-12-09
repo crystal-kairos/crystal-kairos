@@ -15,6 +15,10 @@ import { useTranslation } from 'react-i18next'
 import { RowSelectionState, SortingState } from '@tanstack/react-table'
 import MembersFilterUI from './MembersFilterUI'
 import { Button } from '../ui/button'
+import { Checkbox } from '../ui/checkbox'
+import StatusChip from '../molecules/StatusChip'
+import { MembershipNumber } from '../members/MembershipNumber'
+import { formatDate } from '@/lib/domain/format-date'
 import Link from 'next/link'
 import { UserPlus } from 'lucide-react'
 import { format } from 'date-fns'
@@ -120,26 +124,31 @@ const MembersData = ({
 
   const handleSearchChange = useCallback((value: string) => {
     setSearchInput(value)
+    setRowSelection({})
     setPage(1)
   }, [])
 
   const handleStatusChange = useCallback((value: MembershipStatus | null) => {
     setStatus(value)
+    setRowSelection({})
     setPage(1)
   }, [])
 
   const handleGenderChange = useCallback((value: Gender | null) => {
     setGender(value)
+    setRowSelection({})
     setPage(1)
   }, [])
 
   const handleCreatedFromChange = useCallback((value: Date | undefined) => {
     setCreatedFrom(value)
+    setRowSelection({})
     setPage(1)
   }, [])
 
   const handleCreatedToChange = useCallback((value: Date | undefined) => {
     setCreatedTo(value)
+    setRowSelection({})
     setPage(1)
   }, [])
 
@@ -257,6 +266,13 @@ const MembersData = ({
         return
       }
 
+      const truncated = response.headers.get('X-Export-Truncated') === 'true'
+      const rawLimit = Number(response.headers.get('X-Export-Limit'))
+      const limitLabel =
+        Number.isFinite(rawLimit) && rawLimit > 0
+          ? rawLimit.toLocaleString()
+          : '50,000'
+
       const blob = await response.blob()
       const filename = parseFilenameFromDisposition(
         response.headers.get('Content-Disposition'),
@@ -270,6 +286,12 @@ const MembersData = ({
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(url)
+
+      if (truncated) {
+        toast.warning(
+          `Export stopped at ${limitLabel} members. Narrow your filters and export in smaller batches to download the rest.`,
+        )
+      }
     } catch {
       toast.error('Failed to download members CSV.')
     } finally {
@@ -321,6 +343,54 @@ const MembersData = ({
         getRowId={(row) => row.id}
         rowSelection={rowSelection}
         onRowSelectionChange={setRowSelection}
+        renderMobileRow={({ original: member, isSelected, toggleSelected }) => (
+          <div
+            className='rounded-lg border bg-surface-container-lowest p-3.5 space-y-2.5'
+            data-state={isSelected ? 'selected' : undefined}
+          >
+            <div className='flex items-start justify-between gap-2'>
+              <div className='flex items-start gap-2.5 min-w-0'>
+                <Checkbox
+                  checked={isSelected}
+                  onCheckedChange={(value) => toggleSelected(!!value)}
+                  aria-label={`Select ${member.name}`}
+                  className='mt-0.5'
+                />
+                <div className='min-w-0'>
+                  <p className='font-semibold text-sm text-foreground truncate'>
+                    {member.name}
+                  </p>
+                  <p className='text-xs text-muted-foreground truncate'>
+                    {member.email}
+                  </p>
+                </div>
+              </div>
+              <div className='shrink-0'>
+                <StatusChip status={member.status} />
+              </div>
+            </div>
+
+            <div className='flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground pl-7'>
+              <div className='min-w-0'>
+                <MembershipNumber
+                  number={member.membershipNumber}
+                  legacyNumber={member.legacyMembershipNumber}
+                  showLegacy
+                  fallback='—'
+                />
+                <div className='mt-0.5'>
+                  {member.phone !== 'N/A' ? `${member.phone} · ` : ''}
+                  Joined {formatDate(member.createdAt)}
+                </div>
+              </div>
+              <Button size='sm' className='h-8 rounded-sm text-on-primary shrink-0' asChild>
+                <Link href={`/admin/members/${member.id}`}>
+                  {t('buttons.view')}
+                </Link>
+              </Button>
+            </div>
+          </div>
+        )}
         filterUI={
           <MembersFilterUI
             search={searchInput}

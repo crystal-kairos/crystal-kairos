@@ -10,12 +10,14 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import {
   activateEAjoGroupAction,
   approveEAjoMemberAction,
@@ -248,9 +250,9 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
       )}
 
       {/* Slot terms */}
-      <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-6 flex flex-col gap-3'>
+      <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 sm:p-6 flex flex-col gap-3'>
         <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Slots</h2>
-        <div className='overflow-x-auto'>
+        <ScrollableTable>
           <table className='w-full text-xs'>
             <thead className='text-muted-foreground text-left'>
               <tr>
@@ -283,16 +285,16 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
               })}
             </tbody>
           </table>
-        </div>
+        </ScrollableTable>
       </section>
 
       {/* Participants & payouts */}
-      <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-6 flex flex-col gap-3'>
+      <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 sm:p-6 flex flex-col gap-3'>
         <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Participants and payouts</h2>
         {participants.length === 0 ? (
           <p className='text-xs text-muted-foreground'>No applications yet.</p>
         ) : (
-          <div className='overflow-x-auto'>
+          <ScrollableTable>
             <table className='w-full text-xs'>
               <thead className='text-muted-foreground text-left'>
                 <tr>
@@ -424,13 +426,13 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollableTable>
         )}
       </section>
 
       {/* Pending contribution receipts */}
       {group.status !== 'PENDING' && (
-        <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-6 flex flex-col gap-3'>
+        <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 sm:p-6 flex flex-col gap-3'>
           <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Contribution receipts awaiting review</h2>
           <p className='text-xs text-muted-foreground'>
             A receipt is the member’s claim. Check it against the bank statement before confirming; the value date is the day the
@@ -439,69 +441,71 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
           {pendingContributions.length === 0 ? (
             <p className='text-xs text-muted-foreground'>Nothing to review.</p>
           ) : (
-            <table className='w-full text-xs'>
-              <thead className='text-muted-foreground text-left'>
-                <tr>
-                  <th className='py-2 pr-3'>Receipt</th>
-                  <th className='py-2 pr-3'>Member</th>
-                  <th className='py-2 pr-3'>Months</th>
-                  <th className='py-2 pr-3'>Amount</th>
-                  <th className='py-2 pr-3'>Paid on</th>
-                  <th className='py-2 pr-3'>Bank ref.</th>
-                  <th className='py-2 pr-3 text-right'>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pendingContributions.map((s) => (
-                  <tr key={s.id} className='border-t border-outline-variant/15'>
-                    <td className='py-2 pr-3 font-mono'>
-                      {s.receiptFileId ? (
-                        <a className='underline text-primary' href={`/api/files/${s.receiptFileId}`} target='_blank' rel='noreferrer'>
-                          {s.submissionNumber}
-                        </a>
-                      ) : (
-                        s.submissionNumber
-                      )}
-                    </td>
-                    <td className='py-2 pr-3'>{s.memberName}</td>
-                    <td className='py-2 pr-3'>{s.months.join(', ')}</td>
-                    <td className='py-2 pr-3 font-mono'>{naira(s.claimedAmount)}</td>
-                    <td className='py-2 pr-3'>{s.paidOn}</td>
-                    <td className='py-2 pr-3'>{s.bankReference ?? '—'}</td>
-                    <td className='py-2 pr-3'>
-                      {canReview && (
-                        <div className='flex justify-end gap-1.5'>
-                          <Button
-                            size='sm'
-                            disabled={isPending}
-                            onClick={() =>
-                              open({ kind: 'confirm-receipt', submissionId: s.id, number: s.submissionNumber, paidOn: s.paidOn, amount: s.claimedAmount })
-                            }
-                          >
-                            Confirm
-                          </Button>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            disabled={isPending}
-                            onClick={() => open({ kind: 'reject-receipt', submissionId: s.id, number: s.submissionNumber })}
-                          >
-                            Reject
-                          </Button>
-                        </div>
-                      )}
-                    </td>
+            <ScrollableTable>
+              <table className='w-full text-xs'>
+                <thead className='text-muted-foreground text-left'>
+                  <tr>
+                    <th className='py-2 pr-3'>Receipt</th>
+                    <th className='py-2 pr-3'>Member</th>
+                    <th className='py-2 pr-3'>Months</th>
+                    <th className='py-2 pr-3'>Amount</th>
+                    <th className='py-2 pr-3'>Paid on</th>
+                    <th className='py-2 pr-3'>Bank ref.</th>
+                    <th className='py-2 pr-3 text-right'>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {pendingContributions.map((s) => (
+                    <tr key={s.id} className='border-t border-outline-variant/15'>
+                      <td className='py-2 pr-3 font-mono'>
+                        {s.receiptFileId ? (
+                          <a className='underline text-primary' href={`/api/files/${s.receiptFileId}`} target='_blank' rel='noreferrer'>
+                            {s.submissionNumber}
+                          </a>
+                        ) : (
+                          s.submissionNumber
+                        )}
+                      </td>
+                      <td className='py-2 pr-3'>{s.memberName}</td>
+                      <td className='py-2 pr-3'>{s.months.join(', ')}</td>
+                      <td className='py-2 pr-3 font-mono'>{naira(s.claimedAmount)}</td>
+                      <td className='py-2 pr-3 whitespace-nowrap'>{s.paidOn}</td>
+                      <td className='py-2 pr-3'>{s.bankReference ?? '—'}</td>
+                      <td className='py-2 pr-3'>
+                        {canReview && (
+                          <div className='flex justify-end gap-1.5'>
+                            <Button
+                              size='sm'
+                              disabled={isPending}
+                              onClick={() =>
+                                open({ kind: 'confirm-receipt', submissionId: s.id, number: s.submissionNumber, paidOn: s.paidOn, amount: s.claimedAmount })
+                              }
+                            >
+                              Confirm
+                            </Button>
+                            <Button
+                              size='sm'
+                              variant='outline'
+                              disabled={isPending}
+                              onClick={() => open({ kind: 'reject-receipt', submissionId: s.id, number: s.submissionNumber })}
+                            >
+                              Reject
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </ScrollableTable>
           )}
         </section>
       )}
 
       {/* Funding requirement */}
       {group.startDate && activeParticipants.length > 0 && (
-        <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-6 flex flex-col gap-3'>
+        <section className='bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 sm:p-6 flex flex-col gap-3'>
           <div className='flex flex-col md:flex-row md:items-end justify-between gap-3'>
             <div>
               <h2 className='text-sm font-bold text-primary uppercase tracking-wide'>Monthly funding requirement</h2>
@@ -512,77 +516,81 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
             </div>
             <div className='flex flex-col gap-1'>
               <Label htmlFor='cash' className='text-xs'>Cash balance available (₦)</Label>
-              <Input id='cash' type='number' min='0' value={cashBalance} onChange={(e) => setCashBalance(e.target.value)} className='h-9 w-48 font-mono' />
+              <Input id='cash' type='number' min='0' value={cashBalance} onChange={(e) => setCashBalance(e.target.value)} className='h-9 w-full sm:w-48 font-mono' />
             </div>
           </div>
-          <table className='w-full text-xs'>
-            <thead className='text-muted-foreground text-left'>
-              <tr>
-                <th className='py-2 pr-3'>Month</th>
-                <th className='py-2 pr-3'>Due</th>
-                <th className='py-2 pr-3'>Payouts</th>
-                <th className='py-2 pr-3'>Payouts due</th>
-                <th className='py-2 pr-3'>Expected contributions</th>
-                <th className='py-2 pr-3'>Confirmed</th>
-                <th className='py-2 pr-3'>Requirement</th>
-              </tr>
-            </thead>
-            <tbody>
-              {funding.map((f) => {
-                const short = hasCash && f.fundingRequirement > cash
-                return (
-                  <tr key={f.month} className={`border-t border-outline-variant/15 ${short ? 'bg-error-container/10' : ''}`}>
-                    <td className='py-2 pr-3 font-mono'>{f.month}</td>
-                    <td className='py-2 pr-3'>{f.dueDate}</td>
-                    <td className='py-2 pr-3'>{f.payoutCount}</td>
-                    <td className='py-2 pr-3 font-mono'>{naira(f.payoutsDue)}</td>
-                    <td className='py-2 pr-3 font-mono'>{naira(f.expectedContributions)}</td>
-                    <td className='py-2 pr-3 font-mono'>{naira(f.confirmedContributions)}</td>
-                    <td className={`py-2 pr-3 font-mono font-semibold ${short ? 'text-error' : ''}`}>
-                      {naira(f.fundingRequirement)}
-                      {short && <span className='ml-1 font-sans'>exceeds cash</span>}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <ScrollableTable>
+            <table className='w-full text-xs'>
+              <thead className='text-muted-foreground text-left'>
+                <tr>
+                  <th className='py-2 pr-3'>Month</th>
+                  <th className='py-2 pr-3'>Due</th>
+                  <th className='py-2 pr-3'>Payouts</th>
+                  <th className='py-2 pr-3'>Payouts due</th>
+                  <th className='py-2 pr-3'>Expected contributions</th>
+                  <th className='py-2 pr-3'>Confirmed</th>
+                  <th className='py-2 pr-3'>Requirement</th>
+                </tr>
+              </thead>
+              <tbody>
+                {funding.map((f) => {
+                  const short = hasCash && f.fundingRequirement > cash
+                  return (
+                    <tr key={f.month} className={`border-t border-outline-variant/15 ${short ? 'bg-error-container/10' : ''}`}>
+                      <td className='py-2 pr-3 font-mono'>{f.month}</td>
+                      <td className='py-2 pr-3 whitespace-nowrap'>{f.dueDate}</td>
+                      <td className='py-2 pr-3'>{f.payoutCount}</td>
+                      <td className='py-2 pr-3 font-mono whitespace-nowrap'>{naira(f.payoutsDue)}</td>
+                      <td className='py-2 pr-3 font-mono whitespace-nowrap'>{naira(f.expectedContributions)}</td>
+                      <td className='py-2 pr-3 font-mono whitespace-nowrap'>{naira(f.confirmedContributions)}</td>
+                      <td className={`py-2 pr-3 font-mono font-semibold whitespace-nowrap ${short ? 'text-error' : ''}`}>
+                        {naira(f.fundingRequirement)}
+                        {short && <span className='ml-1 font-sans'>exceeds cash</span>}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </ScrollableTable>
         </section>
       )}
 
       <Dialog open={feesBlock !== null} onOpenChange={(o) => !o && !isPending && setFeesBlock(null)}>
-        <DialogContent>
+        <DialogContent mobileSheet className='sm:max-w-md'>
           {feesBlock && (
             <>
               <DialogHeader>
                 <DialogTitle>Late fees must be paid first</DialogTitle>
                 <DialogDescription>{feesBlock.message}</DialogDescription>
               </DialogHeader>
-              <div className='text-xs flex flex-col gap-1.5'>
-                <div className='flex justify-between'>
-                  <span className='text-muted-foreground'>Contributions paid</span>
-                  <span className='font-mono'>{naira(feesBlock.participant.confirmed)}</span>
+              <DialogBody>
+                <div className='text-xs flex flex-col gap-1.5'>
+                  <div className='flex justify-between'>
+                    <span className='text-muted-foreground'>Contributions paid</span>
+                    <span className='font-mono'>{naira(feesBlock.participant.confirmed)}</span>
+                  </div>
+                  <div className='flex justify-between'>
+                    <span className='text-muted-foreground'>Late fees owed</span>
+                    <span className='font-mono text-error'>−{naira(feesBlock.participant.penaltyOutstanding)}</span>
+                  </div>
+                  <div className='flex justify-between border-t border-dashed border-outline-variant/30 pt-1.5 font-semibold'>
+                    <span>Refund to wallet if deducted</span>
+                    <span className='font-mono'>
+                      {naira(Math.max(0, feesBlock.participant.confirmed - feesBlock.participant.penaltyOutstanding))}
+                    </span>
+                  </div>
+                  <p className='text-muted-foreground mt-1'>
+                    Deduct the late fees from {feesBlock.participant.name}’s contributions, refund the rest to their wallet and
+                    cancel? This cannot be undone.
+                  </p>
                 </div>
-                <div className='flex justify-between'>
-                  <span className='text-muted-foreground'>Late fees owed</span>
-                  <span className='font-mono text-error'>−{naira(feesBlock.participant.penaltyOutstanding)}</span>
-                </div>
-                <div className='flex justify-between border-t border-dashed border-outline-variant/30 pt-1.5 font-semibold'>
-                  <span>Refund to wallet if deducted</span>
-                  <span className='font-mono'>
-                    {naira(Math.max(0, feesBlock.participant.confirmed - feesBlock.participant.penaltyOutstanding))}
-                  </span>
-                </div>
-                <p className='text-muted-foreground mt-1'>
-                  Deduct the late fees from {feesBlock.participant.name}’s contributions, refund the rest to their wallet and
-                  cancel? This cannot be undone.
-                </p>
-              </div>
-              {error && (
-                <div className='bg-error-container/10 border border-error-container/30 text-error p-2 rounded text-xs flex gap-2'>
-                  <AlertCircle className='w-4 h-4 shrink-0' /> {error}
-                </div>
-              )}
+                {error && (
+                  <div className='bg-error-container/10 border border-error-container/30 text-error p-2 rounded text-xs flex gap-2'>
+                    <AlertCircle className='w-4 h-4 shrink-0' /> {error}
+                  </div>
+                )}
+              </DialogBody>
               <DialogFooter>
                 <Button variant='outline' disabled={isPending} onClick={() => setFeesBlock(null)}>
                   Close
@@ -616,7 +624,7 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
       </Dialog>
 
       <Dialog open={dialog !== null} onOpenChange={(o) => !o && !isPending && setDialog(null)}>
-        <DialogContent>
+        <DialogContent mobileSheet className='sm:max-w-md'>
           {dialog && (
             <>
               <DialogHeader>
@@ -644,45 +652,47 @@ export const AdminEAjoGroupDetailClient = ({ data }: { data: Dashboard }) => {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className='flex flex-col gap-3'>
-                {(dialog.kind === 'activate' || dialog.kind === 'paid' || dialog.kind === 'confirm-receipt') && (
-                  <div className='flex flex-col gap-1'>
-                    <Label htmlFor='dlg-date' className='text-xs'>
-                      {dialog.kind === 'activate' ? 'Start date (month 1 due date)' : 'Value date'}
-                    </Label>
-                    <Input id='dlg-date' type='date' value={dateValue} onChange={(e) => setDateValue(e.target.value)} />
-                  </div>
-                )}
-                {dialog.kind === 'paid' && (
-                  <>
+              <DialogBody>
+                <div className='flex flex-col gap-3'>
+                  {(dialog.kind === 'activate' || dialog.kind === 'paid' || dialog.kind === 'confirm-receipt') && (
                     <div className='flex flex-col gap-1'>
-                      <Label htmlFor='dlg-ref' className='text-xs'>Bank transfer reference</Label>
-                      <Input id='dlg-ref' value={reference} onChange={(e) => setReference(e.target.value)} />
+                      <Label htmlFor='dlg-date' className='text-xs'>
+                        {dialog.kind === 'activate' ? 'Start date (month 1 due date)' : 'Value date'}
+                      </Label>
+                      <Input id='dlg-date' type='date' value={dateValue} onChange={(e) => setDateValue(e.target.value)} />
                     </div>
+                  )}
+                  {dialog.kind === 'paid' && (
+                    <>
+                      <div className='flex flex-col gap-1'>
+                        <Label htmlFor='dlg-ref' className='text-xs'>Bank transfer reference</Label>
+                        <Input id='dlg-ref' value={reference} onChange={(e) => setReference(e.target.value)} />
+                      </div>
+                      <div className='flex flex-col gap-1'>
+                        <Label htmlFor='dlg-ev' className='text-xs'>Transfer evidence (image or PDF)</Label>
+                        <Input id='dlg-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
+                      </div>
+                    </>
+                  )}
+                  {['reject-app', 'cancel', 'hold', 'reject-receipt'].includes(dialog.kind) && (
                     <div className='flex flex-col gap-1'>
-                      <Label htmlFor='dlg-ev' className='text-xs'>Transfer evidence (image or PDF)</Label>
-                      <Input id='dlg-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
+                      <Label htmlFor='dlg-reason' className='text-xs'>Reason</Label>
+                      <Textarea id='dlg-reason' value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
                     </div>
-                  </>
-                )}
-                {['reject-app', 'cancel', 'hold', 'reject-receipt'].includes(dialog.kind) && (
-                  <div className='flex flex-col gap-1'>
-                    <Label htmlFor='dlg-reason' className='text-xs'>Reason</Label>
-                    <Textarea id='dlg-reason' value={reason} onChange={(e) => setReason(e.target.value)} rows={3} />
-                  </div>
-                )}
-                {dialog.kind === 'confirm-receipt' && dateValue !== (dialog.paidOn ?? '') && (
-                  <div className='flex flex-col gap-1'>
-                    <Label htmlFor='dlg-vreason' className='text-xs'>Reason for changing the value date</Label>
-                    <Textarea id='dlg-vreason' value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
-                  </div>
-                )}
-                {error && (
-                  <div className='bg-error-container/10 border border-error-container/30 text-error p-2 rounded text-xs flex gap-2'>
-                    <AlertCircle className='w-4 h-4 shrink-0' /> {error}
-                  </div>
-                )}
-              </div>
+                  )}
+                  {dialog.kind === 'confirm-receipt' && dateValue !== (dialog.paidOn ?? '') && (
+                    <div className='flex flex-col gap-1'>
+                      <Label htmlFor='dlg-vreason' className='text-xs'>Reason for changing the value date</Label>
+                      <Textarea id='dlg-vreason' value={reason} onChange={(e) => setReason(e.target.value)} rows={2} />
+                    </div>
+                  )}
+                  {error && (
+                    <div className='bg-error-container/10 border border-error-container/30 text-error p-2 rounded text-xs flex gap-2'>
+                      <AlertCircle className='w-4 h-4 shrink-0' /> {error}
+                    </div>
+                  )}
+                </div>
+              </DialogBody>
 
               <DialogFooter>
                 <Button variant='outline' disabled={isPending} onClick={() => setDialog(null)}>

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, SendHorizontal } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { formatCurrency } from '@/lib/formatter'
 import type { MoneyOutItem } from '@/lib/services/money-out-queue.service'
 
@@ -50,57 +51,105 @@ export const MoneyOutQueueClient = ({
     {items.length === 0 ? (
       <Card className='p-10 text-center text-sm text-muted-foreground border-dashed'>Nothing is waiting to be paid out.</Card>
     ) : (
-      <div className='overflow-x-auto rounded-md border border-outline-variant/20'>
-        <table className='w-full text-xs'>
-          <thead className='bg-surface-container text-muted-foreground'>
-            <tr>
-              <th className='text-left p-2'>Kind</th>
-              <th className='text-left p-2'>Member</th>
-              <th className='text-right p-2'>Amount</th>
-              <th className='text-left p-2'>Pay to</th>
-              <th className='text-left p-2'>Stage</th>
-              <th className='text-left p-2'>Approved by</th>
-              <th className='p-2' />
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((i) => (
-              <tr key={i.key} className='border-t border-outline-variant/10 align-top'>
-                <td className='p-2'>
-                  <span className='font-semibold'>{i.kindLabel}</span>
-                  {i.reference ? <span className='block font-mono text-muted-foreground'>{i.reference}</span> : null}
-                </td>
-                <td className='p-2'>
-                  {i.member.name}
-                  {i.member.membershipNumber ? (
-                    <span className='block font-mono text-muted-foreground'>{i.member.membershipNumber}</span>
+      <>
+        <div className='md:hidden space-y-2.5'>
+          {items.map((i) => (
+            <Card key={i.key} className='p-3.5 space-y-2 text-xs'>
+              <div className='flex items-start justify-between gap-2'>
+                <div className='min-w-0'>
+                  <p className='font-semibold text-sm text-primary truncate'>{i.member.name}</p>
+                  <p className='text-muted-foreground'>
+                    <span className='font-semibold text-foreground'>{i.kindLabel}</span>
+                    {i.reference ? <span className='font-mono'> · {i.reference}</span> : null}
+                  </p>
+                </div>
+                <span className='font-mono font-bold text-sm text-primary shrink-0'>
+                  {formatCurrency(i.amount)}
+                </span>
+              </div>
+
+              <div className='text-muted-foreground space-y-0.5'>
+                {i.account ? (
+                  <p>
+                    {i.account.bankName} · <span className='font-mono text-foreground'>{i.account.accountNumber}</span>
+                    <span className='block truncate'>{i.account.accountName}</span>
+                  </p>
+                ) : (
+                  <p className='text-error'>No bank account on file</p>
+                )}
+              </div>
+
+              <div className='flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-outline-variant/15'>
+                <div>
+                  <span className='font-medium text-foreground'>{STAGE_LABEL[i.stage]}</span>
+                  {i.approvedByName ? (
+                    <span className='block text-[11px] text-muted-foreground'>Approved by {i.approvedByName}</span>
                   ) : null}
-                </td>
-                <td className='p-2 text-right font-mono font-semibold'>{formatCurrency(i.amount)}</td>
-                <td className='p-2'>
-                  {i.account ? (
-                    <>
-                      {i.account.bankName} · <span className='font-mono'>{i.account.accountNumber}</span>
-                      <span className='block text-muted-foreground'>{i.account.accountName}</span>
-                    </>
-                  ) : (
-                    <span className='text-error'>No bank account on file</span>
-                  )}
-                </td>
-                <td className='p-2'>{STAGE_LABEL[i.stage]}</td>
-                <td className='p-2'>{i.approvedByName ?? '—'}</td>
-                <td className='p-2 text-right'>
-                  {i.actionHref ? (
-                    <Link href={i.actionHref} className='inline-flex items-center gap-1 underline font-semibold'>
-                      {i.canAct ? 'Open to act' : 'View'} <ArrowRight className='w-3 h-3' />
-                    </Link>
-                  ) : null}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </div>
+                {i.actionHref ? (
+                  <Link href={i.actionHref} className='inline-flex items-center gap-1 underline font-semibold text-primary shrink-0'>
+                    {i.canAct ? 'Open to act' : 'View'} <ArrowRight className='w-3.5 h-3.5' />
+                  </Link>
+                ) : null}
+              </div>
+            </Card>
+          ))}
+        </div>
+
+        <div className='hidden md:block rounded-md border border-outline-variant/20 overflow-hidden'>
+          <ScrollableTable>
+            <table className='w-full text-xs'>
+              <thead className='bg-surface-container text-muted-foreground'>
+                <tr>
+                  <th className='text-left p-2'>Kind</th>
+                  <th className='text-left p-2'>Member</th>
+                  <th className='text-right p-2'>Amount</th>
+                  <th className='text-left p-2'>Pay to</th>
+                  <th className='text-left p-2'>Stage</th>
+                  <th className='text-left p-2'>Approved by</th>
+                  <th className='p-2' />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={i.key} className='border-t border-outline-variant/10 align-top'>
+                    <td className='p-2'>
+                      <span className='font-semibold'>{i.kindLabel}</span>
+                      {i.reference ? <span className='block font-mono text-muted-foreground'>{i.reference}</span> : null}
+                    </td>
+                    <td className='p-2'>
+                      {i.member.name}
+                      {i.member.membershipNumber ? (
+                        <span className='block font-mono text-muted-foreground'>{i.member.membershipNumber}</span>
+                      ) : null}
+                    </td>
+                    <td className='p-2 text-right font-mono font-semibold'>{formatCurrency(i.amount)}</td>
+                    <td className='p-2'>
+                      {i.account ? (
+                        <>
+                          {i.account.bankName} · <span className='font-mono'>{i.account.accountNumber}</span>
+                          <span className='block text-muted-foreground'>{i.account.accountName}</span>
+                        </>
+                      ) : (
+                        <span className='text-error'>No bank account on file</span>
+                      )}
+                    </td>
+                    <td className='p-2'>{STAGE_LABEL[i.stage]}</td>
+                    <td className='p-2'>{i.approvedByName ?? '—'}</td>
+                    <td className='p-2 text-right'>
+                      {i.actionHref ? (
+                        <Link href={i.actionHref} className='inline-flex items-center gap-1 underline font-semibold'>
+                          {i.canAct ? 'Open to act' : 'View'} <ArrowRight className='w-3 h-3' />
+                        </Link>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </ScrollableTable>
+        </div>
+      </>
     )}
   </div>
 )

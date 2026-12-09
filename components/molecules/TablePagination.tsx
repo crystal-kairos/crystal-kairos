@@ -30,7 +30,7 @@ const TablePagination = ({
   const { t } = useTranslation('common')
 
   return (
-    <div className='flex items-center justify-between gap-4 mt-3'>
+    <div className='flex flex-wrap items-center justify-between gap-3 mt-3'>
       <Field orientation='horizontal' className='w-fit'>
         <FieldLabel htmlFor='select-rows-per-page'>
           {t('table.pagination.rows_per_page')}

@@ -24,12 +24,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -620,127 +623,230 @@ export function BroadcastsClient({ overview }: { overview: BroadcastsOverview })
       </Card>
 
       <div className='space-y-3'>
-        <div className='flex flex-wrap items-center justify-between gap-2'>
+        <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
           <h2 className='text-base font-semibold'>Scheduled & sent campaigns</h2>
-          <div className='flex flex-wrap gap-1'>
+          <HorizontalScrollStrip activeKey={statusFilter} label='Filter campaigns by status' contentClassName='gap-1.5 pb-1'>
             {(['ALL', 'SCHEDULED', 'SENT', 'CANCELLED', 'FAILED'] as const).map((st) => (
               <Button
                 key={st}
                 type='button'
                 size='sm'
+                aria-pressed={statusFilter === st}
                 variant={statusFilter === st ? 'default' : 'outline'}
+                className='shrink-0 whitespace-nowrap'
                 onClick={() => setStatusFilter(st)}
               >
                 {st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()}
               </Button>
             ))}
-          </div>
+          </HorizontalScrollStrip>
         </div>
 
-        <Card>
-          <CardContent className='p-0 overflow-x-auto'>
-            <table className='w-full text-sm'>
-              <thead className='text-left text-xs text-muted-foreground border-b'>
-                <tr>
-                  <th className='p-3'>Headline</th>
-                  <th className='p-3'>Audience</th>
-                  <th className='p-3'>Status</th>
-                  <th className='p-3'>Recipients / delivery</th>
-                  <th className='p-3'>Time (Lagos)</th>
-                  <th className='p-3'>Created by</th>
-                  <th className='p-3 text-right'>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredCampaigns.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className='p-6 text-center text-sm text-muted-foreground'>
-                      No campaigns found.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredCampaigns.map((c) => (
-                    <tr key={c.id} className='border-b last:border-0'>
-                      <td className='p-3'>
-                        <Link
-                          href={`/admin/notifications/broadcasts/${c.id}`}
-                          className='font-medium text-primary hover:underline'
-                        >
-                          {c.title}
-                        </Link>
-                        <div className='text-xs text-muted-foreground'>
-                          {c.channels
-                            .map((ch) => (ch === NotificationChannel.IN_APP ? 'In-app' : 'Email'))
-                            .join(' + ')}
-                          {c.category === NotificationCampaignCategory.ESSENTIAL ? ' · Essential' : ''}
-                        </div>
-                      </td>
-                      <td className='p-3 text-xs'>{audienceLabel(c.audienceType)}</td>
-                      <td className='p-3'>
-                        <span
-                          className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}
-                        >
-                          {c.status}
+        {/* Stacked mobile cards */}
+        <div className='space-y-3 md:hidden'>
+          {filteredCampaigns.length === 0 ? (
+            <Card className='p-6 text-center text-sm text-muted-foreground'>
+              No campaigns found.
+            </Card>
+          ) : (
+            filteredCampaigns.map((c) => (
+              <Card key={c.id} className='p-3.5 space-y-2.5 text-xs'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <Link
+                      href={`/admin/notifications/broadcasts/${c.id}`}
+                      className='font-medium text-sm text-primary hover:underline block truncate'
+                    >
+                      {c.title}
+                    </Link>
+                    <div className='text-muted-foreground mt-0.5'>
+                      {audienceLabel(c.audienceType)} ·{' '}
+                      {c.channels
+                        .map((ch) => (ch === NotificationChannel.IN_APP ? 'In-app' : 'Email'))
+                        .join(' + ')}
+                      {c.category === NotificationCampaignCategory.ESSENTIAL ? ' · Essential' : ''}
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}
+                  >
+                    {c.status}
+                  </span>
+                </div>
+
+                <div className='grid grid-cols-2 gap-x-3 gap-y-1 pt-2 border-t border-border/60'>
+                  <div>
+                    <div className='text-[11px] text-muted-foreground'>Recipients</div>
+                    <div className='font-medium text-foreground'>
+                      {c.recipientCount} member{c.recipientCount === 1 ? '' : 's'}
+                    </div>
+                  </div>
+                  <div className='text-right'>
+                    <div className='text-[11px] text-muted-foreground'>Time (Lagos)</div>
+                    <div className='font-medium text-foreground'>
+                      {c.status === NotificationCampaignStatus.SCHEDULED
+                        ? formatDateTime(c.scheduledFor)
+                        : c.dispatchedAt
+                          ? formatDateTime(c.dispatchedAt)
+                          : formatDateTime(c.createdAt)}
+                    </div>
+                  </div>
+                  {c.status === NotificationCampaignStatus.SENT && (
+                    <div className='col-span-2 text-[11px] text-muted-foreground'>
+                      {c.enqueuedInAppCount > 0 && (
+                        <span>
+                          In-app: {c.delivery.inAppRead}/{c.delivery.inAppDelivered} read
                         </span>
-                      </td>
-                      <td className='p-3 text-xs'>
-                        <div>
-                          {c.recipientCount} member{c.recipientCount === 1 ? '' : 's'}
-                        </div>
-                        {c.status === NotificationCampaignStatus.SENT && (
-                          <div className='text-[11px] text-muted-foreground'>
-                            {c.enqueuedInAppCount > 0 && (
-                              <span>
-                                In-app: {c.delivery.inAppRead}/{c.delivery.inAppDelivered} read
-                              </span>
-                            )}
-                            {c.enqueuedInAppCount > 0 && c.enqueuedEmailCount > 0 && ' · '}
-                            {c.enqueuedEmailCount > 0 && (
-                              <span>
-                                Email: {c.delivery.emailSent + c.delivery.emailDelivered} sent
-                                {c.delivery.emailPending > 0 ? `, ${c.delivery.emailPending} pending` : ''}
-                                {c.delivery.emailFailed > 0 ? (
-                                  <span className='text-rose-600 font-medium'>
-                                    , {c.delivery.emailFailed} failed
-                                  </span>
-                                ) : null}
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className='p-3 text-xs'>
-                        {c.status === NotificationCampaignStatus.SCHEDULED
-                          ? `Scheduled: ${formatDateTime(c.scheduledFor)}`
-                          : c.dispatchedAt
-                            ? `Sent: ${formatDateTime(c.dispatchedAt)}`
-                            : formatDateTime(c.createdAt)}
-                      </td>
-                      <td className='p-3 text-xs'>{c.createdByName}</td>
-                      <td className='p-3 text-right space-x-2'>
-                        <Link
-                          href={`/admin/notifications/broadcasts/${c.id}`}
-                          className='text-xs text-primary hover:underline'
-                        >
-                          Details
-                        </Link>
-                        {c.status === NotificationCampaignStatus.SCHEDULED && (
-                          <Button
-                            type='button'
-                            size='sm'
-                            variant='outline'
-                            disabled={isPending}
-                            onClick={() => setCancellingCampaign(c)}
-                          >
-                            <Ban className='w-3.5 h-3.5 mr-1' /> Cancel
-                          </Button>
-                        )}
+                      )}
+                      {c.enqueuedInAppCount > 0 && c.enqueuedEmailCount > 0 && ' · '}
+                      {c.enqueuedEmailCount > 0 && (
+                        <span>
+                          Email: {c.delivery.emailSent + c.delivery.emailDelivered} sent
+                          {c.delivery.emailPending > 0 ? `, ${c.delivery.emailPending} pending` : ''}
+                          {c.delivery.emailFailed > 0 ? (
+                            <span className='text-rose-600 font-medium'>
+                              , {c.delivery.emailFailed} failed
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className='flex items-center justify-between gap-2 pt-2 border-t border-border/60'>
+                  <span className='text-[11px] text-muted-foreground truncate'>By {c.createdByName}</span>
+                  <div className='flex items-center gap-2 shrink-0'>
+                    <Link
+                      href={`/admin/notifications/broadcasts/${c.id}`}
+                      className='text-xs font-medium text-primary hover:underline'
+                    >
+                      Details
+                    </Link>
+                    {c.status === NotificationCampaignStatus.SCHEDULED && (
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        disabled={isPending}
+                        onClick={() => setCancellingCampaign(c)}
+                      >
+                        <Ban className='w-3.5 h-3.5 mr-1' /> Cancel
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
+
+        <Card className='hidden md:block'>
+          <CardContent className='p-0'>
+            <ScrollableTable>
+              <table className='w-full text-sm'>
+                <thead className='text-left text-xs text-muted-foreground border-b'>
+                  <tr>
+                    <th className='p-3'>Headline</th>
+                    <th className='p-3'>Audience</th>
+                    <th className='p-3'>Status</th>
+                    <th className='p-3'>Recipients / delivery</th>
+                    <th className='p-3'>Time (Lagos)</th>
+                    <th className='p-3'>Created by</th>
+                    <th className='p-3 text-right'>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredCampaigns.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className='p-6 text-center text-sm text-muted-foreground'>
+                        No campaigns found.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    filteredCampaigns.map((c) => (
+                      <tr key={c.id} className='border-b last:border-0'>
+                        <td className='p-3'>
+                          <Link
+                            href={`/admin/notifications/broadcasts/${c.id}`}
+                            className='font-medium text-primary hover:underline'
+                          >
+                            {c.title}
+                          </Link>
+                          <div className='text-xs text-muted-foreground'>
+                            {c.channels
+                              .map((ch) => (ch === NotificationChannel.IN_APP ? 'In-app' : 'Email'))
+                              .join(' + ')}
+                            {c.category === NotificationCampaignCategory.ESSENTIAL ? ' · Essential' : ''}
+                          </div>
+                        </td>
+                        <td className='p-3 text-xs'>{audienceLabel(c.audienceType)}</td>
+                        <td className='p-3'>
+                          <span
+                            className={`inline-flex rounded px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(c.status)}`}
+                          >
+                            {c.status}
+                          </span>
+                        </td>
+                        <td className='p-3 text-xs'>
+                          <div>
+                            {c.recipientCount} member{c.recipientCount === 1 ? '' : 's'}
+                          </div>
+                          {c.status === NotificationCampaignStatus.SENT && (
+                            <div className='text-[11px] text-muted-foreground'>
+                              {c.enqueuedInAppCount > 0 && (
+                                <span>
+                                  In-app: {c.delivery.inAppRead}/{c.delivery.inAppDelivered} read
+                                </span>
+                              )}
+                              {c.enqueuedInAppCount > 0 && c.enqueuedEmailCount > 0 && ' · '}
+                              {c.enqueuedEmailCount > 0 && (
+                                <span>
+                                  Email: {c.delivery.emailSent + c.delivery.emailDelivered} sent
+                                  {c.delivery.emailPending > 0 ? `, ${c.delivery.emailPending} pending` : ''}
+                                  {c.delivery.emailFailed > 0 ? (
+                                    <span className='text-rose-600 font-medium'>
+                                      , {c.delivery.emailFailed} failed
+                                    </span>
+                                  ) : null}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className='p-3 text-xs'>
+                          {c.status === NotificationCampaignStatus.SCHEDULED
+                            ? `Scheduled: ${formatDateTime(c.scheduledFor)}`
+                            : c.dispatchedAt
+                              ? `Sent: ${formatDateTime(c.dispatchedAt)}`
+                              : formatDateTime(c.createdAt)}
+                        </td>
+                        <td className='p-3 text-xs'>{c.createdByName}</td>
+                        <td className='p-3 text-right space-x-2'>
+                          <Link
+                            href={`/admin/notifications/broadcasts/${c.id}`}
+                            className='text-xs text-primary hover:underline'
+                          >
+                            Details
+                          </Link>
+                          {c.status === NotificationCampaignStatus.SCHEDULED && (
+                            <Button
+                              type='button'
+                              size='sm'
+                              variant='outline'
+                              disabled={isPending}
+                              onClick={() => setCancellingCampaign(c)}
+                            >
+                              <Ban className='w-3.5 h-3.5 mr-1' /> Cancel
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </ScrollableTable>
           </CardContent>
         </Card>
       </div>
@@ -770,7 +876,7 @@ export function BroadcastsClient({ overview }: { overview: BroadcastsOverview })
         open={Boolean(cancellingCampaign)}
         onOpenChange={(o) => !isPending && !o && setCancellingCampaign(null)}
       >
-        <DialogContent>
+        <DialogContent mobileSheet>
           <DialogHeader>
             <DialogTitle>Cancel scheduled campaign</DialogTitle>
             <DialogDescription>
@@ -778,17 +884,19 @@ export function BroadcastsClient({ overview }: { overview: BroadcastsOverview })
               {formatDateTime(cancellingCampaign?.scheduledFor ?? null)}? No member notifications will be sent.
             </DialogDescription>
           </DialogHeader>
-          <div className='space-y-1.5'>
-            <Label htmlFor='cancel-campaign-reason'>Reason (optional)</Label>
-            <Input
-              id='cancel-campaign-reason'
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              maxLength={500}
-              placeholder='e.g. Date of meeting changed'
-              disabled={isPending}
-            />
-          </div>
+          <DialogBody>
+            <div className='space-y-1.5'>
+              <Label htmlFor='cancel-campaign-reason'>Reason (optional)</Label>
+              <Input
+                id='cancel-campaign-reason'
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                maxLength={500}
+                placeholder='e.g. Date of meeting changed'
+                disabled={isPending}
+              />
+            </div>
+          </DialogBody>
           <DialogFooter>
             <Button
               type='button'

@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -65,7 +66,7 @@ export function SendConfirmationDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
+      <DialogContent mobileSheet>
         <DialogHeader>
           <DialogTitle className='flex items-center gap-2'>
             {requiresExplicitPhrase ? (
@@ -84,57 +85,59 @@ export function SendConfirmationDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className='rounded-lg border bg-muted/30 p-3 space-y-1.5 text-sm'>
-          <div className='flex justify-between gap-2'>
-            <span className='text-muted-foreground'>Audience</span>
-            <span className='font-medium text-right'>{audienceLabel(audienceType)}</span>
-          </div>
-          <div className='flex justify-between gap-2'>
-            <span className='text-muted-foreground'>Matched members</span>
-            <span className='font-semibold text-right'>
-              {recipientCount} active member{recipientCount === 1 ? '' : 's'}
-            </span>
-          </div>
-          <div className='flex justify-between gap-2'>
-            <span className='text-muted-foreground'>Channels</span>
-            <span className='font-medium text-right'>
-              {channels.map((c) => (c === NotificationChannel.IN_APP ? 'In-app' : 'Email')).join(' + ')}
-            </span>
-          </div>
-          <div className='flex justify-between gap-2'>
-            <span className='text-muted-foreground'>Category</span>
-            <span className='font-medium text-right'>
-              {category === NotificationCampaignCategory.ESSENTIAL ? 'Essential notice' : 'Announcement'}
-            </span>
-          </div>
-          <div className='flex justify-between gap-2'>
-            <span className='text-muted-foreground'>Headline</span>
-            <span className='font-medium text-right truncate max-w-[240px]'>{title}</span>
-          </div>
-          {mode === 'schedule' && scheduledForDisplay && (
+        <DialogBody className='space-y-4'>
+          <div className='rounded-lg border bg-muted/30 p-3 space-y-1.5 text-sm'>
             <div className='flex justify-between gap-2'>
-              <span className='text-muted-foreground'>Scheduled for</span>
-              <span className='font-medium text-right'>{scheduledForDisplay}</span>
+              <span className='text-muted-foreground'>Audience</span>
+              <span className='font-medium text-right'>{audienceLabel(audienceType)}</span>
+            </div>
+            <div className='flex justify-between gap-2'>
+              <span className='text-muted-foreground'>Matched members</span>
+              <span className='font-semibold text-right'>
+                {recipientCount} active member{recipientCount === 1 ? '' : 's'}
+              </span>
+            </div>
+            <div className='flex justify-between gap-2'>
+              <span className='text-muted-foreground'>Channels</span>
+              <span className='font-medium text-right'>
+                {channels.map((c) => (c === NotificationChannel.IN_APP ? 'In-app' : 'Email')).join(' + ')}
+              </span>
+            </div>
+            <div className='flex justify-between gap-2'>
+              <span className='text-muted-foreground'>Category</span>
+              <span className='font-medium text-right'>
+                {category === NotificationCampaignCategory.ESSENTIAL ? 'Essential notice' : 'Announcement'}
+              </span>
+            </div>
+            <div className='flex justify-between gap-2'>
+              <span className='text-muted-foreground'>Headline</span>
+              <span className='font-medium text-right truncate max-w-[240px]'>{title}</span>
+            </div>
+            {mode === 'schedule' && scheduledForDisplay && (
+              <div className='flex justify-between gap-2'>
+                <span className='text-muted-foreground'>Scheduled for</span>
+                <span className='font-medium text-right'>{scheduledForDisplay}</span>
+              </div>
+            )}
+          </div>
+
+          {requiresExplicitPhrase && (
+            <div className='space-y-1.5'>
+              <Label htmlFor='confirm-send-phrase' className='text-xs'>
+                Type <code className='rounded bg-muted px-1.5 py-0.5 font-semibold'>{expectedPhrase}</code> to
+                confirm this broadcast:
+              </Label>
+              <Input
+                id='confirm-send-phrase'
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder={expectedPhrase}
+                disabled={busy}
+                autoComplete='off'
+              />
             </div>
           )}
-        </div>
-
-        {requiresExplicitPhrase && (
-          <div className='space-y-1.5'>
-            <Label htmlFor='confirm-send-phrase' className='text-xs'>
-              Type <code className='rounded bg-muted px-1.5 py-0.5 font-semibold'>{expectedPhrase}</code> to
-              confirm this broadcast:
-            </Label>
-            <Input
-              id='confirm-send-phrase'
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={expectedPhrase}
-              disabled={busy}
-              autoComplete='off'
-            />
-          </div>
-        )}
+        </DialogBody>
 
         <DialogFooter>
           <Button type='button' variant='outline' onClick={() => handleOpenChange(false)} disabled={busy}>

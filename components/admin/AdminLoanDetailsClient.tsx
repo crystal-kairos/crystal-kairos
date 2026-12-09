@@ -7,7 +7,8 @@ import { ArrowLeft, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Card, CardContent } from '../ui/card'
 import { Button } from '../ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog'
+import { ScrollableTable } from '../ui/ScrollableTable'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Textarea } from '../ui/textarea'
@@ -269,48 +270,50 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
       )}
 
       {loan.instalments.length > 0 && (
-        <Card>
-          <CardContent className="pt-6 overflow-x-auto">
-            <h2 className="font-semibold mb-3">
+        <Card className="overflow-hidden">
+          <CardContent className="pt-6 px-0">
+            <h2 className="font-semibold mb-3 px-6">
               Instalments (disbursed {formatDay(loan.disbursementValueDate)})
             </h2>
-            <table className="w-full text-sm min-w-[640px]">
-              <thead className="text-xs text-muted-foreground text-left">
-                <tr>
-                  <th className="py-2">#</th>
-                  <th>Due</th>
-                  <th className="text-right">Principal paid / due</th>
-                  <th className="text-right">Interest paid / due</th>
-                  <th className="text-right">Penalty paid / assessed</th>
-                  <th className="text-right">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {loan.instalments.map((i) => (
-                  <tr key={i.id}>
-                    <td className="py-2">{i.instalmentNumber}</td>
-                    <td>{formatDay(i.dueDate)}</td>
-                    <td className="text-right">
-                      {formatNGN(i.principalPaid)} / {formatNGN(i.principalDue)}
-                      {i.principalWrittenOff + i.interestWrittenOff > 0 && (
-                        <div className="text-[11px] text-muted-foreground">
-                          written off {formatNGN(i.principalWrittenOff + i.interestWrittenOff)}
-                        </div>
-                      )}
-                    </td>
-                    <td className="text-right">
-                      {formatNGN(i.interestPaid)} / {formatNGN(i.interestDue)}
-                    </td>
-                    <td className="text-right">
-                      {formatNGN(i.penaltyPaid)} / {formatNGN(i.penaltyAssessed - i.penaltyWaived)}
-                    </td>
-                    <td className="text-right">
-                      <InstalmentStatusBadge status={i.status} />
-                    </td>
+            <ScrollableTable>
+              <table className="w-full text-sm min-w-[640px]">
+                <thead className="text-xs text-muted-foreground text-left">
+                  <tr>
+                    <th className="py-2 pl-6 pr-3">#</th>
+                    <th className="px-3">Due</th>
+                    <th className="px-3 text-right">Principal paid / due</th>
+                    <th className="px-3 text-right">Interest paid / due</th>
+                    <th className="px-3 text-right">Penalty paid / assessed</th>
+                    <th className="pl-3 pr-6 text-right">Status</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {loan.instalments.map((i) => (
+                    <tr key={i.id}>
+                      <td className="py-2 pl-6 pr-3">{i.instalmentNumber}</td>
+                      <td className="px-3 whitespace-nowrap">{formatDay(i.dueDate)}</td>
+                      <td className="px-3 text-right whitespace-nowrap">
+                        {formatNGN(i.principalPaid)} / {formatNGN(i.principalDue)}
+                        {i.principalWrittenOff + i.interestWrittenOff > 0 && (
+                          <div className="text-[11px] text-muted-foreground">
+                            written off {formatNGN(i.principalWrittenOff + i.interestWrittenOff)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 text-right whitespace-nowrap">
+                        {formatNGN(i.interestPaid)} / {formatNGN(i.interestDue)}
+                      </td>
+                      <td className="px-3 text-right whitespace-nowrap">
+                        {formatNGN(i.penaltyPaid)} / {formatNGN(i.penaltyAssessed - i.penaltyWaived)}
+                      </td>
+                      <td className="pl-3 pr-6 text-right whitespace-nowrap">
+                        <InstalmentStatusBadge status={i.status} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </ScrollableTable>
           </CardContent>
         </Card>
       )}
@@ -320,7 +323,7 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
           <CardContent className="pt-6 text-sm">
             <h2 className="font-semibold mb-2">Member’s other loans</h2>
             {review.otherLoans.map((l) => (
-              <Link key={l.id} href={`/admin/loans/${l.id}`} className="flex justify-between py-1 hover:text-primary">
+              <Link key={l.id} href={`/admin/loans/${l.id}`} className="flex flex-wrap justify-between gap-2 py-1.5 hover:text-primary">
                 <span>
                   {formatDay(l.createdAt)} · {formatNGN(l.approvedAmount ?? l.requestedAmount)} · {l.duration} months
                 </span>
@@ -335,16 +338,16 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
 
       {/* Approve */}
       <Dialog open={approveOpen} onOpenChange={setApproveOpen}>
-        <DialogContent>
+        <DialogContent mobileSheet className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Approve loan</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 text-sm">
+          <DialogBody className="text-sm">
             <p className="text-muted-foreground">
               Eligibility is a ceiling, not an entitlement. You may approve a lower amount or a different term; the
               member must then accept the final offer and the guarantor must consent again.
             </p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label htmlFor="approveAmount">Amount (≤ {formatNGN(loan.requestedAmount)})</Label>
                 <Input
@@ -375,6 +378,11 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
             {termsChanged && (
               <p className="text-xs text-warning">These terms differ from the application: re-consent will be required.</p>
             )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => setApproveOpen(false)}>
+              Cancel
+            </Button>
             <Button
               disabled={isPending}
               onClick={() =>
@@ -391,19 +399,26 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
             >
               {isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Approve {formatNGN(Number(approveAmount))}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Reject */}
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent>
+        <DialogContent mobileSheet className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Reject application</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
-            <Label htmlFor="rejectReason">Reason (shown to the member)</Label>
-            <Textarea id="rejectReason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+          <DialogBody>
+            <div className="space-y-2">
+              <Label htmlFor="rejectReason">Reason (shown to the member)</Label>
+              <Textarea id="rejectReason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} />
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => setRejectOpen(false)}>
+              Cancel
+            </Button>
             <Button
               variant="destructive"
               disabled={isPending || !rejectReason.trim()}
@@ -413,17 +428,17 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
             >
               Reject
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Disburse */}
       <Dialog open={disburseOpen} onOpenChange={setDisburseOpen}>
-        <DialogContent>
+        <DialogContent mobileSheet className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Record disbursement</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 text-sm">
+          <DialogBody className="text-sm">
             <p className="text-muted-foreground">
               Record the transfer of <strong>{formatNGN(loan.approvedAmount)}</strong> to {loan.user.name} only after it
               has been made. This activates the loan and its repayment schedule from the value date and cannot be
@@ -433,7 +448,7 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
               <Label htmlFor="bankAccount">Destination account</Label>
               <select
                 id="bankAccount"
-                className="w-full rounded-md border border-border bg-background p-2"
+                className="w-full rounded-md border border-border bg-background p-2 text-base md:text-sm"
                 value={bankAccountId}
                 onChange={(e) => setBankAccountId(e.target.value)}
               >
@@ -445,7 +460,7 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
                 ))}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label htmlFor="valueDate">Value date</Label>
                 <Input id="valueDate" type="date" max={today()} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
@@ -456,25 +471,35 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
               </div>
             </div>
             <ReceiptDropzone value={evidence} onFileSelected={setEvidence} />
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => setDisburseOpen(false)}>
+              Cancel
+            </Button>
             <Button disabled={isPending || !bankReference.trim() || !evidence} onClick={submitDisbursement}>
               {isPending && <Loader2 className="w-4 h-4 animate-spin mr-2" />}Confirm disbursement
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Reject receipt */}
       <Dialog open={!!receiptReject} onOpenChange={(o) => !o && setReceiptReject(null)}>
-        <DialogContent>
+        <DialogContent mobileSheet className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Reject receipt</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
+          <DialogBody>
             <Textarea
               value={receiptReject?.reason ?? ''}
               onChange={(e) => setReceiptReject((r) => (r ? { ...r, reason: e.target.value } : r))}
               placeholder="Why is this receipt rejected?"
             />
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={isPending} onClick={() => setReceiptReject(null)}>
+              Cancel
+            </Button>
             <Button
               variant="destructive"
               disabled={isPending || !receiptReject?.reason.trim()}
@@ -493,7 +518,7 @@ export const AdminLoanDetailsClient = ({ loan }: { loan: AdminLoan }) => {
             >
               Reject receipt
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

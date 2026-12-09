@@ -14,6 +14,8 @@ import {
 import { PolicyUpdateStatus } from '@/generated/prisma/enums'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { policyChangeKindLabel } from '@/lib/domain/policy-notice'
 import type { PolicyUpdatesOverview } from '@/models/notifications/policy-notices'
 
@@ -144,122 +146,204 @@ export function PolicyUpdatesClient({
       )}
 
       {/* Filter tabs */}
-      <div className='flex flex-wrap items-center gap-2'>
-        {FILTER_TABS.map((tab) => {
-          const active = statusFilter === tab.value
-          return (
-            <Button
-              key={tab.label}
-              type='button'
-              size='sm'
-              variant={active ? 'default' : 'outline'}
-              onClick={() => navigateWith({ status: tab.value, page: 1 })}
-            >
-              {tab.label}
-            </Button>
-          )
-        })}
-        <span className='ml-auto text-xs text-muted-foreground'>
+      <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
+        <HorizontalScrollStrip
+          activeKey={statusFilter ?? 'ALL'}
+          label='Filter policy updates by status'
+          contentClassName='gap-2 pb-1'
+        >
+          {FILTER_TABS.map((tab) => {
+            const active = statusFilter === tab.value
+            return (
+              <Button
+                key={tab.label}
+                type='button'
+                size='sm'
+                aria-pressed={active}
+                variant={active ? 'default' : 'outline'}
+                className='shrink-0 whitespace-nowrap'
+                onClick={() => navigateWith({ status: tab.value, page: 1 })}
+              >
+                {tab.label}
+              </Button>
+            )
+          })}
+        </HorizontalScrollStrip>
+        <span className='text-xs text-muted-foreground shrink-0'>
           {overview.total} {overview.total === 1 ? 'record' : 'records'}
         </span>
       </div>
 
-      {/* History table */}
-      <Card className='shadow-none'>
-        <CardContent className='p-0 overflow-x-auto'>
+      {/* Stacked mobile cards */}
+      <div className='space-y-3 md:hidden'>
+        {overview.items.length === 0 ? (
+          <Card className='shadow-none p-8 text-center text-sm text-muted-foreground'>
+            No policy-update notices match this filter.
+          </Card>
+        ) : (
+          overview.items.map((item) => {
+            const badge = STATUS_BADGES[item.status]
+            const kinds = [...new Set(item.changes.map((c) => policyChangeKindLabel(c.kind)))]
+            return (
+              <Card key={item.id} className='shadow-none p-3.5 space-y-2.5 text-xs'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <Link
+                      href={`/admin/policy-updates/${item.id}`}
+                      className='font-medium text-sm text-primary hover:underline block'
+                    >
+                      {item.title}
+                    </Link>
+                    <div className='text-muted-foreground mt-0.5'>
+                      Created {formatDateTime(item.createdAt)}
+                      {kinds.length > 0 ? ` · ${kinds.join(', ')}` : ''}
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${badge.className}`}
+                  >
+                    {item.status === PolicyUpdateStatus.SENT && <CheckCircle2 className='w-3 h-3' />}
+                    {item.status === PolicyUpdateStatus.DISCARDED && <XCircle className='w-3 h-3' />}
+                    {item.status === PolicyUpdateStatus.DRAFT && <FileEdit className='w-3 h-3' />}
+                    {badge.label}
+                  </span>
+                </div>
+                <div className='pt-2 border-t border-border/60 space-y-1 text-muted-foreground'>
+                  <div className='font-medium text-foreground'>
+                    {item.changesCount} {item.changesCount === 1 ? 'change' : 'changes'}
+                  </div>
+                  {item.status === PolicyUpdateStatus.SENT ? (
+                    <div>
+                      Sent to {item.recipientCount ?? 0} active{' '}
+                      {item.recipientCount === 1 ? 'member' : 'members'} · {formatDateTime(item.sentAt)}
+                      {item.sentByName ? ` · by ${item.sentByName}` : ''}
+                    </div>
+                  ) : item.status === PolicyUpdateStatus.DISCARDED ? (
+                    <div>
+                      Discarded {formatDateTime(item.discardedAt)}
+                      {item.discardedByName ? ` · by ${item.discardedByName}` : ''}
+                      {item.discardReason ? ` — “${item.discardReason}”` : ''}
+                    </div>
+                  ) : (
+                    <div>Updated {formatDateTime(item.updatedAt)} · awaiting review</div>
+                  )}
+                </div>
+                <div className='pt-2 border-t border-border/60 flex justify-end'>
+                  <Button
+                    asChild
+                    size='sm'
+                    variant={item.status === PolicyUpdateStatus.DRAFT ? 'default' : 'outline'}
+                  >
+                    <Link href={`/admin/policy-updates/${item.id}`}>
+                      {item.status === PolicyUpdateStatus.DRAFT ? 'Review' : 'View'}
+                      <ArrowRight className='w-3.5 h-3.5 ml-1' />
+                    </Link>
+                  </Button>
+                </div>
+              </Card>
+            )
+          })
+        )}
+      </div>
+
+      {/* History table (desktop) */}
+      <Card className='hidden md:block shadow-none'>
+        <CardContent className='p-0'>
           {overview.items.length === 0 ? (
             <div className='p-10 text-center text-sm text-muted-foreground'>
               No policy-update notices match this filter.
             </div>
           ) : (
-            <table className='w-full text-sm'>
-              <thead className='text-left text-xs text-muted-foreground border-b bg-muted/30'>
-                <tr>
-                  <th className='p-3'>Announcement</th>
-                  <th className='p-3'>Status</th>
-                  <th className='p-3'>Changes</th>
-                  <th className='p-3'>Delivery / Decision</th>
-                  <th className='p-3 text-right'>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.items.map((item) => {
-                  const badge = STATUS_BADGES[item.status]
-                  const kinds = [...new Set(item.changes.map((c) => policyChangeKindLabel(c.kind)))]
-                  return (
-                    <tr key={item.id} className='border-b last:border-0 hover:bg-muted/20'>
-                      <td className='p-3'>
-                        <Link
-                          href={`/admin/policy-updates/${item.id}`}
-                          className='font-medium text-primary hover:underline block'
-                        >
-                          {item.title}
-                        </Link>
-                        <div className='text-xs text-muted-foreground mt-0.5'>
-                          Created {formatDateTime(item.createdAt)}
-                          {kinds.length > 0 ? ` · ${kinds.join(', ')}` : ''}
-                        </div>
-                      </td>
-                      <td className='p-3'>
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${badge.className}`}
-                        >
-                          {item.status === PolicyUpdateStatus.SENT && (
-                            <CheckCircle2 className='w-3 h-3' />
-                          )}
-                          {item.status === PolicyUpdateStatus.DISCARDED && (
-                            <XCircle className='w-3 h-3' />
-                          )}
-                          {item.status === PolicyUpdateStatus.DRAFT && (
-                            <FileEdit className='w-3 h-3' />
-                          )}
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className='p-3 text-xs'>
-                        <span className='font-medium'>
-                          {item.changesCount} {item.changesCount === 1 ? 'change' : 'changes'}
-                        </span>
-                      </td>
-                      <td className='p-3 text-xs text-muted-foreground'>
-                        {item.status === PolicyUpdateStatus.SENT ? (
-                          <div>
-                            <div className='text-foreground font-medium'>
-                              Sent to {item.recipientCount ?? 0} active{' '}
-                              {item.recipientCount === 1 ? 'member' : 'members'}
-                            </div>
-                            <div>
-                              {formatDateTime(item.sentAt)}
-                              {item.sentByName ? ` · by ${item.sentByName}` : ''}
-                            </div>
-                          </div>
-                        ) : item.status === PolicyUpdateStatus.DISCARDED ? (
-                          <div>
-                            <div>
-                              Discarded {formatDateTime(item.discardedAt)}
-                              {item.discardedByName ? ` · by ${item.discardedByName}` : ''}
-                            </div>
-                            {item.discardReason && (
-                              <div className='truncate max-w-xs italic'>“{item.discardReason}”</div>
-                            )}
-                          </div>
-                        ) : (
-                          <div>Updated {formatDateTime(item.updatedAt)} · awaiting review</div>
-                        )}
-                      </td>
-                      <td className='p-3 text-right'>
-                        <Button asChild size='sm' variant={item.status === PolicyUpdateStatus.DRAFT ? 'default' : 'outline'}>
-                          <Link href={`/admin/policy-updates/${item.id}`}>
-                            {item.status === PolicyUpdateStatus.DRAFT ? 'Review' : 'View'}
-                            <ArrowRight className='w-3.5 h-3.5 ml-1' />
+            <ScrollableTable>
+              <table className='w-full text-sm'>
+                <thead className='text-left text-xs text-muted-foreground border-b bg-muted/30'>
+                  <tr>
+                    <th className='p-3'>Announcement</th>
+                    <th className='p-3'>Status</th>
+                    <th className='p-3'>Changes</th>
+                    <th className='p-3'>Delivery / Decision</th>
+                    <th className='p-3 text-right'>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {overview.items.map((item) => {
+                    const badge = STATUS_BADGES[item.status]
+                    const kinds = [...new Set(item.changes.map((c) => policyChangeKindLabel(c.kind)))]
+                    return (
+                      <tr key={item.id} className='border-b last:border-0 hover:bg-muted/20'>
+                        <td className='p-3'>
+                          <Link
+                            href={`/admin/policy-updates/${item.id}`}
+                            className='font-medium text-primary hover:underline block'
+                          >
+                            {item.title}
                           </Link>
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                          <div className='text-xs text-muted-foreground mt-0.5'>
+                            Created {formatDateTime(item.createdAt)}
+                            {kinds.length > 0 ? ` · ${kinds.join(', ')}` : ''}
+                          </div>
+                        </td>
+                        <td className='p-3'>
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${badge.className}`}
+                          >
+                            {item.status === PolicyUpdateStatus.SENT && (
+                              <CheckCircle2 className='w-3 h-3' />
+                            )}
+                            {item.status === PolicyUpdateStatus.DISCARDED && (
+                              <XCircle className='w-3 h-3' />
+                            )}
+                            {item.status === PolicyUpdateStatus.DRAFT && (
+                              <FileEdit className='w-3 h-3' />
+                            )}
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className='p-3 text-xs'>
+                          <span className='font-medium'>
+                            {item.changesCount} {item.changesCount === 1 ? 'change' : 'changes'}
+                          </span>
+                        </td>
+                        <td className='p-3 text-xs text-muted-foreground'>
+                          {item.status === PolicyUpdateStatus.SENT ? (
+                            <div>
+                              <div className='text-foreground font-medium'>
+                                Sent to {item.recipientCount ?? 0} active{' '}
+                                {item.recipientCount === 1 ? 'member' : 'members'}
+                              </div>
+                              <div>
+                                {formatDateTime(item.sentAt)}
+                                {item.sentByName ? ` · by ${item.sentByName}` : ''}
+                              </div>
+                            </div>
+                          ) : item.status === PolicyUpdateStatus.DISCARDED ? (
+                            <div>
+                              <div>
+                                Discarded {formatDateTime(item.discardedAt)}
+                                {item.discardedByName ? ` · by ${item.discardedByName}` : ''}
+                              </div>
+                              {item.discardReason && (
+                                <div className='truncate max-w-xs italic'>“{item.discardReason}”</div>
+                              )}
+                            </div>
+                          ) : (
+                            <div>Updated {formatDateTime(item.updatedAt)} · awaiting review</div>
+                          )}
+                        </td>
+                        <td className='p-3 text-right'>
+                          <Button asChild size='sm' variant={item.status === PolicyUpdateStatus.DRAFT ? 'default' : 'outline'}>
+                            <Link href={`/admin/policy-updates/${item.id}`}>
+                              {item.status === PolicyUpdateStatus.DRAFT ? 'Review' : 'View'}
+                              <ArrowRight className='w-3.5 h-3.5 ml-1' />
+                            </Link>
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </ScrollableTable>
           )}
         </CardContent>
       </Card>

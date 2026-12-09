@@ -44,6 +44,13 @@ interface TableProps<TData, TValues> {
   getRowId?: (originalRow: TData, index: number) => string
   rowSelection?: RowSelectionState
   onRowSelectionChange?: OnChangeFn<RowSelectionState>
+  /** UF-14: optional stacked card renderer shown below `md` instead of the wide table. */
+  renderMobileRow?: (row: {
+    original: TData
+    id: string
+    isSelected: boolean
+    toggleSelected: (value?: boolean) => void
+  }) => ReactNode
 }
 
 const DataTable = <TData, TValues>({
@@ -58,6 +65,7 @@ const DataTable = <TData, TValues>({
   getRowId,
   rowSelection: controlledRowSelection,
   onRowSelectionChange: controlledOnRowSelectionChange,
+  renderMobileRow,
 }: TableProps<TData, TValues>) => {
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
   const [internalRowSelection, setInternalRowSelection] =
@@ -88,13 +96,20 @@ const DataTable = <TData, TValues>({
     onSelectedRowsChange(selectedRows)
   }, [rowSelection, data, onSelectedRowsChange, table])
 
+  const rows = table.getRowModel().rows
+
   return (
     <div>
       <div className='flex flex-wrap items-center mb-4 gap-2'>
         {filterUI}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className='ml-auto rounded-sm cursor-pointer text-on-primary text-xs'>
+            <Button
+              className={cn(
+                'ml-auto rounded-sm cursor-pointer text-on-primary text-xs',
+                renderMobileRow ? 'hidden md:inline-flex' : undefined,
+              )}
+            >
               {t('table.filters.column')} <ChevronUp />
             </Button>
           </DropdownMenuTrigger>
@@ -147,7 +162,51 @@ const DataTable = <TData, TValues>({
         </DropdownMenu>
       </div>
 
-      <div className='overflow-hidden rounded-md border'>
+      {renderMobileRow ? (
+        <div
+          className={cn(
+            'md:hidden space-y-2.5',
+            loading ? 'opacity-60' : 'opacity-100',
+          )}
+          aria-busy={loading}
+        >
+          {loading && !rows.length ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <div
+                key={`mobile-loading-${i}`}
+                aria-hidden='true'
+                className='rounded-lg border bg-surface-container-lowest p-3.5 space-y-2'
+              >
+                <Skeleton className='h-4 w-40 rounded-sm bg-muted-foreground/15' />
+                <Skeleton className='h-3 w-56 rounded-sm bg-muted-foreground/15' />
+                <Skeleton className='h-3 w-28 rounded-sm bg-muted-foreground/15' />
+              </div>
+            ))
+          ) : rows.length ? (
+            rows.map((row) => (
+              <div key={row.id}>
+                {renderMobileRow({
+                  original: row.original,
+                  id: row.id,
+                  isSelected: row.getIsSelected(),
+                  toggleSelected: (value) => row.toggleSelected(value),
+                })}
+              </div>
+            ))
+          ) : (
+            <div className='rounded-lg border border-dashed py-10 px-4 text-center text-sm text-muted-foreground'>
+              {emptyText}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <div
+        className={cn(
+          'overflow-hidden rounded-md border',
+          renderMobileRow ? 'hidden md:block' : undefined,
+        )}
+      >
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => {
@@ -174,7 +233,7 @@ const DataTable = <TData, TValues>({
             className={cn(loading ? 'opacity-50' : 'opacity-100')}
             aria-busy={loading}
           >
-            {loading && !table.getRowModel().rows.length ? (
+            {loading && !rows.length ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={`loading-${i}`} aria-hidden='true'>
                   {columns.map((_, j) => (
@@ -184,8 +243,8 @@ const DataTable = <TData, TValues>({
                   ))}
                 </TableRow>
               ))
-            ) : table.getRowModel().rows.length ? (
-              table.getRowModel().rows.map((row) => {
+            ) : rows.length ? (
+              rows.map((row) => {
                 return (
                   <TableRow
                     key={row.id}

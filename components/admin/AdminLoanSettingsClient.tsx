@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import {
@@ -142,7 +143,13 @@ export const AdminLoanSettingsClient = ({
       />
 
       {/* Duration Selector Tabs */}
-      <div className='flex flex-wrap gap-1.5 p-1 bg-surface-container rounded-xl border border-outline-variant/30'>
+      <HorizontalScrollStrip
+        activeKey={selectedDuration}
+        role='tablist'
+        aria-label='Loan term months'
+        className='p-1 bg-surface-container rounded-xl border border-outline-variant/30'
+        contentClassName='gap-1.5 pb-0 md:flex-wrap'
+      >
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => {
           const isSelected = selectedDuration === m
           const r = ratesMap[m]
@@ -150,8 +157,10 @@ export const AdminLoanSettingsClient = ({
             <button
               key={m}
               type='button'
+              role='tab'
+              aria-selected={isSelected}
               onClick={() => setSelectedDuration(m)}
-              className={`flex-1 min-w-17.5 py-2 px-3 text-xs font-semibold rounded-lg transition-all text-center ${
+              className={`shrink-0 md:flex-1 min-w-17.5 py-2 px-3 text-xs font-semibold rounded-lg transition-all text-center ${
                 isSelected
                   ? 'bg-primary text-on-primary shadow-sm'
                   : 'text-muted-foreground hover:text-foreground hover:bg-surface-container-highest'
@@ -166,7 +175,7 @@ export const AdminLoanSettingsClient = ({
             </button>
           )
         })}
-      </div>
+      </HorizontalScrollStrip>
 
       <Card className='p-6 border border-outline-variant/30 shadow-none rounded-xl bg-surface-container-lowest'>
         <form onSubmit={handleSave} className='flex flex-col gap-6'>

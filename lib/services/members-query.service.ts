@@ -147,11 +147,14 @@ export function buildMembersWhere(filters: MembersQueryFilters): Prisma.UserWher
 }
 
 const EXPORT_BATCH_SIZE = 1000
-const EXPORT_MAX_ROWS = 50_000
+export const EXPORT_MAX_ROWS = 50_000
 
 export interface MembersExportResult {
   csv: string
   rowCount: number
+  /** UF-14: true when more matching members existed beyond `maxRows` and were omitted. */
+  truncated: boolean
+  maxRows: number
   scope: 'SELECTED' | 'FILTERED'
   sortField: MemberSortField
   sortDirection: 'asc' | 'desc'
@@ -167,7 +170,12 @@ export async function buildMembersExportCsv(
     sortDirection?: unknown
   },
   db: typeof prisma = prisma,
+  options?: { maxRows?: number },
 ): Promise<MembersExportResult> {
+  const maxRows =
+    options?.maxRows && Number.isFinite(options.maxRows) && options.maxRows > 0
+      ? Math.floor(options.maxRows)
+      : EXPORT_MAX_ROWS
   const { sortField, sortDirection } = resolveMemberSort(
     params.sortField,
     params.sortDirection,
@@ -181,13 +189,15 @@ export async function buildMembersExportCsv(
 
   const rows: MemberExportRow[] = []
   let skip = 0
-  while (rows.length < EXPORT_MAX_ROWS) {
+  let hitBatchShortfall = false
+  while (rows.length < maxRows) {
+    const take = Math.min(EXPORT_BATCH_SIZE, maxRows - rows.length)
     const batch = await db.user.findMany({
       where,
       select: MEMBER_LIST_SELECT,
       orderBy,
       skip,
-      take: Math.min(EXPORT_BATCH_SIZE, EXPORT_MAX_ROWS - rows.length),
+      take,
     })
 
     for (const member of batch) {
@@ -203,13 +213,29 @@ export async function buildMembersExportCsv(
       })
     }
 
-    if (batch.length < EXPORT_BATCH_SIZE) break
+    if (batch.length < take) {
+      hitBatchShortfall = true
+      break
+    }
     skip += batch.length
+  }
+
+  let truncated = false
+  if (!hitBatchShortfall && rows.length >= maxRows) {
+    const extra = await db.user.findFirst({
+      where,
+      select: { id: true },
+      orderBy,
+      skip: maxRows,
+    })
+    truncated = extra !== null
   }
 
   return {
     csv: buildMembersCsv(rows),
     rowCount: rows.length,
+    truncated,
+    maxRows,
     scope,
     sortField,
     sortDirection,

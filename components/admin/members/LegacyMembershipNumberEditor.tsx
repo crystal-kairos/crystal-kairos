@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -90,13 +91,13 @@ export function LegacyMembershipNumberEditor({
           {hasValue ? 'Edit old number' : 'Add old number'}
         </Button>
       </DialogTrigger>
-      <DialogContent className='sm:max-w-md'>
+      <DialogContent mobileSheet className='sm:max-w-md'>
         <form
           onSubmit={(e) => {
             e.preventDefault()
             save(value)
           }}
-          className='space-y-4'
+          className='flex min-h-0 flex-1 flex-col'
         >
           <DialogHeader>
             <DialogTitle>Old membership number</DialogTitle>
@@ -106,33 +107,35 @@ export function LegacyMembershipNumberEditor({
             </DialogDescription>
           </DialogHeader>
 
-          <div className='space-y-1.5'>
-            <Label htmlFor='legacy-membership-number'>Old membership number</Label>
-            <Input
-              id='legacy-membership-number'
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              maxLength={MAX_LEGACY_MEMBERSHIP_NUMBER_LENGTH}
-              autoComplete='off'
-              className='text-base sm:text-sm'
-              aria-invalid={fieldError ? true : undefined}
-              aria-describedby={fieldError ? 'legacy-membership-number-error' : undefined}
-              disabled={pending}
-            />
-            {fieldError ? (
-              <p id='legacy-membership-number-error' role='alert' className='text-xs text-error'>
-                {fieldError}
-              </p>
-            ) : (
-              <p className='text-xs text-muted-foreground'>Leave it empty and save to remove it.</p>
-            )}
-          </div>
+          <DialogBody className='space-y-4'>
+            <div className='space-y-1.5'>
+              <Label htmlFor='legacy-membership-number'>Old membership number</Label>
+              <Input
+                id='legacy-membership-number'
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                maxLength={MAX_LEGACY_MEMBERSHIP_NUMBER_LENGTH}
+                autoComplete='off'
+                className='text-base sm:text-sm'
+                aria-invalid={fieldError ? true : undefined}
+                aria-describedby={fieldError ? 'legacy-membership-number-error' : undefined}
+                disabled={pending}
+              />
+              {fieldError ? (
+                <p id='legacy-membership-number-error' role='alert' className='text-xs text-error'>
+                  {fieldError}
+                </p>
+              ) : (
+                <p className='text-xs text-muted-foreground'>Leave it empty and save to remove it.</p>
+              )}
+            </div>
 
-          {formError ? (
-            <p role='alert' className='text-xs text-error'>
-              {formError}
-            </p>
-          ) : null}
+            {formError ? (
+              <p role='alert' className='text-xs text-error'>
+                {formError}
+              </p>
+            ) : null}
+          </DialogBody>
 
           <DialogFooter className='gap-2 sm:gap-2'>
             {hasValue ? (

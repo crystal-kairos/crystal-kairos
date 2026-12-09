@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -192,8 +193,8 @@ export const SocietyBankAccountsManager = () => {
               <Plus className='w-4 h-4' /> Add Receiving Account
             </Button>
           </DialogTrigger>
-          <DialogContent className='sm:max-w-md'>
-            <form onSubmit={handleCreate}>
+          <DialogContent mobileSheet className='sm:max-w-md'>
+            <form onSubmit={handleCreate} className='flex min-h-0 flex-1 flex-col'>
               <DialogHeader>
                 <DialogTitle>Add Society Receiving Account</DialogTitle>
                 <DialogDescription>
@@ -201,79 +202,81 @@ export const SocietyBankAccountsManager = () => {
                 </DialogDescription>
               </DialogHeader>
 
-              <div className='flex flex-col gap-4 py-4'>
-                <div className='flex flex-col gap-1.5'>
-                  <Label htmlFor='bankSelect' className='text-xs font-semibold'>
-                    Select Bank
-                  </Label>
-                  <BankSelectCombobox
-                    id='bankSelect'
-                    banks={banks}
-                    selectedBankCode={selectedBankCode}
-                    selectedBankName={selectedBankName}
-                    onSelectBank={(b) => {
-                      setSelectedBankCode(b.code)
-                      setSelectedBankName(b.name)
-                    }}
-                    placeholder='Search bank name or code...'
-                  />
-                </div>
-
-                <div className='flex flex-col gap-1.5'>
-                  <Label htmlFor='accountNumber' className='text-xs font-semibold'>
-                    Account Number (10 digits)
-                  </Label>
-                  <div className='relative'>
-                    <Input
-                      id='accountNumber'
-                      value={accountNumber}
-                      onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      placeholder='0123456789'
-                      maxLength={10}
-                      className='font-mono text-xs'
+              <DialogBody>
+                <div className='flex flex-col gap-4'>
+                  <div className='flex flex-col gap-1.5'>
+                    <Label htmlFor='bankSelect' className='text-xs font-semibold'>
+                      Select Bank
+                    </Label>
+                    <BankSelectCombobox
+                      id='bankSelect'
+                      banks={banks}
+                      selectedBankCode={selectedBankCode}
+                      selectedBankName={selectedBankName}
+                      onSelectBank={(b) => {
+                        setSelectedBankCode(b.code)
+                        setSelectedBankName(b.name)
+                      }}
+                      placeholder='Search bank name or code...'
                     />
-                    {isResolving && (
-                      <Loader2 className='w-4 h-4 text-primary animate-spin absolute right-3 top-2.5' />
+                  </div>
+
+                  <div className='flex flex-col gap-1.5'>
+                    <Label htmlFor='accountNumber' className='text-xs font-semibold'>
+                      Account Number (10 digits)
+                    </Label>
+                    <div className='relative'>
+                      <Input
+                        id='accountNumber'
+                        value={accountNumber}
+                        onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        placeholder='0123456789'
+                        maxLength={10}
+                        className='font-mono'
+                      />
+                      {isResolving && (
+                        <Loader2 className='w-4 h-4 text-primary animate-spin absolute right-3 top-2.5' />
+                      )}
+                    </div>
+                  </div>
+
+                  <div className='flex flex-col gap-1.5'>
+                    <Label htmlFor='accountName' className='text-xs font-semibold'>
+                      Resolved Account Name
+                    </Label>
+                    <Input
+                      id='accountName'
+                      value={accountName}
+                      readOnly
+                      placeholder='Account name will resolve automatically...'
+                      className='bg-surface-container-low font-semibold text-foreground uppercase'
+                    />
+                    {accountName && (
+                      <span className='text-[11px] text-success flex items-center gap-1 font-medium'>
+                        <ShieldCheck className='w-3.5 h-3.5' /> Account verified via provider API
+                      </span>
                     )}
                   </div>
-                </div>
 
-                <div className='flex flex-col gap-1.5'>
-                  <Label htmlFor='accountName' className='text-xs font-semibold'>
-                    Resolved Account Name
-                  </Label>
-                  <Input
-                    id='accountName'
-                    value={accountName}
-                    readOnly
-                    placeholder='Account name will resolve automatically...'
-                    className='bg-surface-container-low font-semibold text-xs text-foreground uppercase'
-                  />
-                  {accountName && (
-                    <span className='text-[11px] text-success flex items-center gap-1 font-medium'>
-                      <ShieldCheck className='w-3.5 h-3.5' /> Account verified via provider API
-                    </span>
-                  )}
+                  <div className='flex items-center gap-2 mt-1'>
+                    <input
+                      type='checkbox'
+                      id='isActiveCheck'
+                      checked={isActiveNew}
+                      onChange={(e) => setIsActiveNew(e.target.checked)}
+                      className='rounded border-outline cursor-pointer'
+                    />
+                    <Label htmlFor='isActiveCheck' className='text-xs font-normal cursor-pointer'>
+                      Set as active receiving account (shown on member dashboard)
+                    </Label>
+                  </div>
                 </div>
+              </DialogBody>
 
-                <div className='flex items-center gap-2 mt-1'>
-                  <input
-                    type='checkbox'
-                    id='isActiveCheck'
-                    checked={isActiveNew}
-                    onChange={(e) => setIsActiveNew(e.target.checked)}
-                    className='rounded border-outline cursor-pointer'
-                  />
-                  <Label htmlFor='isActiveCheck' className='text-xs font-normal cursor-pointer'>
-                    Set as active receiving account (shown on member dashboard)
-                  </Label>
-                </div>
-              </div>
-
-              <DialogFooter className='gap-2 sm:gap-0'>
+              <DialogFooter className='gap-2 sm:gap-2'>
                 <Button
                   type='button'
-                  variant='ghost'
+                  variant='outline'
                   onClick={() => setIsAddOpen(false)}
                   disabled={isSubmitting}
                   className='text-xs'

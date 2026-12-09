@@ -3,19 +3,17 @@
 import * as React from 'react'
 
 import { cn } from '@/lib/utils'
+import { ScrollableTable } from './ScrollableTable'
 
 function Table({ className, ...props }: React.ComponentProps<'table'>) {
   return (
-    <div
-      data-slot='table-container'
-      className='relative w-full overflow-x-auto'
-    >
+    <ScrollableTable>
       <table
         data-slot='table'
         className={cn('w-full caption-bottom text-sm', className)}
         {...props}
       />
-    </div>
+    </ScrollableTable>
   )
 }
 

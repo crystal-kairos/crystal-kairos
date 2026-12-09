@@ -51,17 +51,27 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  mobileSheet = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  /**
+   * UF-14: Renders as a full-height bottom sheet on phones (< sm) with pinned header/footer
+   * and an independently scrollable DialogBody so action buttons stay visible above the keyboard.
+   */
+  mobileSheet?: boolean
 }) {
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot='dialog-content'
+        data-mobile-sheet={mobileSheet ? 'true' : undefined}
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-4xl bg-background p-6 text-sm text-foreground shadow-xl ring-1 ring-foreground/5 duration-100 outline-none sm:max-w-md dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95',
+          'group/dialog fixed z-50 bg-background text-sm text-foreground shadow-xl ring-1 ring-foreground/5 duration-100 outline-none dark:ring-foreground/10 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0',
+          mobileSheet
+            ? 'inset-x-0 bottom-0 top-auto left-0 flex h-[94dvh] max-h-[94dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-t-2xl rounded-b-none p-0 sm:inset-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-auto sm:max-h-[90dvh] sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl data-open:zoom-in-95 data-closed:zoom-out-95'
+            : 'top-1/2 left-1/2 grid max-h-[92dvh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 overflow-y-auto rounded-4xl p-6 sm:max-w-md data-open:zoom-in-95 data-closed:zoom-out-95',
           className,
         )}
         {...props}
@@ -71,7 +81,10 @@ function DialogContent({
           <DialogPrimitive.Close data-slot='dialog-close' asChild>
             <Button
               variant='ghost'
-              className='absolute top-4 right-4 bg-secondary'
+              className={cn(
+                'absolute bg-secondary',
+                mobileSheet ? 'top-3.5 right-3.5 z-10' : 'top-4 right-4',
+              )}
               size='icon-sm'
             >
               <XIcon />
@@ -88,7 +101,23 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot='dialog-header'
-      className={cn('flex flex-col gap-1.5', className)}
+      className={cn(
+        'flex flex-col gap-1.5 group-data-[mobile-sheet=true]/dialog:shrink-0 group-data-[mobile-sheet=true]/dialog:border-b group-data-[mobile-sheet=true]/dialog:border-outline-variant/20 group-data-[mobile-sheet=true]/dialog:px-5 group-data-[mobile-sheet=true]/dialog:pt-5 group-data-[mobile-sheet=true]/dialog:pb-3.5 group-data-[mobile-sheet=true]/dialog:pr-12',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+function DialogBody({ className, ...props }: React.ComponentProps<'div'>) {
+  return (
+    <div
+      data-slot='dialog-body'
+      className={cn(
+        'space-y-4 group-data-[mobile-sheet=true]/dialog:min-h-0 group-data-[mobile-sheet=true]/dialog:flex-1 group-data-[mobile-sheet=true]/dialog:overflow-y-auto group-data-[mobile-sheet=true]/dialog:px-5 group-data-[mobile-sheet=true]/dialog:py-4',
+        className,
+      )}
       {...props}
     />
   )
@@ -106,7 +135,7 @@ function DialogFooter({
     <div
       data-slot='dialog-footer'
       className={cn(
-        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end group-data-[mobile-sheet=true]/dialog:shrink-0 group-data-[mobile-sheet=true]/dialog:border-t group-data-[mobile-sheet=true]/dialog:border-outline-variant/20 group-data-[mobile-sheet=true]/dialog:bg-background group-data-[mobile-sheet=true]/dialog:px-5 group-data-[mobile-sheet=true]/dialog:py-3.5 group-data-[mobile-sheet=true]/dialog:pb-[calc(0.875rem+env(safe-area-inset-bottom))] sm:group-data-[mobile-sheet=true]/dialog:pb-4',
         className,
       )}
       {...props}
@@ -155,6 +184,7 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

@@ -2,6 +2,8 @@ import Link from 'next/link'
 import { AlertCircle, ArrowLeft, Clock } from 'lucide-react'
 import { getSchedulerHealthForOwner } from '@/models/admin/scheduler'
 import { formatDateTime } from '@/lib/domain/format-date'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import {
   JOB_CATEGORIES,
   JOB_CATEGORY_LABEL,
@@ -134,37 +136,43 @@ const SchedulerJobsPage = async ({ searchParams }: PageProps) => {
       )}
 
       <nav aria-label='Filter jobs' className='flex flex-col gap-3'>
-        <div className='flex flex-wrap items-center gap-2'>
-          <span className='text-xs font-semibold text-muted-foreground w-16 shrink-0'>Status</span>
-          {JOB_STATUS_FILTERS.map((f) => (
-            <Pill key={f.value} href={filterHref(filters, { status: f.value })} active={filters.status === f.value}>
-              {f.label}
-              <span className='opacity-70'>{statusCount(f.value)}</span>
-            </Pill>
-          ))}
+        <div className='flex items-center gap-2 min-w-0'>
+          <span className='text-xs font-semibold text-muted-foreground w-14 shrink-0'>Status</span>
+          <HorizontalScrollStrip activeKey={filters.status}>
+            {JOB_STATUS_FILTERS.map((f) => (
+              <Pill key={f.value} href={filterHref(filters, { status: f.value })} active={filters.status === f.value}>
+                {f.label}
+                <span className='opacity-70'>{statusCount(f.value)}</span>
+              </Pill>
+            ))}
+          </HorizontalScrollStrip>
         </div>
-        <div className='flex flex-wrap items-center gap-2'>
-          <span className='text-xs font-semibold text-muted-foreground w-16 shrink-0'>Area</span>
-          <Pill href={filterHref(filters, { category: 'all' })} active={filters.category === 'all'}>
-            All areas
-          </Pill>
-          {categories.map((c) => (
-            <Pill key={c} href={filterHref(filters, { category: c })} active={filters.category === c}>
-              {JOB_CATEGORY_LABEL[c]}
+        <div className='flex items-center gap-2 min-w-0'>
+          <span className='text-xs font-semibold text-muted-foreground w-14 shrink-0'>Area</span>
+          <HorizontalScrollStrip activeKey={filters.category}>
+            <Pill href={filterHref(filters, { category: 'all' })} active={filters.category === 'all'}>
+              All areas
             </Pill>
-          ))}
+            {categories.map((c) => (
+              <Pill key={c} href={filterHref(filters, { category: c })} active={filters.category === c}>
+                {JOB_CATEGORY_LABEL[c]}
+              </Pill>
+            ))}
+          </HorizontalScrollStrip>
         </div>
-        <div className='flex flex-wrap items-center gap-2'>
-          <span className='text-xs font-semibold text-muted-foreground w-16 shrink-0'>Runs</span>
-          <Pill href={filterHref(filters, { runs: 'all' })} active={filters.runs === 'all'}>
-            Daily and hourly
-          </Pill>
-          <Pill href={filterHref(filters, { runs: 'daily' })} active={filters.runs === 'daily'}>
-            Daily
-          </Pill>
-          <Pill href={filterHref(filters, { runs: 'frequent' })} active={filters.runs === 'frequent'}>
-            Hourly
-          </Pill>
+        <div className='flex items-center gap-2 min-w-0'>
+          <span className='text-xs font-semibold text-muted-foreground w-14 shrink-0'>Runs</span>
+          <HorizontalScrollStrip activeKey={filters.runs}>
+            <Pill href={filterHref(filters, { runs: 'all' })} active={filters.runs === 'all'}>
+              Daily and hourly
+            </Pill>
+            <Pill href={filterHref(filters, { runs: 'daily' })} active={filters.runs === 'daily'}>
+              Daily
+            </Pill>
+            <Pill href={filterHref(filters, { runs: 'frequent' })} active={filters.runs === 'frequent'}>
+              Hourly
+            </Pill>
+          </HorizontalScrollStrip>
         </div>
       </nav>
 
@@ -180,69 +188,121 @@ const SchedulerJobsPage = async ({ searchParams }: PageProps) => {
         )}
       </p>
 
-      <div className='overflow-x-auto rounded-lg border border-outline-variant/30'>
-        <table className='w-full text-xs'>
-          <thead className='bg-surface-container-low text-left'>
-            <tr>
-              <th className='p-2 font-semibold'>Job</th>
-              <th className='p-2 font-semibold'>Status</th>
-              <th className='p-2 font-semibold'>Last success</th>
-              <th className='p-2 font-semibold'>Last run</th>
-              <th className='p-2 font-semibold text-right'>Processed</th>
-              <th className='p-2 font-semibold'>Problem</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.length === 0 && (
-              <tr>
-                <td colSpan={6} className='p-4 text-center text-muted-foreground'>
-                  No jobs match these filters.
-                </td>
-              </tr>
-            )}
-            {shown.map((j) => (
-              <tr key={j.name} className='border-t border-outline-variant/20 align-top'>
-                <td className='p-2'>
-                  <div className='font-semibold'>
+      {/* Mobile stacked cards */}
+      <div className='md:hidden space-y-2.5'>
+        {shown.length === 0 ? (
+          <div className='rounded-lg border border-dashed p-6 text-center text-xs text-muted-foreground'>
+            No jobs match these filters.
+          </div>
+        ) : (
+          shown.map((j) => (
+            <div key={j.name} className='rounded-lg border border-outline-variant/30 bg-surface-container-lowest p-3.5 space-y-2 text-xs'>
+              <div className='flex items-start justify-between gap-2'>
+                <div className='min-w-0'>
+                  <div className='font-semibold text-primary break-words'>
                     {j.name}
-                    {j.movesMoney && <span className='ml-1 text-[10px] font-normal text-muted-foreground'>(moves wallet money)</span>}
                   </div>
-                  <div className='text-muted-foreground'>{j.description}</div>
-                  <div className='text-[10px] text-muted-foreground mt-0.5'>
+                  <div className='text-[11px] text-muted-foreground mt-0.5'>
                     {JOB_CATEGORY_LABEL[j.category]} · {j.cadence === 'frequent' ? 'hourly' : 'daily'}
+                    {j.movesMoney ? ' · moves wallet money' : ''}
                   </div>
-                </td>
-                <td className='p-2 whitespace-nowrap'>
-                  <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATE_BADGE[j.state]}`}>
-                    {STATE_LABEL[j.state]}
+                </div>
+                <span className={`shrink-0 inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATE_BADGE[j.state]}`}>
+                  {STATE_LABEL[j.state]}
+                </span>
+              </div>
+              <p className='text-muted-foreground'>{j.description}</p>
+              <div className='grid grid-cols-2 gap-2 pt-2 border-t border-outline-variant/15 text-[11px]'>
+                <div>
+                  <span className='text-muted-foreground block'>Last success</span>
+                  <span className={j.stale ? 'text-error font-semibold' : 'font-medium'}>
+                    {when(j.lastSuccessAt)}
                   </span>
-                  {j.state === 'WAITING_FIRST_RUN' && (
-                    <div className='text-muted-foreground mt-1'>{j.cadence === 'frequent' ? 'Next hourly run' : 'Next daily run, 00:17'}</div>
-                  )}
-                </td>
-                <td className={`p-2 whitespace-nowrap ${j.stale ? 'text-error font-semibold' : ''}`}>
-                  {when(j.lastSuccessAt)}
-                  {j.stale && <div className='font-normal'>Overdue</div>}
-                </td>
-                <td className='p-2 whitespace-nowrap'>
+                </div>
+                <div>
+                  <span className='text-muted-foreground block'>Last run</span>
                   {j.lastRun ? (
-                    <>
-                      <span className={STATUS_STYLE[j.lastRun.status] ?? ''}>{j.lastRun.status}</span>
-                      <div className='text-muted-foreground'>{j.lastRun.runKey}</div>
-                    </>
+                    <span className={STATUS_STYLE[j.lastRun.status] ?? ''}>
+                      {j.lastRun.status} ({j.lastRun.recordsProcessed} processed)
+                    </span>
                   ) : (
-                    '—'
+                    <span>—</span>
                   )}
-                </td>
-                <td className='p-2 text-right'>
-                  {j.lastRun ? j.lastRun.recordsProcessed : '—'}
-                  {j.lastRun && j.lastRun.recordsFailed > 0 && <div className='text-error'>{j.lastRun.recordsFailed} failed</div>}
-                </td>
-                <td className='p-2 text-error max-w-xs break-words'>{j.lastRun?.errorMessage ?? ''}</td>
+                </div>
+              </div>
+              {j.lastRun?.errorMessage ? (
+                <p className='text-error text-[11px] break-words'>{j.lastRun.errorMessage}</p>
+              ) : null}
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className='hidden md:block rounded-lg border border-outline-variant/30 overflow-hidden'>
+        <ScrollableTable>
+          <table className='w-full text-xs'>
+            <thead className='bg-surface-container-low text-left'>
+              <tr>
+                <th className='p-2 font-semibold'>Job</th>
+                <th className='p-2 font-semibold'>Status</th>
+                <th className='p-2 font-semibold'>Last success</th>
+                <th className='p-2 font-semibold'>Last run</th>
+                <th className='p-2 font-semibold text-right'>Processed</th>
+                <th className='p-2 font-semibold'>Problem</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={6} className='p-4 text-center text-muted-foreground'>
+                    No jobs match these filters.
+                  </td>
+                </tr>
+              )}
+              {shown.map((j) => (
+                <tr key={j.name} className='border-t border-outline-variant/20 align-top'>
+                  <td className='p-2'>
+                    <div className='font-semibold'>
+                      {j.name}
+                      {j.movesMoney && <span className='ml-1 text-[10px] font-normal text-muted-foreground'>(moves wallet money)</span>}
+                    </div>
+                    <div className='text-muted-foreground'>{j.description}</div>
+                    <div className='text-[10px] text-muted-foreground mt-0.5'>
+                      {JOB_CATEGORY_LABEL[j.category]} · {j.cadence === 'frequent' ? 'hourly' : 'daily'}
+                    </div>
+                  </td>
+                  <td className='p-2 whitespace-nowrap'>
+                    <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold ${STATE_BADGE[j.state]}`}>
+                      {STATE_LABEL[j.state]}
+                    </span>
+                    {j.state === 'WAITING_FIRST_RUN' && (
+                      <div className='text-muted-foreground mt-1'>{j.cadence === 'frequent' ? 'Next hourly run' : 'Next daily run, 00:17'}</div>
+                    )}
+                  </td>
+                  <td className={`p-2 whitespace-nowrap ${j.stale ? 'text-error font-semibold' : ''}`}>
+                    {when(j.lastSuccessAt)}
+                    {j.stale && <div className='font-normal'>Overdue</div>}
+                  </td>
+                  <td className='p-2 whitespace-nowrap'>
+                    {j.lastRun ? (
+                      <>
+                        <span className={STATUS_STYLE[j.lastRun.status] ?? ''}>{j.lastRun.status}</span>
+                        <div className='text-muted-foreground'>{j.lastRun.runKey}</div>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td className='p-2 text-right'>
+                    {j.lastRun ? j.lastRun.recordsProcessed : '—'}
+                    {j.lastRun && j.lastRun.recordsFailed > 0 && <div className='text-error'>{j.lastRun.recordsFailed} failed</div>}
+                  </td>
+                  <td className='p-2 text-error max-w-xs break-words'>{j.lastRun?.errorMessage ?? ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollableTable>
       </div>
     </div>
   )

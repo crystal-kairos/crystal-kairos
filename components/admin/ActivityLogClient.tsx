@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { UserRole } from '@/generated/prisma/enums'
 import {
   AUDIT_CLASSIFICATION_OPTIONS,
@@ -308,7 +309,7 @@ export function ActivityLogClient({
             <Search className='absolute left-3 top-2.5 h-4 w-4 text-muted-foreground pointer-events-none' />
             <Input
               aria-label='Search activity log'
-              placeholder='Search action, user, correlation ID...'
+              placeholder='Search action, user or ID…'
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
               onKeyDown={handleSearchKeyDown}
@@ -402,161 +403,263 @@ export function ActivityLogClient({
         </div>
       </div>
 
-      {/* Main Table */}
+      {/* Main Table / Mobile Cards */}
       <div className='bg-card border border-border/50 rounded-xl overflow-hidden shadow-sm'>
-        <div className='overflow-x-auto'>
-          <table className='w-full text-xs text-left border-collapse'>
-            <thead>
-              <tr className='bg-muted/50 border-b border-border/60 text-muted-foreground font-semibold'>
-                <th className='px-2 py-2.5 whitespace-nowrap'>Timestamp</th>
-                <th className='px-2 py-2.5 whitespace-nowrap'>Action</th>
-                <th className='px-2 py-2.5'>Actor</th>
-                <th className='px-2 py-2.5'>Target</th>
-                <th className='px-2 py-2.5'>Entity</th>
-                <th className='px-2 py-2.5 text-center whitespace-nowrap'>Outcome</th>
-                <th className='px-2 py-2.5 text-center whitespace-nowrap'>Dual</th>
-                <th className='px-2 py-2.5 text-right whitespace-nowrap'>Details</th>
-              </tr>
-            </thead>
-            <tbody
-              className={`divide-y divide-border/40 transition-opacity ${isPending ? 'opacity-60' : ''}`}
-            >
-              {initialData.events.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className='p-12 text-center text-muted-foreground italic'
-                  >
-                    No activity audit events found matching your criteria.
-                  </td>
-                </tr>
-              ) : (
-                initialData.events.map((evt) => {
-                  const dateStr = new Date(evt.createdAt).toLocaleString(
-                    'en-NG',
-                    {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    },
-                  )
-                  const classLabel = getAuditEventClassLabel(evt.action, evt.outcome)
+        {/* Mobile stacked list */}
+        <div
+          className={`divide-y divide-border/50 md:hidden transition-opacity ${isPending ? 'opacity-60' : ''}`}
+        >
+          {initialData.events.length === 0 ? (
+            <div className='p-10 text-center text-xs text-muted-foreground italic'>
+              No activity audit events found matching your criteria.
+            </div>
+          ) : (
+            initialData.events.map((evt) => {
+              const dateStr = new Date(evt.createdAt).toLocaleString('en-NG', {
+                dateStyle: 'medium',
+                timeStyle: 'short',
+              })
+              const classLabel = getAuditEventClassLabel(evt.action, evt.outcome)
 
-                  return (
-                    <tr
-                      key={evt.id}
-                      className='hover:bg-muted/30 transition-colors'
-                    >
-                      <td className='px-2 py-2.5 whitespace-nowrap font-mono text-[11px] text-muted-foreground'>
-                        {dateStr}
-                      </td>
+              return (
+                <div key={evt.id} className='p-3.5 space-y-2 text-xs'>
+                  <div className='flex items-start justify-between gap-2'>
+                    <div className='min-w-0'>
+                      <span
+                        className={`inline-block max-w-full truncate px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border ${getActionBadgeColor(
+                          evt.action,
+                        )}`}
+                      >
+                        {evt.action}
+                      </span>
+                      <div
+                        className={`text-[10px] font-medium mt-0.5 ${
+                          classLabel.attempted
+                            ? ATTEMPTED_CHANGE_TEXT_STYLE
+                            : CLASSIFICATION_TEXT_STYLES[classLabel.actionClass]
+                        }`}
+                      >
+                        {classLabel.label}
+                      </div>
+                    </div>
+                    {evt.outcome === 'SUCCESS' ? (
+                      <span className='inline-flex items-center gap-1 text-emerald-600 font-semibold text-[11px] shrink-0'>
+                        <CheckCircle2 className='w-3.5 h-3.5' />
+                        SUCCESS
+                      </span>
+                    ) : (
+                      <span className='inline-flex items-center gap-1 text-rose-600 font-semibold text-[11px] shrink-0'>
+                        <XCircle className='w-3.5 h-3.5' />
+                        {evt.outcome}
+                      </span>
+                    )}
+                  </div>
 
-                      <td className='px-2 py-2.5 whitespace-nowrap'>
-                        <span
-                          className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border ${getActionBadgeColor(
-                            evt.action,
-                          )}`}
-                        >
-                          {evt.action}
+                  <div className='grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]'>
+                    <div className='min-w-0'>
+                      <span className='text-muted-foreground block text-[10px]'>Actor</span>
+                      <span className='font-medium text-foreground block truncate'>
+                        {evt.actor ? evt.actor.name || evt.actor.email : 'System Job'}
+                      </span>
+                    </div>
+                    <div className='min-w-0 text-right'>
+                      <span className='text-muted-foreground block text-[10px]'>Entity</span>
+                      <span className='font-medium text-foreground block truncate'>{evt.entityType}</span>
+                    </div>
+                    {evt.affectedUser ? (
+                      <div className='col-span-2 min-w-0'>
+                        <span className='text-muted-foreground'>Target: </span>
+                        <span className='font-medium text-foreground'>
+                          {evt.affectedUser.name || 'Member'}
+                        </span>{' '}
+                        <span className='font-mono text-muted-foreground'>
+                          ({evt.affectedUser.membership?.membershipNumber || evt.affectedUser.email})
                         </span>
-                        <div
-                          className={`text-[10px] font-medium mt-0.5 ${
-                            classLabel.attempted
-                              ? ATTEMPTED_CHANGE_TEXT_STYLE
-                              : CLASSIFICATION_TEXT_STYLES[classLabel.actionClass]
-                          }`}
-                        >
-                          {classLabel.label}
-                        </div>
-                      </td>
+                      </div>
+                    ) : null}
+                  </div>
 
-                      <td className='px-2 py-2.5 max-w-[155px]'>
-                        {evt.actor ? (
-                          <div className='min-w-0'>
-                            <div className='font-medium text-foreground truncate'>
-                              {evt.actor.name || 'Staff User'}
-                            </div>
-                            <div className='text-[11px] text-muted-foreground font-mono truncate'>
-                              {evt.actor.email} ({evt.actor.role})
-                            </div>
-                          </div>
-                        ) : (
-                          <span className='text-muted-foreground italic'>
-                            System Job
-                          </span>
-                        )}
-                      </td>
+                  <div className='flex items-center justify-between gap-2 pt-1.5 border-t border-border/40'>
+                    <div className='flex items-center gap-1.5 min-w-0'>
+                      <span className='font-mono text-[11px] text-muted-foreground truncate'>{dateStr}</span>
+                      {evt.isSingleOperator ? (
+                        <Badge variant='destructive' className='text-[10px] font-bold shrink-0'>
+                          OVERRIDE
+                        </Badge>
+                      ) : null}
+                    </div>
+                    <Button
+                      variant='ghost'
+                      size='sm'
+                      onClick={() => setSelectedEvent(evt)}
+                      className='h-7 px-2 text-xs font-semibold text-primary shrink-0'
+                    >
+                      <Eye className='w-3.5 h-3.5 mr-1' />
+                      View
+                    </Button>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
 
-                      <td className='px-2 py-2.5 max-w-[135px]'>
-                        {evt.affectedUser ? (
-                          <div className='min-w-0'>
-                            <div className='font-medium text-foreground truncate'>
-                              {evt.affectedUser.name || 'Member'}
-                            </div>
-                            <div className='text-[11px] text-muted-foreground font-mono truncate'>
-                              {evt.affectedUser.membership?.membershipNumber ||
-                                evt.affectedUser.email}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className='text-muted-foreground'>-</span>
-                        )}
-                      </td>
+        {/* Desktop table */}
+        <div className='hidden md:block'>
+          <ScrollableTable>
+            <table className='w-full text-xs text-left border-collapse'>
+              <thead>
+                <tr className='bg-muted/50 border-b border-border/60 text-muted-foreground font-semibold'>
+                  <th className='px-2 py-2.5 whitespace-nowrap'>Timestamp</th>
+                  <th className='px-2 py-2.5 whitespace-nowrap'>Action</th>
+                  <th className='px-2 py-2.5'>Actor</th>
+                  <th className='px-2 py-2.5'>Target</th>
+                  <th className='px-2 py-2.5'>Entity</th>
+                  <th className='px-2 py-2.5 text-center whitespace-nowrap'>Outcome</th>
+                  <th className='px-2 py-2.5 text-center whitespace-nowrap'>Dual</th>
+                  <th className='px-2 py-2.5 text-right whitespace-nowrap'>Details</th>
+                </tr>
+              </thead>
+              <tbody
+                className={`divide-y divide-border/40 transition-opacity ${isPending ? 'opacity-60' : ''}`}
+              >
+                {initialData.events.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={8}
+                      className='p-12 text-center text-muted-foreground italic'
+                    >
+                      No activity audit events found matching your criteria.
+                    </td>
+                  </tr>
+                ) : (
+                  initialData.events.map((evt) => {
+                    const dateStr = new Date(evt.createdAt).toLocaleString(
+                      'en-NG',
+                      {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      },
+                    )
+                    const classLabel = getAuditEventClassLabel(evt.action, evt.outcome)
 
-                      <td className='px-2 py-2.5 max-w-[125px] whitespace-nowrap'>
-                        <div className='font-medium truncate'>{evt.entityType}</div>
-                        {evt.entityId ? (
-                          <div className='text-[10px] text-muted-foreground font-mono truncate'>
-                            {evt.entityId}
-                          </div>
-                        ) : null}
-                      </td>
+                    return (
+                      <tr
+                        key={evt.id}
+                        className='hover:bg-muted/30 transition-colors'
+                      >
+                        <td className='px-2 py-2.5 whitespace-nowrap font-mono text-[11px] text-muted-foreground'>
+                          {dateStr}
+                        </td>
 
-                      <td className='px-2 py-2.5 text-center whitespace-nowrap'>
-                        {evt.outcome === 'SUCCESS' ? (
-                          <span className='inline-flex items-center gap-1 text-emerald-600 font-semibold text-[11px]'>
-                            <CheckCircle2 className='w-3.5 h-3.5' />
-                            SUCCESS
-                          </span>
-                        ) : (
-                          <span className='inline-flex items-center gap-1 text-rose-600 font-semibold text-[11px]'>
-                            <XCircle className='w-3.5 h-3.5' />
-                            {evt.outcome}
-                          </span>
-                        )}
-                      </td>
-
-                      <td className='px-2 py-2.5 text-center whitespace-nowrap'>
-                        {evt.isSingleOperator ? (
-                          <Badge
-                            variant='destructive'
-                            className='text-[10px] font-bold'
+                        <td className='px-2 py-2.5 whitespace-nowrap'>
+                          <span
+                            className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-medium border ${getActionBadgeColor(
+                              evt.action,
+                            )}`}
                           >
-                            OVERRIDE
-                          </Badge>
-                        ) : (
-                          <span className='text-muted-foreground text-[11px]'>
-                            -
+                            {evt.action}
                           </span>
-                        )}
-                      </td>
+                          <div
+                            className={`text-[10px] font-medium mt-0.5 ${
+                              classLabel.attempted
+                                ? ATTEMPTED_CHANGE_TEXT_STYLE
+                                : CLASSIFICATION_TEXT_STYLES[classLabel.actionClass]
+                            }`}
+                          >
+                            {classLabel.label}
+                          </div>
+                        </td>
 
-                      <td className='px-2 py-2.5 text-right whitespace-nowrap'>
-                        <Button
-                          variant='ghost'
-                          size='sm'
-                          onClick={() => setSelectedEvent(evt)}
-                          className='h-7 px-2 text-xs font-semibold text-primary'
-                        >
-                          <Eye className='w-3.5 h-3.5 mr-1' />
-                          View
-                        </Button>
-                      </td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
+                        <td className='px-2 py-2.5 max-w-[155px]'>
+                          {evt.actor ? (
+                            <div className='min-w-0'>
+                              <div className='font-medium text-foreground truncate'>
+                                {evt.actor.name || 'Staff User'}
+                              </div>
+                              <div className='text-[11px] text-muted-foreground font-mono truncate'>
+                                {evt.actor.email} ({evt.actor.role})
+                              </div>
+                            </div>
+                          ) : (
+                            <span className='text-muted-foreground italic'>
+                              System Job
+                            </span>
+                          )}
+                        </td>
+
+                        <td className='px-2 py-2.5 max-w-[135px]'>
+                          {evt.affectedUser ? (
+                            <div className='min-w-0'>
+                              <div className='font-medium text-foreground truncate'>
+                                {evt.affectedUser.name || 'Member'}
+                              </div>
+                              <div className='text-[11px] text-muted-foreground font-mono truncate'>
+                                {evt.affectedUser.membership?.membershipNumber ||
+                                  evt.affectedUser.email}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className='text-muted-foreground'>-</span>
+                          )}
+                        </td>
+
+                        <td className='px-2 py-2.5 max-w-[125px] whitespace-nowrap'>
+                          <div className='font-medium truncate'>{evt.entityType}</div>
+                          {evt.entityId ? (
+                            <div className='text-[10px] text-muted-foreground font-mono truncate'>
+                              {evt.entityId}
+                            </div>
+                          ) : null}
+                        </td>
+
+                        <td className='px-2 py-2.5 text-center whitespace-nowrap'>
+                          {evt.outcome === 'SUCCESS' ? (
+                            <span className='inline-flex items-center gap-1 text-emerald-600 font-semibold text-[11px]'>
+                              <CheckCircle2 className='w-3.5 h-3.5' />
+                              SUCCESS
+                            </span>
+                          ) : (
+                            <span className='inline-flex items-center gap-1 text-rose-600 font-semibold text-[11px]'>
+                              <XCircle className='w-3.5 h-3.5' />
+                              {evt.outcome}
+                            </span>
+                          )}
+                        </td>
+
+                        <td className='px-2 py-2.5 text-center whitespace-nowrap'>
+                          {evt.isSingleOperator ? (
+                            <Badge
+                              variant='destructive'
+                              className='text-[10px] font-bold'
+                            >
+                              OVERRIDE
+                            </Badge>
+                          ) : (
+                            <span className='text-muted-foreground text-[11px]'>
+                              -
+                            </span>
+                          )}
+                        </td>
+
+                        <td className='px-2 py-2.5 text-right whitespace-nowrap'>
+                          <Button
+                            variant='ghost'
+                            size='sm'
+                            onClick={() => setSelectedEvent(evt)}
+                            className='h-7 px-2 text-xs font-semibold text-primary'
+                          >
+                            <Eye className='w-3.5 h-3.5 mr-1' />
+                            View
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </ScrollableTable>
         </div>
 
         {/* Safe Pagination Controls */}
@@ -598,17 +701,17 @@ export function ActivityLogClient({
         </div>
       </div>
 
-      {/* Inspect Event Modal */}
+      {/* Inspect Event Modal (full-height sheet on phones) */}
       {selectedEvent ? (
         <div
           role='dialog'
           aria-modal='true'
           aria-labelledby='audit-event-modal-title'
-          className='fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4'
+          className='fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4'
         >
-          <div className='bg-background border border-border rounded-xl shadow-xl max-w-2xl w-full max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95'>
+          <div className='bg-background border border-border rounded-t-2xl rounded-b-none sm:rounded-xl shadow-xl max-w-2xl w-full h-[94dvh] sm:h-auto sm:max-h-[85vh] overflow-hidden flex flex-col animate-in fade-in zoom-in-95'>
             {/* Modal Header */}
-            <div className='p-4 border-b border-border flex justify-between items-center bg-muted/40'>
+            <div className='p-4 border-b border-border flex justify-between items-center bg-muted/40 shrink-0'>
               <div className='flex items-center gap-2'>
                 <ShieldCheck className='w-5 h-5 text-primary' />
                 <h3
@@ -630,7 +733,7 @@ export function ActivityLogClient({
             </div>
 
             {/* Modal Content */}
-            <div className='p-4 sm:p-5 overflow-y-auto space-y-4 text-xs font-mono'>
+            <div className='flex-1 min-h-0 p-4 sm:p-5 overflow-y-auto space-y-4 text-xs font-mono'>
               <div className='grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-muted/30 rounded-lg'>
                 <div>
                   <span className='text-muted-foreground block text-[10px] uppercase font-sans'>
@@ -709,7 +812,7 @@ export function ActivityLogClient({
             </div>
 
             {/* Modal Footer */}
-            <div className='p-3 border-t border-border bg-muted/20 flex justify-end'>
+            <div className='px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3 border-t border-border bg-muted/20 flex justify-end shrink-0'>
               <Button
                 variant='outline'
                 size='sm'

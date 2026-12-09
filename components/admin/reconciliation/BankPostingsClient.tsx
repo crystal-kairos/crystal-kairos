@@ -7,7 +7,9 @@ import { toast } from 'sonner'
 import { ArrowLeft, Check, Plus, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -178,118 +180,208 @@ export function BankPostingsClient({ filter, rows, isOwner, actorId, reconciledT
         </Button>
       </div>
 
-      <div className='flex flex-wrap gap-2'>
+      <HorizontalScrollStrip activeKey={filter} as='nav' aria-label='Filter bank postings'>
         {FILTERS.map((f) => (
           <Link
             key={f.id}
             href={`/admin/reconciliation/bank-postings?filter=${f.id}`}
+            aria-current={f.id === filter ? 'page' : undefined}
             className={cn(
-              'rounded-full border px-3 py-1 text-xs font-semibold',
-              f.id === filter ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted',
+              'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold',
+              f.id === filter ? 'bg-primary text-on-primary border-primary' : 'hover:bg-muted',
             )}
           >
             {f.label}
           </Link>
         ))}
+      </HorizontalScrollStrip>
+
+      {/* Mobile stacked cards */}
+      <div className='md:hidden space-y-2.5'>
+        {rows.length === 0 ? (
+          <Card className='shadow-none p-6 text-sm text-muted-foreground'>Nothing here.</Card>
+        ) : (
+          rows.map((r) => {
+            const pending = r.status === 'PENDING_APPROVAL'
+            const canCancel = pending && (isOwner || r.requestedById === actorId)
+            return (
+              <Card key={r.id} className='shadow-none p-3.5 space-y-2 text-xs'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='min-w-0'>
+                    <p className='font-semibold text-sm text-primary'>{r.kindLabel}</p>
+                    <p className='font-mono text-muted-foreground'>{r.postingNumber}</p>
+                  </div>
+                  <div className='text-right shrink-0'>
+                    <p
+                      className={cn(
+                        'font-mono font-bold text-sm whitespace-nowrap',
+                        r.kind === 'BANK_CHARGE' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400',
+                      )}
+                    >
+                      {r.kind === 'BANK_CHARGE' ? '−' : '+'}
+                      {formatCurrency(Number(r.amount))}
+                    </p>
+                    <span className={cn('inline-block mt-0.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', BANK_POSTING_STATUS_STYLE[r.status])}>
+                      {BANK_POSTING_STATUS_LABEL[r.status]}
+                    </span>
+                  </div>
+                </div>
+
+                <div className='space-y-0.5 text-muted-foreground'>
+                  <p className='text-foreground'>{r.statementNarration}</p>
+                  <p>
+                    Statement date {r.valueDate} · recorded by {r.requestedBy ?? '—'}
+                  </p>
+                  {r.bankReference && <p className='font-mono'>Ref: {r.bankReference}</p>}
+                  <p>Reason: {r.reason}</p>
+                  <a className='underline text-primary inline-block' href={`/api/files/${r.evidenceFileId}`} target='_blank' rel='noreferrer'>
+                    statement extract
+                  </a>
+                  {r.decidedBy && !pending && (
+                    <p>
+                      {r.status === 'CANCELLED' ? 'Cancelled' : 'Decided'} by {r.decidedBy}
+                      {r.decisionNote && `: ${r.decisionNote}`}
+                    </p>
+                  )}
+                  {r.reversedBy && (
+                    <p>
+                      Reversed by {r.reversedBy}: {r.reversalReason}
+                    </p>
+                  )}
+                </div>
+
+                {(pending && (isOwner || canCancel)) || (r.status === 'POSTED' && isOwner) ? (
+                  <div className='flex flex-wrap gap-2 pt-2 border-t border-outline-variant/15'>
+                    {pending && isOwner && (
+                      <>
+                        <Button size='sm' onClick={() => open({ kind: 'approve', row: r })} disabled={isPending}>
+                          <Check className='w-3.5 h-3.5 mr-1' /> Approve
+                        </Button>
+                        <Button size='sm' variant='outline' onClick={() => open({ kind: 'reject', row: r })} disabled={isPending}>
+                          <X className='w-3.5 h-3.5 mr-1' /> Reject
+                        </Button>
+                      </>
+                    )}
+                    {canCancel && (
+                      <Button size='sm' variant='ghost' onClick={() => open({ kind: 'cancel', row: r })} disabled={isPending}>
+                        Cancel
+                      </Button>
+                    )}
+                    {r.status === 'POSTED' && isOwner && (
+                      <Button size='sm' variant='outline' onClick={() => open({ kind: 'reverse', row: r })} disabled={isPending}>
+                        <Undo2 className='w-3.5 h-3.5 mr-1' /> Reverse
+                      </Button>
+                    )}
+                  </div>
+                ) : pending && !isOwner ? (
+                  <p className='text-muted-foreground pt-1'>Waiting for the owner</p>
+                ) : null}
+              </Card>
+            )
+          })
+        )}
       </div>
 
-      <Card className='shadow-none'>
-        <CardContent className='p-0 overflow-x-auto'>
+      {/* Desktop table */}
+      <Card className='hidden md:block shadow-none overflow-hidden'>
+        <CardContent className='p-0'>
           {rows.length === 0 ? (
             <p className='p-6 text-sm text-muted-foreground'>Nothing here.</p>
           ) : (
-            <table className='w-full text-sm'>
-              <thead className='text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b'>
-                <tr>
-                  <th className='px-4 py-2'>Item</th>
-                  <th className='px-4 py-2 text-right'>Amount</th>
-                  <th className='px-4 py-2'>From the statement</th>
-                  <th className='px-4 py-2'>Status</th>
-                  <th className='px-4 py-2 text-right'>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const pending = r.status === 'PENDING_APPROVAL'
-                  const canCancel = pending && (isOwner || r.requestedById === actorId)
-                  return (
-                    <tr key={r.id} className='border-b last:border-0 align-top'>
-                      <td className='px-4 py-3'>
-                        <p className='font-semibold'>{r.kindLabel}</p>
-                        <p className='font-mono text-xs'>{r.postingNumber}</p>
-                        <p className='text-xs text-muted-foreground'>
-                          Statement date {r.valueDate} · recorded by {r.requestedBy ?? '—'}
-                        </p>
-                        <p className='text-xs text-muted-foreground'>Reason: {r.reason}</p>
-                      </td>
-                      <td
-                        className={cn(
-                          'px-4 py-3 text-right font-mono whitespace-nowrap',
-                          r.kind === 'BANK_CHARGE' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400',
-                        )}
-                      >
-                        {r.kind === 'BANK_CHARGE' ? '−' : '+'}
-                        {formatCurrency(Number(r.amount))}
-                      </td>
-                      <td className='px-4 py-3'>
-                        <p className='text-xs'>{r.statementNarration}</p>
-                        {r.bankReference && <p className='font-mono text-xs text-muted-foreground'>{r.bankReference}</p>}
-                        <a className='text-xs underline' href={`/api/files/${r.evidenceFileId}`} target='_blank' rel='noreferrer'>
-                          statement extract
-                        </a>
-                      </td>
-                      <td className='px-4 py-3'>
-                        <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', BANK_POSTING_STATUS_STYLE[r.status])}>
-                          {BANK_POSTING_STATUS_LABEL[r.status]}
-                        </span>
-                        {r.decidedBy && !pending && (
-                          <p className='text-xs text-muted-foreground mt-1'>
-                            {r.status === 'CANCELLED' ? 'Cancelled' : 'Decided'} by {r.decidedBy}
-                            {r.decisionNote && `: ${r.decisionNote}`}
-                          </p>
-                        )}
-                        {r.reversedBy && (
+            <ScrollableTable>
+              <table className='w-full text-sm'>
+                <thead className='text-left text-[11px] uppercase tracking-wider text-muted-foreground border-b'>
+                  <tr>
+                    <th className='px-4 py-2'>Item</th>
+                    <th className='px-4 py-2 text-right'>Amount</th>
+                    <th className='px-4 py-2'>From the statement</th>
+                    <th className='px-4 py-2'>Status</th>
+                    <th className='px-4 py-2 text-right'>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const pending = r.status === 'PENDING_APPROVAL'
+                    const canCancel = pending && (isOwner || r.requestedById === actorId)
+                    return (
+                      <tr key={r.id} className='border-b last:border-0 align-top'>
+                        <td className='px-4 py-3'>
+                          <p className='font-semibold'>{r.kindLabel}</p>
+                          <p className='font-mono text-xs'>{r.postingNumber}</p>
                           <p className='text-xs text-muted-foreground'>
-                            Reversed by {r.reversedBy}: {r.reversalReason}
+                            Statement date {r.valueDate} · recorded by {r.requestedBy ?? '—'}
                           </p>
-                        )}
-                      </td>
-                      <td className='px-4 py-3'>
-                        <div className='flex flex-wrap justify-end gap-1.5'>
-                          {pending && isOwner && (
-                            <>
-                              <Button size='sm' onClick={() => open({ kind: 'approve', row: r })} disabled={isPending}>
-                                <Check className='w-3.5 h-3.5 mr-1' /> Approve
+                          <p className='text-xs text-muted-foreground'>Reason: {r.reason}</p>
+                        </td>
+                        <td
+                          className={cn(
+                            'px-4 py-3 text-right font-mono whitespace-nowrap',
+                            r.kind === 'BANK_CHARGE' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400',
+                          )}
+                        >
+                          {r.kind === 'BANK_CHARGE' ? '−' : '+'}
+                          {formatCurrency(Number(r.amount))}
+                        </td>
+                        <td className='px-4 py-3'>
+                          <p className='text-xs'>{r.statementNarration}</p>
+                          {r.bankReference && <p className='font-mono text-xs text-muted-foreground'>{r.bankReference}</p>}
+                          <a className='text-xs underline' href={`/api/files/${r.evidenceFileId}`} target='_blank' rel='noreferrer'>
+                            statement extract
+                          </a>
+                        </td>
+                        <td className='px-4 py-3'>
+                          <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', BANK_POSTING_STATUS_STYLE[r.status])}>
+                            {BANK_POSTING_STATUS_LABEL[r.status]}
+                          </span>
+                          {r.decidedBy && !pending && (
+                            <p className='text-xs text-muted-foreground mt-1'>
+                              {r.status === 'CANCELLED' ? 'Cancelled' : 'Decided'} by {r.decidedBy}
+                              {r.decisionNote && `: ${r.decisionNote}`}
+                            </p>
+                          )}
+                          {r.reversedBy && (
+                            <p className='text-xs text-muted-foreground'>
+                              Reversed by {r.reversedBy}: {r.reversalReason}
+                            </p>
+                          )}
+                        </td>
+                        <td className='px-4 py-3'>
+                          <div className='flex flex-wrap justify-end gap-1.5'>
+                            {pending && isOwner && (
+                              <>
+                                <Button size='sm' onClick={() => open({ kind: 'approve', row: r })} disabled={isPending}>
+                                  <Check className='w-3.5 h-3.5 mr-1' /> Approve
+                                </Button>
+                                <Button size='sm' variant='outline' onClick={() => open({ kind: 'reject', row: r })} disabled={isPending}>
+                                  <X className='w-3.5 h-3.5 mr-1' /> Reject
+                                </Button>
+                              </>
+                            )}
+                            {canCancel && (
+                              <Button size='sm' variant='ghost' onClick={() => open({ kind: 'cancel', row: r })} disabled={isPending}>
+                                Cancel
                               </Button>
-                              <Button size='sm' variant='outline' onClick={() => open({ kind: 'reject', row: r })} disabled={isPending}>
-                                <X className='w-3.5 h-3.5 mr-1' /> Reject
+                            )}
+                            {r.status === 'POSTED' && isOwner && (
+                              <Button size='sm' variant='outline' onClick={() => open({ kind: 'reverse', row: r })} disabled={isPending}>
+                                <Undo2 className='w-3.5 h-3.5 mr-1' /> Reverse
                               </Button>
-                            </>
-                          )}
-                          {canCancel && (
-                            <Button size='sm' variant='ghost' onClick={() => open({ kind: 'cancel', row: r })} disabled={isPending}>
-                              Cancel
-                            </Button>
-                          )}
-                          {r.status === 'POSTED' && isOwner && (
-                            <Button size='sm' variant='outline' onClick={() => open({ kind: 'reverse', row: r })} disabled={isPending}>
-                              <Undo2 className='w-3.5 h-3.5 mr-1' /> Reverse
-                            </Button>
-                          )}
-                          {pending && !isOwner && !canCancel && <span className='text-xs text-muted-foreground'>Waiting for the owner</span>}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                            )}
+                            {pending && !isOwner && !canCancel && <span className='text-xs text-muted-foreground'>Waiting for the owner</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </ScrollableTable>
           )}
         </CardContent>
       </Card>
 
       <Dialog open={!!dialog} onOpenChange={(o) => !o && !isPending && setDialog(null)}>
-        <DialogContent className='max-h-[90vh] overflow-y-auto'>
+        <DialogContent mobileSheet className='sm:max-w-lg'>
           {dialog && (
             <>
               <DialogHeader>
@@ -307,70 +399,72 @@ export function BankPostingsClient({ filter, rows, isOwner, actorId, reconciledT
                 </DialogDescription>
               </DialogHeader>
 
-              {dialog.kind === 'draft' ? (
-                <div className='flex flex-col gap-3'>
-                  <fieldset className='flex flex-col gap-1.5'>
-                    <legend className='text-sm font-medium mb-1'>What is it?</legend>
-                    <label className='flex items-center gap-2 text-sm'>
-                      <input type='radio' name='bp-kind' checked={postingKind === 'BANK_CHARGE'} onChange={() => setPostingKind('BANK_CHARGE')} />
-                      Bank charge (money the bank took: fees, stamp duty, SMS, VAT)
-                    </label>
-                    <label className='flex items-center gap-2 text-sm'>
-                      <input type='radio' name='bp-kind' checked={postingKind === 'BANK_INTEREST'} onChange={() => setPostingKind('BANK_INTEREST')} />
-                      Bank interest (money the bank paid in)
-                    </label>
-                  </fieldset>
-                  <div className='grid gap-3 sm:grid-cols-2'>
-                    <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='bp-amount'>Amount (₦)</Label>
-                      <Input id='bp-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+              <DialogBody>
+                {dialog.kind === 'draft' ? (
+                  <div className='flex flex-col gap-3'>
+                    <fieldset className='flex flex-col gap-1.5'>
+                      <legend className='text-sm font-medium mb-1'>What is it?</legend>
+                      <label className='flex items-center gap-2 text-sm'>
+                        <input type='radio' name='bp-kind' checked={postingKind === 'BANK_CHARGE'} onChange={() => setPostingKind('BANK_CHARGE')} />
+                        Bank charge (money the bank took: fees, stamp duty, SMS, VAT)
+                      </label>
+                      <label className='flex items-center gap-2 text-sm'>
+                        <input type='radio' name='bp-kind' checked={postingKind === 'BANK_INTEREST'} onChange={() => setPostingKind('BANK_INTEREST')} />
+                        Bank interest (money the bank paid in)
+                      </label>
+                    </fieldset>
+                    <div className='grid gap-3 sm:grid-cols-2'>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='bp-amount'>Amount (₦)</Label>
+                        <Input id='bp-amount' inputMode='decimal' value={amount} onChange={(e) => setAmount(e.target.value)} />
+                      </div>
+                      <div className='flex flex-col gap-1.5'>
+                        <Label htmlFor='bp-date'>Date on the statement</Label>
+                        <Input id='bp-date' type='date' max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
+                      </div>
                     </div>
                     <div className='flex flex-col gap-1.5'>
-                      <Label htmlFor='bp-date'>Date on the statement</Label>
-                      <Input id='bp-date' type='date' max={today} value={valueDate} onChange={(e) => setValueDate(e.target.value)} />
+                      <Label htmlFor='bp-narration'>Statement narration</Label>
+                      <Input id='bp-narration' value={narration} onChange={(e) => setNarration(e.target.value)} placeholder='e.g. SMS ALERT CHARGES NOV' />
+                    </div>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='bp-ref'>Bank reference (if shown)</Label>
+                      <Input id='bp-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
+                    </div>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='bp-ev'>Statement extract (image or PDF)</Label>
+                      <Input id='bp-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
+                    </div>
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='bp-reason'>Reason (kept in the audit log)</Label>
+                      <Textarea id='bp-reason' rows={2} value={text} onChange={(e) => setText(e.target.value)} />
                     </div>
                   </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='bp-narration'>Statement narration</Label>
-                    <Input id='bp-narration' value={narration} onChange={(e) => setNarration(e.target.value)} placeholder='e.g. SMS ALERT CHARGES NOV' />
+                ) : (
+                  <div className='flex flex-col gap-3'>
+                    <p className='text-sm'>{dialog.row.statementNarration}</p>
+                    {dialog.kind === 'approve' && (
+                      <p className='text-sm text-muted-foreground'>
+                        {dialog.row.kind === 'BANK_CHARGE'
+                          ? 'Posts a bank-charges expense and takes the amount out of ledger cash'
+                          : 'Adds the amount to ledger cash as bank interest income'}
+                        {`, dated ${dialog.row.valueDate}. You will be asked to confirm it is you.`}
+                      </p>
+                    )}
+                    {dialog.kind === 'reverse' && (
+                      <p className='text-sm text-muted-foreground'>
+                        A reversing entry dated today cancels the posting. You will be asked to confirm it is you.
+                      </p>
+                    )}
+                    <div className='flex flex-col gap-1.5'>
+                      <Label htmlFor='bp-text'>
+                        {dialog.kind === 'approve' ? 'Note (optional)' : dialog.kind === 'cancel' ? 'Reason (optional)' : 'Reason'}
+                      </Label>
+                      <Textarea id='bp-text' rows={2} value={text} onChange={(e) => setText(e.target.value)} />
+                    </div>
                   </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='bp-ref'>Bank reference (if shown)</Label>
-                    <Input id='bp-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
-                  </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='bp-ev'>Statement extract (image or PDF)</Label>
-                    <Input id='bp-ev' type='file' accept='image/*,application/pdf' onChange={(e) => setEvidence(e.target.files?.[0] ?? null)} />
-                  </div>
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='bp-reason'>Reason (kept in the audit log)</Label>
-                    <Textarea id='bp-reason' rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-                  </div>
-                </div>
-              ) : (
-                <div className='flex flex-col gap-3'>
-                  <p className='text-sm'>{dialog.row.statementNarration}</p>
-                  {dialog.kind === 'approve' && (
-                    <p className='text-sm text-muted-foreground'>
-                      {dialog.row.kind === 'BANK_CHARGE'
-                        ? 'Posts a bank-charges expense and takes the amount out of ledger cash'
-                        : 'Adds the amount to ledger cash as bank interest income'}
-                      {`, dated ${dialog.row.valueDate}. You will be asked to confirm it is you.`}
-                    </p>
-                  )}
-                  {dialog.kind === 'reverse' && (
-                    <p className='text-sm text-muted-foreground'>
-                      A reversing entry dated today cancels the posting. You will be asked to confirm it is you.
-                    </p>
-                  )}
-                  <div className='flex flex-col gap-1.5'>
-                    <Label htmlFor='bp-text'>
-                      {dialog.kind === 'approve' ? 'Note (optional)' : dialog.kind === 'cancel' ? 'Reason (optional)' : 'Reason'}
-                    </Label>
-                    <Textarea id='bp-text' rows={2} value={text} onChange={(e) => setText(e.target.value)} />
-                  </div>
-                </div>
-              )}
+                )}
+              </DialogBody>
 
               <DialogFooter>
                 <Button variant='outline' onClick={() => setDialog(null)} disabled={isPending}>

@@ -32,12 +32,15 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { HorizontalScrollStrip } from '@/components/ui/HorizontalScrollStrip'
+import { ScrollableTable } from '@/components/ui/ScrollableTable'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -352,31 +355,33 @@ export function PolicyUpdateDetailClient({
           {detail.changes.length === 0 ? (
             <p className='text-xs text-muted-foreground'>No individual change lines recorded.</p>
           ) : (
-            <div className='overflow-x-auto border rounded-lg'>
-              <table className='w-full text-xs'>
-                <thead className='text-left text-muted-foreground bg-muted/30 border-b'>
-                  <tr>
-                    <th className='p-2.5'>Category</th>
-                    <th className='p-2.5'>Product / Term</th>
-                    <th className='p-2.5'>Previous</th>
-                    <th className='p-2.5'>New</th>
-                    <th className='p-2.5'>Effective from</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.changes.map((c, idx) => (
-                    <tr key={`${c.productOrTerm}-${c.recordedAt}-${idx}`} className='border-b last:border-0'>
-                      <td className='p-2.5 whitespace-nowrap font-medium'>
-                        {policyChangeKindLabel(c.kind)}
-                      </td>
-                      <td className='p-2.5 font-medium'>{c.productOrTerm}</td>
-                      <td className='p-2.5 text-muted-foreground'>{c.oldSummary}</td>
-                      <td className='p-2.5 font-medium text-foreground'>{c.newSummary}</td>
-                      <td className='p-2.5 whitespace-nowrap'>{c.effectiveFrom || '—'}</td>
+            <div className='border rounded-lg overflow-hidden'>
+              <ScrollableTable>
+                <table className='w-full text-xs'>
+                  <thead className='text-left text-muted-foreground bg-muted/30 border-b'>
+                    <tr>
+                      <th className='p-2.5'>Category</th>
+                      <th className='p-2.5'>Product / Term</th>
+                      <th className='p-2.5'>Previous</th>
+                      <th className='p-2.5'>New</th>
+                      <th className='p-2.5'>Effective from</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {detail.changes.map((c, idx) => (
+                      <tr key={`${c.productOrTerm}-${c.recordedAt}-${idx}`} className='border-b last:border-0'>
+                        <td className='p-2.5 whitespace-nowrap font-medium'>
+                          {policyChangeKindLabel(c.kind)}
+                        </td>
+                        <td className='p-2.5 font-medium'>{c.productOrTerm}</td>
+                        <td className='p-2.5 text-muted-foreground'>{c.oldSummary}</td>
+                        <td className='p-2.5 font-medium text-foreground'>{c.newSummary}</td>
+                        <td className='p-2.5 whitespace-nowrap'>{c.effectiveFrom || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </ScrollableTable>
             </div>
           )}
         </CardContent>
@@ -687,11 +692,17 @@ export function PolicyUpdateDetailClient({
                 </div>
 
                 {/* Delivery filters */}
-                <div className='flex flex-wrap items-center gap-2'>
+                <HorizontalScrollStrip
+                  activeKey={`${channelFilter ?? 'ALL'}-${statusFilter ?? 'ALL'}`}
+                  label='Filter recipient delivery status'
+                  contentClassName='gap-2 pb-1'
+                >
                   <Button
                     type='button'
                     size='sm'
+                    aria-pressed={channelFilter === null && statusFilter === null}
                     variant={channelFilter === null ? 'default' : 'outline'}
+                    className='shrink-0 whitespace-nowrap'
                     onClick={() => navigateDelivery({ channel: null, page: 1 })}
                   >
                     All channels
@@ -699,7 +710,9 @@ export function PolicyUpdateDetailClient({
                   <Button
                     type='button'
                     size='sm'
+                    aria-pressed={channelFilter === NotificationChannel.EMAIL}
                     variant={channelFilter === NotificationChannel.EMAIL ? 'default' : 'outline'}
+                    className='shrink-0 whitespace-nowrap'
                     onClick={() =>
                       navigateDelivery({ channel: NotificationChannel.EMAIL, page: 1 })
                     }
@@ -709,7 +722,9 @@ export function PolicyUpdateDetailClient({
                   <Button
                     type='button'
                     size='sm'
+                    aria-pressed={channelFilter === NotificationChannel.IN_APP}
                     variant={channelFilter === NotificationChannel.IN_APP ? 'default' : 'outline'}
+                    className='shrink-0 whitespace-nowrap'
                     onClick={() =>
                       navigateDelivery({ channel: NotificationChannel.IN_APP, page: 1 })
                     }
@@ -719,7 +734,9 @@ export function PolicyUpdateDetailClient({
                   <Button
                     type='button'
                     size='sm'
+                    aria-pressed={statusFilter === NotificationStatus.FAILED}
                     variant={statusFilter === NotificationStatus.FAILED ? 'default' : 'outline'}
+                    className='shrink-0 whitespace-nowrap'
                     onClick={() =>
                       navigateDelivery({
                         status:
@@ -732,79 +749,81 @@ export function PolicyUpdateDetailClient({
                   >
                     Failed only
                   </Button>
-                </div>
+                </HorizontalScrollStrip>
 
-                <div className='overflow-x-auto border rounded-lg'>
-                  <table className='w-full text-xs'>
-                    <thead className='text-left text-muted-foreground bg-muted/30 border-b'>
-                      <tr>
-                        <th className='p-2.5'>Member</th>
-                        <th className='p-2.5'>Channel</th>
-                        <th className='p-2.5'>Status</th>
-                        <th className='p-2.5'>Attempts</th>
-                        <th className='p-2.5'>Updated</th>
-                        <th className='p-2.5 text-right'>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {detail.campaignDelivery.recipients.length === 0 ? (
+                <div className='border rounded-lg overflow-hidden'>
+                  <ScrollableTable>
+                    <table className='w-full text-xs'>
+                      <thead className='text-left text-muted-foreground bg-muted/30 border-b'>
                         <tr>
-                          <td colSpan={6} className='p-6 text-center text-muted-foreground'>
-                            No recipient records match the selected filter.
-                          </td>
+                          <th className='p-2.5'>Member</th>
+                          <th className='p-2.5'>Channel</th>
+                          <th className='p-2.5'>Status</th>
+                          <th className='p-2.5'>Attempts</th>
+                          <th className='p-2.5'>Updated</th>
+                          <th className='p-2.5 text-right'>Action</th>
                         </tr>
-                      ) : (
-                        detail.campaignDelivery.recipients.map((r) => (
-                          <tr key={r.id} className='border-b last:border-0'>
-                            <td className='p-2.5 font-medium'>
-                              {r.recipientName}
-                              {r.memberNumber ? (
-                                <span className='ml-1.5 text-muted-foreground font-normal'>
-                                  ({r.memberNumber})
-                                </span>
-                              ) : null}
-                            </td>
-                            <td className='p-2.5'>
-                              {r.channel === NotificationChannel.EMAIL ? 'Email' : 'In-app'}
-                            </td>
-                            <td className='p-2.5'>
-                              <span className='font-medium'>{r.status}</span>
-                              {r.errorMsg && (
-                                <div className='text-rose-600 dark:text-rose-400 mt-0.5'>
-                                  {r.errorMsg}
-                                </div>
-                              )}
-                            </td>
-                            <td className='p-2.5'>{r.attemptCount}</td>
-                            <td className='p-2.5 text-muted-foreground'>
-                              {formatDateTime(
-                                r.readAt ?? r.deliveredAt ?? r.sentAt ?? r.failedAt ?? null,
-                              )}
-                            </td>
-                            <td className='p-2.5 text-right'>
-                              {r.channel === NotificationChannel.EMAIL &&
-                              r.status === NotificationStatus.FAILED ? (
-                                <Button
-                                  type='button'
-                                  size='sm'
-                                  variant='outline'
-                                  disabled={isPending || retryingId === r.id}
-                                  onClick={() => handleRetryEmail(r.id)}
-                                >
-                                  <RefreshCw
-                                    className={`w-3 h-3 mr-1 ${retryingId === r.id ? 'animate-spin' : ''}`}
-                                  />
-                                  Retry
-                                </Button>
-                              ) : (
-                                '—'
-                              )}
+                      </thead>
+                      <tbody>
+                        {detail.campaignDelivery.recipients.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className='p-6 text-center text-muted-foreground'>
+                              No recipient records match the selected filter.
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
+                        ) : (
+                          detail.campaignDelivery.recipients.map((r) => (
+                            <tr key={r.id} className='border-b last:border-0'>
+                              <td className='p-2.5 font-medium'>
+                                {r.recipientName}
+                                {r.memberNumber ? (
+                                  <span className='ml-1.5 text-muted-foreground font-normal'>
+                                    ({r.memberNumber})
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td className='p-2.5'>
+                                {r.channel === NotificationChannel.EMAIL ? 'Email' : 'In-app'}
+                              </td>
+                              <td className='p-2.5'>
+                                <span className='font-medium'>{r.status}</span>
+                                {r.errorMsg && (
+                                  <div className='text-rose-600 dark:text-rose-400 mt-0.5'>
+                                    {r.errorMsg}
+                                  </div>
+                                )}
+                              </td>
+                              <td className='p-2.5'>{r.attemptCount}</td>
+                              <td className='p-2.5 text-muted-foreground'>
+                                {formatDateTime(
+                                  r.readAt ?? r.deliveredAt ?? r.sentAt ?? r.failedAt ?? null,
+                                )}
+                              </td>
+                              <td className='p-2.5 text-right'>
+                                {r.channel === NotificationChannel.EMAIL &&
+                                r.status === NotificationStatus.FAILED ? (
+                                  <Button
+                                    type='button'
+                                    size='sm'
+                                    variant='outline'
+                                    disabled={isPending || retryingId === r.id}
+                                    onClick={() => handleRetryEmail(r.id)}
+                                  >
+                                    <RefreshCw
+                                      className={`w-3 h-3 mr-1 ${retryingId === r.id ? 'animate-spin' : ''}`}
+                                    />
+                                    Retry
+                                  </Button>
+                                ) : (
+                                  '—'
+                                )}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </ScrollableTable>
                 </div>
 
                 {detail.campaignDelivery.recipientsTotalPages > 1 && (
@@ -869,7 +888,7 @@ export function PolicyUpdateDetailClient({
 
       {/* Discard confirmation dialog */}
       <Dialog open={discardDialogOpen} onOpenChange={(o) => !isPending && setDiscardDialogOpen(o)}>
-        <DialogContent>
+        <DialogContent mobileSheet>
           <DialogHeader>
             <DialogTitle>Discard policy-update draft?</DialogTitle>
             <DialogDescription>
@@ -877,20 +896,22 @@ export function PolicyUpdateDetailClient({
               discarded, and future rate changes will start a fresh draft.
             </DialogDescription>
           </DialogHeader>
-          <div className='space-y-1.5'>
-            <Label htmlFor='discard-reason' className='text-xs'>
-              Reason (optional)
-            </Label>
-            <Textarea
-              id='discard-reason'
-              rows={3}
-              value={discardReason}
-              maxLength={POLICY_NOTICE_LIMITS.discardReasonMax}
-              onChange={(e) => setDiscardReason(e.target.value)}
-              placeholder='e.g. Superseded by a later rate adjustment'
-              disabled={isPending}
-            />
-          </div>
+          <DialogBody>
+            <div className='space-y-1.5'>
+              <Label htmlFor='discard-reason' className='text-xs'>
+                Reason (optional)
+              </Label>
+              <Textarea
+                id='discard-reason'
+                rows={3}
+                value={discardReason}
+                maxLength={POLICY_NOTICE_LIMITS.discardReasonMax}
+                onChange={(e) => setDiscardReason(e.target.value)}
+                placeholder='e.g. Superseded by a later rate adjustment'
+                disabled={isPending}
+              />
+            </div>
+          </DialogBody>
           <DialogFooter>
             <Button
               type='button'
