@@ -29,6 +29,11 @@ import {
   resolveRegistrationAccount,
   type RegistrationAccount,
 } from '@/lib/services/registration-bank.service'
+import {
+  matchesNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import { getSocietySetting } from '@/lib/services/society-settings.service'
 import { AppError } from '@/lib/errors/app-error'
 
 /** A `YYYY-MM-DD` date, or the Lagos calendar day of an ISO timestamp (older clients); null if unreadable. */
@@ -111,9 +116,9 @@ export const register = async (
       return { success: false, error: 'Please select a valid gender.', code: 'VALIDATION_ERROR' }
     }
 
-    // Optional bank account (UF-02): only a bank code from the bank list and a 10-digit number
-    // are taken from the browser. The account is resolved again here and the name the bank
-    // returns is stored; the browser's account name is ignored.
+    // Optional bank account (UF-02 / UF-09): only a bank code from the bank list and a 10-digit
+    // number are taken from the browser. The account is resolved again here and checked against
+    // the society's live `bankNamePolicy`; the browser's account name is ignored.
     let bankAccount: RegistrationAccount | null = null
     const bankCode = bankInfo?.bankCode?.trim()
     const bankAccountNumber = bankInfo?.accountNumber?.trim()
@@ -134,6 +139,17 @@ export const register = async (
           success: false,
           error: `Bank details: ${message} You can also skip the bank step and add an account after approval.`,
           code: error instanceof AppError ? error.code : 'EXTERNAL_SERVICE_ERROR',
+        }
+      }
+
+      // UF-09: enforce live bankNamePolicy against the registrant's name.
+      const bankNamePolicy = normaliseBankNamePolicy(await getSocietySetting('bankNamePolicy'))
+      const nameMatch = matchesNamePolicy(name, bankAccount.accountName, bankNamePolicy)
+      if (!nameMatch.isMatch) {
+        return {
+          success: false,
+          code: 'BANK_NAME_POLICY_MISMATCH',
+          error: `Bank details: The account name returned by the bank (${bankAccount.accountName}) does not match your registered name under the society’s bank name policy. Use an account in your name, or skip the bank step and add an account after approval.`,
         }
       }
 
@@ -181,6 +197,8 @@ export const register = async (
             accountNumber: bankAccount.accountNumber,
             accountName: bankAccount.accountName,
             isPrimary: true,
+            isVerified: true,
+            verifiedAt: new Date(),
           },
         })
       }

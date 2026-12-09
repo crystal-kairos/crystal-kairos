@@ -6,6 +6,7 @@ import {
   formatSocietySettingValue,
   groupSocietySettingFields,
   canViewSocietySettings,
+  SOCIETY_SETTING_SECTIONS,
   type SocietySettingBooleanField,
   type SocietySettingNumberField,
   type SocietySettingSelectField,
@@ -115,12 +116,23 @@ describe('society-settings-fields registry (UF-05)', () => {
 
   it('groups fields by section order and omits empty sections', () => {
     const grouped = groupSocietySettingFields(SOCIETY_SETTINGS_FIELDS)
-    expect(grouped).toHaveLength(1)
+    // Later steps append fields (UF-09, UF-10), so check order and grouping, not a fixed count.
+    expect(grouped.map((g) => g.section.id)).toEqual(
+      SOCIETY_SETTING_SECTIONS.map((s) => s.id).filter((id) => SOCIETY_SETTINGS_FIELDS.some((f) => f.section === id)),
+    )
+    expect(grouped.every((g) => g.fields.length > 0)).toBe(true)
     expect(grouped[0]?.section.id).toBe('enrolment')
     expect(grouped[0]?.fields.map((f) => f.key)).toEqual([
       'allowStaffEnrolSavings',
       'allowStaffEnrolEAjo',
     ])
+    const keysIn = (id: string) => grouped.find((g) => g.section.id === id)?.fields.map((f) => f.key)
+    // UF-09
+    expect(keysIn('banking')).toEqual(['bankNamePolicy'])
+    expect(keysIn('security')).toEqual(['mfaTrustedDeviceDays'])
+    // UF-10
+    expect(keysIn('membership')).toEqual(['showLegacyMembershipNumber'])
+    expect(grouped.map((g) => g.section.id)).toEqual(['enrolment', 'banking', 'security', 'membership'])
   })
   it('shows the Society tab to the OWNER and to staff with a society-settings read permission only', () => {
     expect(canViewSocietySettings('OWNER', [])).toBe(true)

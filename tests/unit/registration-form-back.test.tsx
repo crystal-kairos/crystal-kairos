@@ -131,6 +131,7 @@ describe('registration wizard keeps values when going Back (UF-02)', () => {
       bankCode: '058',
       accountNumber: '5012345678',
       email: 'ada@example.test',
+      memberName: 'Ada Obi',
     })
 
     // Step 3 keeps its relationship after Back from step 3 and Continue again.

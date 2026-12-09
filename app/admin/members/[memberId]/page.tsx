@@ -4,7 +4,8 @@ import Details from '@/components/admin/members/Details'
 import DetailsHeader from '@/components/admin/members/DetailsHeader'
 import { Button } from '@/components/ui/button'
 import { MembershipStatus, ProfileChangeType } from '@/generated/prisma/enums'
-import { getMemberById } from '@/models/members/query'
+import { getMemberById, getMemberOverviewForStaff } from '@/models/members/query'
+import { MemberOverview } from '@/components/admin/members/MemberOverview'
 import { getMemberPendingProfileChangesAction } from '@/models/members/profile-change-actions'
 import Link from 'next/link'
 import { EnrolOnBehalf } from '@/components/admin/members/EnrolOnBehalf'
@@ -14,6 +15,13 @@ import { AdminPermission } from '@/generated/prisma/enums'
 import { getAllSavingsProducts } from '@/models/admin/query'
 import { getOpenEAjoGroups } from '@/models/eajo/query'
 import { getSocietySetting } from '@/lib/services/society-settings.service'
+import {
+  BANK_NAME_OVERRIDE_PERMISSIONS,
+  BANK_NAME_POLICY_LABELS,
+  evaluateBankAccountNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import type { BankNamePolicyView } from '@/components/admin/members/BankInfo'
 
 const MemberDetailsPage = async ({
   params,
@@ -82,7 +90,12 @@ const MemberDetailsPage = async ({
       }))
     : null
 
-  const pendingChangesRes = await getMemberPendingProfileChangesAction(memberId)
+  // UF-10: mini-dashboard; each card only if this viewer has its permission.
+  const [pendingChangesRes, overviewRes] = await Promise.all([
+    getMemberPendingProfileChangesAction(memberId),
+    getMemberOverviewForStaff(memberId),
+  ])
+  const overview = overviewRes.success ? overviewRes.data : null
   const pendingChanges =
     pendingChangesRes.success && pendingChangesRes.data
       ? pendingChangesRes.data
@@ -96,16 +109,41 @@ const MemberDetailsPage = async ({
     (r) => r.changeType === ProfileChangeType.NEXT_OF_KIN,
   )
 
+  // UF-09: show which accounts fail the live bank name policy; staff with the profile permissions
+  // can accept one with a written reason and step-up.
+  const bankNamePolicySetting = normaliseBankNamePolicy(await getSocietySetting('bankNamePolicy'))
+  const bankNamePolicy: BankNamePolicyView = {
+    memberId: memberDetails.id,
+    memberName: memberDetails.name,
+    policyLabel: BANK_NAME_POLICY_LABELS[bankNamePolicySetting],
+    canOverride: hasPermissionInSet(actor.role, actor.permissions, BANK_NAME_OVERRIDE_PERMISSIONS, 'ANY'),
+    accounts: Object.fromEntries(
+      memberDetails.bankAccounts.map((account) => {
+        const check = evaluateBankAccountNamePolicy(memberDetails.name, account, bankNamePolicySetting)
+        return [account.id, { compliant: check.compliant, overridden: check.overridden, reason: check.reason }]
+      }),
+    ),
+  }
+
   return (
     <div>
       <DetailsHeader
         name={memberDetails.name}
         membershipNumber={memberDetails.membership?.membershipNumber ?? null}
+        legacyMembershipNumber={memberDetails.membership?.legacyMembershipNumber ?? null}
+        canEditLegacyNumber={Boolean(overview?.access.canEditLegacyNumber && memberDetails.membership)}
         status={memberDetails.membership?.status ?? MembershipStatus.PENDING}
         userId={memberDetails.id}
         adminId={adminId}
         userEmail={memberDetails.email}
       />
+      {overview ? (
+        <MemberOverview access={overview.access} overview={overview.overview} />
+      ) : (
+        <p role='alert' className='mb-6 text-sm text-error'>
+          The member overview could not be loaded{overviewRes.success ? '' : `: ${overviewRes.error}`}.
+        </p>
+      )}
       <div className='max-w-md mt-4 mb-6'>
         <PassportPhotoCard photoUrl={memberDetails.photoUrl ?? null} canEdit={false} />
       </div>
@@ -142,6 +180,7 @@ const MemberDetailsPage = async ({
         }
         hasPendingBankChange={hasPendingBankChange}
         hasPendingNokChange={hasPendingNokChange}
+        bankNamePolicy={bankNamePolicy}
       />
     </div>
   )

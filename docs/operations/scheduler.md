@@ -82,10 +82,11 @@ Registry: `lib/jobs/registry.ts` (`JOBS`). The job functions are in `lib/jobs/*.
 | 10 | `payout-eligibility` | E-ajo payouts → `ELIGIBLE` (or back), completes finished participations | No |
 | 11 | `review-sla` | Flags receipts waiting > 48 h, reminds reviewers | No |
 | 12 | `unidentified-deposit-ageing` | Flags deposits unmatched > 7 days, tells reconciliation staff | No |
-| 13 | `scheduled-campaigns` | Enqueues per-recipient notifications for scheduled custom/bulk campaigns whose time has arrived (also runs hourly before `notification-dispatch`) | No |
-| 14 | `penalty-notices` | One digest per member of penalties charged since the last run | No |
-| 15 | `due-reminders` | Reminders before/on due dates, before savings maturity, guarantor requests waiting | No |
-| 16 | `notification-dispatch` | Sends the emails queued above (also runs hourly on its own) | No |
+| 13 | `bank-name-policy-compliance` | Tells members whose primary bank account fails `bankNamePolicy` (no staff override) to update it, once per account and policy (UF-09) | No |
+| 14 | `scheduled-campaigns` | Enqueues per-recipient notifications for scheduled custom/bulk campaigns whose time has arrived (also runs hourly before `notification-dispatch`) | No |
+| 15 | `penalty-notices` | One digest per member of penalties charged since the last run | No |
+| 16 | `due-reminders` | Reminders before/on due dates, before savings maturity, guarantor requests waiting | No |
+| 17 | `notification-dispatch` | Sends the emails queued above (also runs hourly on its own) | No |
 
 The guide lists "penalties … first, then wallet auto-apply". Wallet auto-apply runs **before** the
 penalty evaluation here (P3-06 hand-over): money already in the wallet settles due amounts before a

@@ -22,7 +22,15 @@ import { lockMembers, transition } from '@/lib/db/concurrency'
 import { recordAuditEvent, AuditAction } from '@/lib/services/audit.service'
 import { enqueueProfileChangeRequested } from '@/lib/services/profile-change-notifications'
 import { bankProvider } from '@/lib/banking/paystack.provider'
-import { checkNameSimilarity } from '@/lib/banking/provider'
+import {
+  evaluateBankAccountNamePolicy,
+  matchesNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import {
+  getSocietySetting,
+  getSocietySettingInTx,
+} from '@/lib/services/society-settings.service'
 import {
   maskAccountNumber,
   nextOfKinProposedSchema,
@@ -94,6 +102,7 @@ async function assertNoPendingRequest(
 /**
  * Requests that an existing, verified bank account becomes the member's primary
  * (default payout) account. The primary flag changes only on approval.
+ * UF-09: an account failing the current bank name-match policy cannot be made primary.
  */
 export const requestPrimaryBankAccountChangeAction = async (
   targetBankAccountId: string,
@@ -116,6 +125,19 @@ export const requestPrimaryBankAccountChangeAction = async (
       }
       if (target.isPrimary) {
         throw new AppError('BAD_REQUEST', 'This account is already your primary receiving account.')
+      }
+
+      // UF-09: an account failing the current bank name-match policy cannot be made primary.
+      const bankNamePolicy = normaliseBankNamePolicy(
+        await getSocietySettingInTx(tx, 'bankNamePolicy'),
+      )
+      const policyCheck = evaluateBankAccountNamePolicy(actor.name, target, bankNamePolicy)
+      if (!policyCheck.compliant) {
+        throw new AppError(
+          'BANK_NAME_POLICY_MISMATCH',
+          `This bank account (${target.accountName}) cannot be made your primary account because the account name does not match your registered name under the society’s bank name policy. Add a matching account or contact an administrator.`,
+          { statusCode: 422 },
+        )
       }
 
       await assertNoPendingRequest(
@@ -163,6 +185,8 @@ export const requestPrimaryBankAccountChangeAction = async (
           metadata: {
             changeType: ProfileChangeType.PRIMARY_BANK,
             targetBankAccountId: target.id,
+            bankNamePolicy,
+            bankNameMatch: policyCheck.isMatch,
           },
         },
         tx,
@@ -197,7 +221,8 @@ export const requestPrimaryBankAccountChangeAction = async (
 /**
  * Requests a change to the bank and/or account number of one of the member's existing
  * bank accounts. The new account is resolved on the server; a name mismatch does not
- * block submission but is recorded so the reviewer sees it (P3-02 additions).
+ * block submission but is recorded so the reviewer sees it (P3-02 / UF-09: approving a
+ * mismatched request requires a staff override reason >= 10 chars and step-up).
  */
 export const requestBankDetailsChangeAction = async (
   bankAccountId: string,
@@ -249,7 +274,8 @@ export const requestBankDetailsChangeAction = async (
       throw new AppError('BAD_REQUEST', 'Please select a valid bank.')
     }
     const resolved = await bankProvider.resolveAccount(parsed.bankCode, parsed.accountNumber)
-    const nameMatch = checkNameSimilarity(actor.name, resolved.accountName)
+    const bankNamePolicy = normaliseBankNamePolicy(await getSocietySetting('bankNamePolicy'))
+    const nameMatch = matchesNamePolicy(actor.name, resolved.accountName, bankNamePolicy)
 
     const request = await prisma.$transaction(async (tx) => {
       await lockMembers(tx, [actor.id])
@@ -299,6 +325,7 @@ export const requestBankDetailsChangeAction = async (
             nameMatch: {
               isMatch: nameMatch.isMatch,
               similarityScore: nameMatch.similarityScore,
+              policy: nameMatch.policy,
             },
           },
         },
@@ -316,6 +343,7 @@ export const requestBankDetailsChangeAction = async (
             changeType: ProfileChangeType.BANK_DETAILS,
             bankAccountId: existing.id,
             nameMatch: nameMatch.isMatch,
+            bankNamePolicy,
           },
         },
         tx,

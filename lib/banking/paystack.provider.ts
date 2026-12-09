@@ -20,6 +20,16 @@ export function setBankProviderForTesting(provider: IBankProvider | null) {
   customTestProvider = provider
 }
 
+/** Paystack's own error text (e.g. "Invalid key", "Unknown bank code"), for the server log only. */
+async function readPaystackMessage(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { message?: unknown }
+    return typeof body?.message === 'string' ? body.message.slice(0, 200) : null
+  } catch {
+    return null
+  }
+}
+
 export class PaystackBankProvider implements IBankProvider {
   private getSecretKey(): string {
     const key = process.env.PAYSTACK_SECRET_KEY?.trim()
@@ -64,7 +74,9 @@ export class PaystackBankProvider implements IBankProvider {
       clearTimeout(timer)
 
       if (!response.ok) {
-        console.warn(`Paystack /bank returned status ${response.status}. Using fallback bank list.`)
+        console.warn(`Paystack /bank returned status ${response.status}. Using fallback bank list.`, {
+          providerMessage: await readPaystackMessage(response),
+        })
         return (staticBanksList as Bank[]).filter((b) => b.active !== false)
       }
 
@@ -182,6 +194,31 @@ export class PaystackBankProvider implements IBankProvider {
       }
 
       if (!response.ok) {
+        // Log what Paystack said (status and its message; never the key or the account number),
+        // so a rejected key or an unknown bank code can be told apart from a real outage.
+        const providerMessage = await readPaystackMessage(response)
+        console.error('Paystack account resolution failed', {
+          status: response.status,
+          bankCode: cleanBankCode,
+          providerMessage,
+        })
+
+        if (response.status === 401 || response.status === 403) {
+          throw new AppError(
+            'BANK_SERVICE_MISCONFIGURED',
+            'Bank verification is not available right now because of a configuration problem. Please contact the society.',
+            { statusCode: 503 },
+          )
+        }
+
+        if (response.status === 400 || response.status === 404) {
+          throw new AppError(
+            'INVALID_BANK_ACCOUNT',
+            'Could not resolve account name. Please verify the account number and selected bank.',
+            { statusCode: 422 },
+          )
+        }
+
         throw new AppError(
           'BANK_SERVICE_UNAVAILABLE',
           'Bank verification provider is currently unreachable. Please try again shortly.',
@@ -214,6 +251,11 @@ export class PaystackBankProvider implements IBankProvider {
         )
       }
 
+      console.error('Paystack account resolution could not reach Paystack', {
+        bankCode: cleanBankCode,
+        error: err?.message,
+        cause: err?.cause?.code ?? err?.cause?.message,
+      })
       throw new AppError(
         'BANK_SERVICE_UNAVAILABLE',
         'Bank verification service is currently unavailable. Please try again shortly.',

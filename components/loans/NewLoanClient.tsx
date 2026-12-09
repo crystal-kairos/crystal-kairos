@@ -17,6 +17,7 @@ import {
   getLoanQuoteAction,
 } from '@/models/loans/actions'
 import { formatNGN, LoanCostSummary } from './loanDisplay'
+import { StickyFormActions } from '../molecules/StickyFormActions'
 import type { SerializedLoanQuote } from '@/lib/loans'
 
 interface Term {
@@ -153,7 +154,7 @@ export const NewLoanClient = ({
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6 p-4 md:p-6">
+    <div className="max-w-4xl mx-auto space-y-6 py-2 md:p-6">
       <Link
         href={`/dashboard/${userId}/loans`}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
@@ -200,18 +201,27 @@ export const NewLoanClient = ({
 
             <div className="space-y-2">
               <Label htmlFor="guarantorEmail">Guarantor’s email</Label>
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   id="guarantorEmail"
                   type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  className="h-11 sm:h-9 flex-1"
                   value={guarantorEmail}
                   onChange={(e) => {
                     setGuarantorEmail(e.target.value)
                     setGuarantor(null)
                   }}
-                  placeholder="member@example.com"
+                  placeholder="guarantor@example.com"
                 />
-                <Button type="button" variant="outline" onClick={verifyGuarantor} disabled={isChecking}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={verifyGuarantor}
+                  disabled={isChecking || !guarantorEmail.trim()}
+                  className="h-11 sm:h-9 shrink-0"
+                >
                   {isChecking ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                   <span className="ml-1">Verify</span>
                 </Button>
@@ -232,6 +242,7 @@ export const NewLoanClient = ({
                 min={1}
                 step="0.01"
                 inputMode="decimal"
+                className="h-11 md:h-9"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
               />
@@ -243,19 +254,25 @@ export const NewLoanClient = ({
             </div>
 
             <div className="space-y-2">
-              <Label>Term</Label>
+              <Label id="loan-term-label">Term</Label>
               {terms === null ? (
                 <p className="text-xs text-muted-foreground">Loading terms…</p>
               ) : terms.length === 0 ? (
                 <p className="text-xs text-error">No loan terms are offered at the moment.</p>
               ) : (
-                <div className="flex flex-wrap gap-2">
+                // UF-12: a compact 3-column grid on phones instead of 12 wrapping chips.
+                <div
+                  role="group"
+                  aria-labelledby="loan-term-label"
+                  className="grid grid-cols-3 gap-2 sm:grid-cols-4"
+                >
                   {terms.map((t) => (
                     <button
                       type="button"
                       key={t.durationMonths}
+                      aria-pressed={duration === t.durationMonths}
                       onClick={() => setDuration(t.durationMonths)}
-                      className={`rounded-lg border px-3 py-2 text-xs text-left ${
+                      className={`min-h-11 rounded-lg border px-2 py-2 text-xs text-left ${
                         duration === t.durationMonths
                           ? 'border-primary bg-primary/10 text-primary'
                           : 'border-border hover:border-primary/50'
@@ -264,7 +281,7 @@ export const NewLoanClient = ({
                       <span className="block font-semibold">
                         {t.durationMonths} month{t.durationMonths === 1 ? '' : 's'}
                       </span>
-                      <span className="text-muted-foreground">{t.monthlyInterestPercent}% / month</span>
+                      <span className="block text-muted-foreground">{t.monthlyInterestPercent}%/month</span>
                     </button>
                   ))}
                 </div>
@@ -299,27 +316,34 @@ export const NewLoanClient = ({
               userId={userId}
               amountText={quote ? formatNGN(quote.principal) : undefined}
             />
-            <label className="flex items-start gap-2 text-xs">
+            <label className="flex items-start gap-2 text-sm md:text-xs">
               <input
                 type="checkbox"
-                className="mt-0.5"
+                className="mt-0.5 size-4 shrink-0"
                 checked={agreed}
                 disabled={!quote}
                 onChange={(e) => setAgreed(e.target.checked)}
               />
               I have read the total cost, the penalty terms and cap, and the recovery and guarantee consequences.
             </label>
-            {error && <p className="text-xs text-error">{error}</p>}
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={isPending || !quote || !guarantor || !agreed || overCeiling || purpose.trim().length < 3}
-            >
-              {isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShieldCheck className="w-4 h-4 mr-2" />}
-              Submit application
-            </Button>
           </CardContent>
         </Card>
+
+        <StickyFormActions className="md:col-span-5 flex flex-col gap-2 md:flex-row md:items-center md:justify-end">
+          {error && (
+            <p role="alert" className="text-xs text-error md:mr-auto">
+              {error}
+            </p>
+          )}
+          <Button
+            type="submit"
+            className="w-full h-11 md:w-auto md:min-w-56"
+            disabled={isPending || !quote || !guarantor || !agreed || overCeiling || purpose.trim().length < 3}
+          >
+            {isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <ShieldCheck className="w-4 h-4 mr-2" />}
+            Submit application
+          </Button>
+        </StickyFormActions>
       </form>
     </div>
   )

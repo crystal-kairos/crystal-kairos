@@ -696,6 +696,83 @@ which are merged by now.
   - **UF-15:** the dead `success-green` classes (see UF-06's note) are already replaced by the theme's `success` in
     `AdminSavingsClient.tsx`, `SavingsHubClient.tsx` and `RateSummary.tsx`.
 
+- **From UF-09 (bank name-match policy):**
+  - Pure rules live in `lib/domain/bank-name-policy.ts` (`matchesNamePolicy`, `evaluateBankAccountNamePolicy`,
+    `normalizeNameTokens`, `IGNORED_NAME_TITLES`, `isBankNamePolicyTighter`, `validateNameOverrideReason`);
+    `lib/banking/provider.ts` (`checkNameSimilarity`) delegates to it with default `'PARTIAL'`.
+  - Setting `bankNamePolicy` (`'STRICT' | 'PARTIAL' | 'RELAXED'`, default `'PARTIAL'`) and UF-04's
+    `mfaTrustedDeviceDays` (0–30 days, default `7`) are registered in `SOCIETY_SETTINGS_FIELDS`
+    (`lib/domain/society-settings-fields.ts`). Tightening `bankNamePolicy` in `updateSocietySettingsAction`
+    immediately notifies affected active members once (IN_APP + EMAIL, `NotificationEventType.BANK_POLICY_CHANGED`,
+    dedupe key `bank-policy-changed:<policy>`).
+  - Migration `20261209114000_uf_09_bank_name_policy` adds `BankAccount.nameCheckOverrideAt` / `nameCheckOverrideBy` /
+    `nameCheckOverrideReason` and `NotificationEventType.BANK_POLICY_CHANGED`. New audit code:
+    `AuditAction.BANK_NAME_POLICY_OVERRIDDEN` (`BANK.NAME_POLICY_OVERRIDDEN`, MUTATION, no full account number).
+  - `getProfileCompletion` computes primary bank compliance live (returns `bankNamePolicy` and
+    `primaryBankNameMismatch`); a non-compliant primary account makes the Bank Account section incomplete so all
+    product and payout gates block immediately with no grace period. Already-approved payouts (wallet, savings, e-ajo)
+    still pay to their snapshotted approved account; requested-but-unapproved withdrawals are re-checked on approval.
+  - **Staff override on the member page (review follow-up):** `/admin/members/[memberId]` marks each bank account that
+    fails the live policy (computed on the server) and, for staff with `BANK_NAME_OVERRIDE_PERMISSIONS`
+    (`PROFILE_CHANGES_REVIEW` / `MEMBERS_APPROVE`, in `lib/domain/bank-name-policy.ts`) or the OWNER, offers
+    "Accept this account" (`BankNameOverrideDialog`: reason ≥ 10 characters, step-up,
+    `overrideBankAccountNamePolicyAction`). Overridden accounts are labelled.
+  - **Accounts accepted before UF-09 (review follow-up):** older accounts (looser matching, registration accounts that were
+    never name-checked, staff-added accounts without an override column) fail `PARTIAL` and are blocked as soon as UF-09 is
+    deployed. The daily job `bank-name-policy-compliance` (`lib/jobs/bank-name-policy-compliance.job.ts`) tells each such
+    member once (`BANK_POLICY_CHANGED`, in-app + email). Tightening and the job share the finder
+    (`findMembersFailingBankNamePolicy`) and the dedupe key `bank-name-policy:<policy>:<bankAccountId>`
+    (`lib/services/bank-policy-notifications.ts`), so a member is told once per account and policy level. Notices are
+    enqueued with `enqueueNotificationsSafely`: a notification problem never rolls back the owner's setting change.
+  - **UF-13:** `resolveRegistrationAccountNameAction` accepts optional `memberName` to return a `nameMatch` preview;
+    leave `memberName` omitted for next-of-kin resolution (next-of-kin has no member-name-match rule).
+  - Tests mutating `bankNamePolicy` take `acquireSuiteLock('society-settings-bank-name-policy')`.
+- **From UF-10 (member detail mini-dashboard):**
+  - Cards and their permissions are in `lib/domain/member-overview.ts` (`resolveMemberOverviewAccess`). `MEMBERS_READ`
+    alone opens the member page but no money card; each card follows its product permissions (wallet: transaction read/
+    review or wallet permissions, money activity only with transaction read; guarantees: loan and/or e-ajo read; open
+    items: one row per permission). Lists are capped at 5 (`MEMBER_OVERVIEW_LIST_LIMIT`) with links to the admin pages:
+    loans and receipts filter by `?q=<membership number>`, savings by `?q=<username>` (the savings list has no
+    membership-number search).
+  - The loader reads models directly with small selects (wallet via `getWalletSummary`, outstanding via
+    `getLoanInstalmentOutstanding` / `getEAjoPeriodOutstanding`, so write-offs are subtracted) and reuses
+    `getGuaranteeUsageRecordsQuery` for OQ-22 usage records. The product queries the plan listed
+    (`getMemberSavingsPlans`, `getLoanRecords`, …) lack next-due dates, outstanding and payout status, and each
+    re-checks the session, so they are not called. A section that fails shows an error inside its card only.
+  - A guarantee row shows "up to" (consented, or requested while pending) **and** "reserved" (what is held now): a
+    consented loan guarantee often holds ₦0 because the borrower's own savings cover the loan.
+  - Old number: there is no `MEMBERS_EDIT` permission, so `MEMBERS_CREATE` (which already sets it on the new-member
+    form) or the OWNER may edit it (`LEGACY_NUMBER_EDIT_PERMISSIONS`). Service `updateLegacyMembershipNumber`
+    (`lib/services/membership-legacy-number.service.ts`) locks the member, reuses `validateLegacyMembershipNumber`,
+    refuses a case-insensitive duplicate (also when the unique index catches a race), and writes no event when the
+    value is unchanged. Audit `MEMBER.LEGACY_NUMBER_CHANGED` (`beforeState`/`afterState`, `metadata.change` =
+    `ADDED` / `CORRECTED` / `REMOVED`), classified "Changes data".
+  - `DetailsHeader` now renders `MembershipNumber` (`showLegacy`, copy copies the new number only).
+  - The UF-05 unit test no longer pins the registry to one section (UF-09 appends fields too).
+  - **UF-14:** the overview cards are already one column on phones (no tables); the member page's personal / next-of-kin /
+    bank cards below them are unchanged.
+
+- **From UF-12 (member profile and forms):**
+  - Shared date formatter `lib/domain/format-date.ts` (client-safe): `formatDate(value)` → "15 May 1992" on the Lagos
+    calendar (works for `@db.Date`, `YYYY-MM-DD` strings and timestamps; `—` or `fallback` when missing), `formatDateTime`
+    ("9 Dec 2026, 14:05", 24-hour Lagos time), `formatMonthYear` ("May 2027"). No browser locale, no "Sept".
+    Already used by the profile page, `ProfileChangeHistory`, the loan screens (`formatDay` in `loanDisplay.tsx` now calls it),
+    `SavingsDetailsClient`, `NotificationList` and the e-ajo join form.
+  - **UF-11:** switch its own files to it: `MemberWalletClient` (`fmtDate`), `SavingsHubClient` (maturity date),
+    `MemberDashboardBento` (`toLocaleDateString(undefined, …)` = browser locale), `EAjoDashboardClient` and
+    `UploadAjoReceiptDialog` (raw `p.dueDate`, `YYYY-MM-DD`). **UF-14/UF-15:** staff screens can use it too.
+  - Sticky submit area for forms: `components/molecules/StickyFormActions.tsx` (sticks above the phone bottom bar, plain row
+    from `md`; pass `-mx-N px-N` + a background when the form has its own padding). Used by the loan application, savings
+    subscribe and e-ajo join forms. The shared `Input`/`Textarea` are already 16 px below `md`; native `<select>`s need
+    `text-base md:text-sm` themselves.
+  - `/dashboard/<id>/savings/new` without `productId` redirects to `/dashboard/<id>/savings`; an unknown or inactive product shows
+    "This savings plan is not available" with a "See savings plans" button.
+  - Profile page order: summary (name, email, `MembershipNumber` with `showLegacy` = setting for the member, always `true` for staff),
+    passport photo, personal details (incl. referral and interests, "None" when empty), next of kin, bank accounts (masked, "Manage"
+    link for the member), change requests. The "USER" role badge is gone.
+  - **UF-15:** `bg-light-blue` is also a dead class (not in the theme); UF-12 replaced it with `bg-primary/10` in
+    `NewSavingsClient` and `NewAjoClient` (and `success-green` → `success` there).
+
 - **From UF-11 (member mobile polish: dashboard, hubs, wallet):**
   - Shared `MemberPageHeader` and `MEMBER_PAGE_CONTAINER_CLASS` in `components/members/MemberPageHeader.tsx`: reused across Dashboard, Savings, Loans, E-ajo, Wallet, and Guarantees (replaces ad-hoc page tops and drops redundant "Back to Dashboard" links). **UF-12** can reuse both for Profile and forms so every member screen shares one top spacing and header rhythm.
   - `SocietyAccountBanner` (`components/payments/SocietyAccountBanner.tsx`) is compact and collapsible (collapsed by default), sits beneath "Welcome back", displays `MembershipNumber` using the server-read `showLegacyMembershipNumber` setting, and always derives transfer narration from the canonical new `membershipNumber`.
@@ -714,10 +791,10 @@ which are merged by now.
 | UF-06 | Done | Dashboard reads real data only: recent admin actions = latest 8 staff `AuditEvent`s that changed data (`getChangesDataWhere`, actor account role OWNER/ADMIN), each linking to `/admin/activity?q=<eventId>`, shown only with `AUDIT_READ`; queue card counts receipts / pending applications (`/admin/members?status=pending`) / profile changes with readable links; system health removed; 2 × 2 stat cards on phones; "+N approved this week" from `Membership.approvedAt`; see notes |
 | UF-07 | Done | `Membership.legacyMembershipNumber` migration (`20261208170200_uf_07_legacy_membership_number`) + `showLegacyMembershipNumber` setting; shared `MembershipNumber` component; `MEMBERS_READ`-guarded audited (`MEMBERS.EXPORTED`, `READ`) UTF-8 BOM CSV export (`/api/admin/members/export`, all pages or selected rows); `Add member` button (`MEMBERS_CREATE`); newest-first default sort (`createdAt desc`) & old-number search; `createMemberAction` `MEMBER.CREATED` audit, field-level duplicate errors, and success state with "Add another"; P5-04 import `legacy_membership_number` mapping; see notes |
 | UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
-| UF-09 | Not started | |
-| UF-10 | Not started | |
+| UF-09 | Done | `lib/domain/bank-name-policy.ts` (`STRICT` / `PARTIAL` / `RELAXED`, default `PARTIAL`, titles & initials ignored); `bankNamePolicy` & `mfaTrustedDeviceDays` in Settings → Society; migration `20261209114000_uf_09_bank_name_policy` (`BankAccount.nameCheckOverride*`, `NotificationEventType.BANK_POLICY_CHANGED`); enforced in registration, add-bank, bank-details & primary switches (`BANK_NAME_POLICY_MISMATCH`), live `getProfileCompletion`, and unapproved withdrawal/payout gates (already-approved payouts unaffected); staff override with ≥ 10-char reason + step-up + `BANK.NAME_POLICY_OVERRIDDEN`; one-time tightening notifications; withdrawal dispute audit metadata; flattened mobile `/banks` layout; OQ-40 & `schema-design.md` updated |
+| UF-10 | Done | Member detail mini-dashboard: `getMemberOverviewForStaff` (`models/members/query.ts`) + `loadMemberOverview` (`lib/services/member-overview.service.ts`), per-card permissions in `lib/domain/member-overview.ts`; cards Open items / Wallet / Savings / Loans (write-off aware) / E-ajo / Guarantees in `MemberOverview.tsx`; old number shown with `MembershipNumber` and edited by `MEMBERS_CREATE`/OWNER (`updateLegacyMembershipNumberAction`, audit `MEMBER.LEGACY_NUMBER_CHANGED` with old/new value, case-insensitive duplicate = field error); `showLegacyMembershipNumber` in the Society tab; see notes |
 | UF-11 | Done | Unified `MemberPageHeader` + container across member dashboard/hubs/wallet/guarantees (dropped redundant "Back to Dashboard" links); greeting first with `MembershipNumber` (`showLegacyMembershipNumber` read on server) above compact collapsible `SocietyAccountBanner` (narration always uses canonical new number); wallet card CTA clarified ("Manage wallet"); mobile list layout for recent activity, withdrawal history, and e-ajo schedule; compact 2-column stat grids (total wide) on Savings, Loans, and Wallet hubs; phone-friendly `max-h-[90dvh]` receipt upload dialogs with pinned footers preserving P4-06 optimistic states; see notes |
-| UF-12 | Not started | |
+| UF-12 | Done | Shared Lagos date formatter `lib/domain/format-date.ts` (`formatDate` "15 May 1992", `formatDateTime`, `formatMonthYear`); profile reordered (summary with `MembershipNumber` + setting, photo, personal, next of kin, masked bank accounts, change requests), no role badge, "None" for empty interests; `/savings/new` without a product redirects to the plans list; loan form guarantor field stacks on phones and terms are a 3-column grid; `StickyFormActions` sticky submit on loan/savings/e-ajo forms, 16 px inputs; see notes |
 | UF-13 | Not started | |
 | UF-14 | Not started | |
 | UF-15 | Not started | |

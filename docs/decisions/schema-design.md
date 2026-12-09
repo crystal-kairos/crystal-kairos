@@ -290,6 +290,9 @@ Member's verified external bank account for receiving payouts and withdrawals.
   - `isPrimary`: `Boolean @default(false)`
   - `isVerified`: `Boolean @default(false)`
   - `verifiedAt`: `DateTime?`
+  - `nameCheckOverrideAt`: `DateTime?` (UF-09, migration `20261209114000_uf_09_bank_name_policy`: set when staff override a `bankNamePolicy` mismatch with a ≥ 10-character reason and step-up; causes live policy checks to accept this account; cleared if a subsequent approved `BANK_DETAILS` change matches naturally)
+  - `nameCheckOverrideBy`: `String?` (UF-09: staff user id who recorded the override)
+  - `nameCheckOverrideReason`: `String?` (UF-09: written justification ≥ 10 characters; also audited under `BANK.NAME_POLICY_OVERRIDDEN`)
   - `createdAt`: `DateTime @default(now())`
   - `updatedAt`: `DateTime @updatedAt`
 - **Unique Constraint:** `@@unique([bankCode, accountNumber])` (Unique across active members; owner override logged A-22)
@@ -1212,7 +1215,9 @@ fails the transaction); emails are sent after the response (`after()`) or by `ru
 - **Constraints/indexes:** `@@unique([dedupeKey, recipientId, channel])` (NULL keys never collide);
   `[recipientId, channel, readAt]` (unread badge); `[channel, status]` (dispatch job)
 - **Enum `NotificationEventType`:** extended with the P4-02 catalogue; audience (MEMBER / STAFF / ANY) and
-  default channels per event live in `features/notification/catalogue.ts`.
+  default channels per event live in `features/notification/catalogue.ts`. UF-09 (migration
+  `20261209114000_uf_09_bank_name_policy`) added `BANK_POLICY_CHANGED` (MEMBER, IN_APP + EMAIL) for one-time
+  notifications when `bankNamePolicy` is tightened.
 
 #### 3.10.1B Email templates (P4-03, migration `20261203150000_p4_03_email_templates`)
 Owner decision (wave 5 gate): a **controlled block editor**, no Tiptap and no raw HTML. Blocks are

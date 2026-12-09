@@ -31,7 +31,19 @@ import {
 import { lockMembers } from '@/lib/db/concurrency'
 import { bankProvider } from '@/lib/banking/paystack.provider'
 import { findSettlementCaseForMember } from '@/lib/services/settlement-freeze'
-import { checkNameSimilarity, NameMatchResult } from '@/lib/banking/provider'
+import { type NameMatchResult } from '@/lib/banking/provider'
+import {
+  BANK_NAME_OVERRIDE_PERMISSIONS,
+  evaluateBankAccountNamePolicy,
+  matchesNamePolicy,
+  normaliseBankNamePolicy,
+  validateNameOverrideReason,
+} from '@/lib/domain/bank-name-policy'
+import {
+  getSocietySetting,
+  getSocietySettingInTx,
+} from '@/lib/services/society-settings.service'
+import { requireStepUp } from '@/lib/authz/step-up'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
 import { notifySecurityEvent } from '@/lib/services/security-notifications'
 import { revokeAllTrustedDevices } from '@/lib/services/trusted-device.service'
@@ -168,6 +180,8 @@ interface BankAccountInput {
   accountName?: string
   isOverride?: boolean
   overrideReason?: string
+  /** UF-09: staff written reason (>= 10 chars) to override a bank name-match policy mismatch. */
+  nameOverrideReason?: string
 }
 
 const addBankAccountInputSchema = z.object({
@@ -178,14 +192,18 @@ const addBankAccountInputSchema = z.object({
     .regex(/^\d{10}$/, 'Account number must be 10 digits'),
   isOverride: z.boolean().optional(),
   overrideReason: z.string().trim().max(500).optional(),
+  nameOverrideReason: z.string().trim().max(500).optional(),
 })
 
 /**
- * Adds a bank account for a member (P3-02 / P3-02B).
+ * Adds a bank account for a member (P3-02 / P3-02B / UF-09).
  *
  * - The account name is resolved on the server; the browser-supplied name is never stored.
- * - A member whose resolved name does not match their registered name is asked to contact an
- *   administrator; staff may add such an account and the mismatch is recorded in the audit log.
+ * - Evaluated against the live `bankNamePolicy` setting (`STRICT` | `PARTIAL` | `RELAXED`).
+ * - A member whose resolved name fails the policy is refused (`NAME_MISMATCH`).
+ * - Staff may override a name mismatch only with a written reason of at least 10 characters
+ *   and fresh step-up verification; the account is marked overridden and audited with
+ *   `BANK.NAME_POLICY_OVERRIDDEN` (no full account number).
  * - The account becomes primary only when the member has no primary account yet.
  * - A-22: an account already registered by another active member needs an OWNER override with a reason.
  */
@@ -201,6 +219,7 @@ export const addBankAccountAction = async (
       accountNumber: data.accountNumber,
       isOverride: data.isOverride,
       overrideReason: data.overrideReason,
+      nameOverrideReason: data.nameOverrideReason,
     })
 
     // Rule A-22: one active member per bank account, unless the OWNER overrides with a reason.
@@ -238,13 +257,31 @@ export const addBankAccountAction = async (
       throw new AppError('BAD_REQUEST', 'Please select a valid bank.')
     }
     const resolved = await bankProvider.resolveAccount(input.bankCode, input.accountNumber)
-    const nameMatch = checkNameSimilarity(member.name, resolved.accountName)
+    const bankNamePolicy = normaliseBankNamePolicy(await getSocietySetting('bankNamePolicy'))
+    const nameMatch = matchesNamePolicy(member.name, resolved.accountName, bankNamePolicy)
 
-    if (!nameMatch.isMatch && actor.role === UserRole.USER) {
-      throw new AppError(
-        'NAME_MISMATCH',
-        `The account name returned by the bank (${resolved.accountName}) does not match your registered name. Please contact an administrator to add this account.`,
-      )
+    let validatedNameOverrideReason: string | null = null
+    if (!nameMatch.isMatch) {
+      if (actor.role === UserRole.USER) {
+        throw new AppError(
+          'NAME_MISMATCH',
+          `The account name returned by the bank (${resolved.accountName}) does not match your registered name under the society’s bank name policy. Please contact an administrator to add this account.`,
+          { statusCode: 422 },
+        )
+      }
+
+      // UF-09 (owner decision 2026-12-08): staff may accept a mismatched account only with a
+      // written reason of at least 10 characters and step-up verification.
+      const candidateReason = input.nameOverrideReason ?? input.overrideReason
+      const reasonCheck = validateNameOverrideReason(candidateReason)
+      if (!reasonCheck.ok) {
+        throw new AppError('NAME_OVERRIDE_REASON_REQUIRED', reasonCheck.error, {
+          statusCode: 422,
+          fieldErrors: { nameOverrideReason: [reasonCheck.error] },
+        })
+      }
+      await requireStepUp(actor)
+      validatedNameOverrideReason = reasonCheck.reason
     }
 
     const result = await prisma.$transaction(async (tx) => {
@@ -261,6 +298,7 @@ export const addBankAccountAction = async (
       // Only the first primary is automatic; afterwards a switch needs approval (P3-02B).
       const primaryCount = await tx.bankAccount.count({ where: { userId, isPrimary: true } })
       const isPrimary = primaryCount === 0
+      const now = new Date()
 
       const created = await tx.bankAccount.create({
         data: {
@@ -271,9 +309,38 @@ export const addBankAccountAction = async (
           accountName: resolved.accountName,
           isPrimary,
           isVerified: true,
-          verifiedAt: new Date(),
+          verifiedAt: now,
+          ...(validatedNameOverrideReason
+            ? {
+                nameCheckOverrideAt: now,
+                nameCheckOverrideBy: actor.id,
+                nameCheckOverrideReason: validatedNameOverrideReason,
+              }
+            : {}),
         },
       })
+
+      if (validatedNameOverrideReason) {
+        await recordAuditEvent(
+          {
+            actorId: actor.id,
+            actorRole: actor.role,
+            affectedUserId: userId,
+            action: AuditAction.BANK_NAME_POLICY_OVERRIDDEN,
+            entityType: 'BankAccount',
+            entityId: created.id,
+            metadata: {
+              context: 'ADD_BANK_ACCOUNT',
+              policy: bankNamePolicy,
+              reason: validatedNameOverrideReason,
+              bankName: bank.name,
+              accountNumberMasked: maskAccountNumber(resolved.accountNumber),
+              resolvedAccountName: resolved.accountName,
+            },
+          },
+          tx,
+        )
+      }
 
       await recordAuditEvent(
         {
@@ -285,7 +352,9 @@ export const addBankAccountAction = async (
           entityId: created.id,
           metadata: {
             isPrimary,
+            policy: bankNamePolicy,
             nameMatch: nameMatch.isMatch,
+            nameCheckOverridden: Boolean(validatedNameOverrideReason),
             similarityScore: nameMatch.similarityScore,
             ...(overrideReason ? { duplicateOverride: true, overrideReason } : {}),
           },
@@ -312,19 +381,28 @@ export const addBankAccountAction = async (
   }
 }
 
+export interface SetPrimaryBankAccountOptions {
+  /** UF-09: staff written reason (>= 10 chars) + step-up when overriding a policy mismatch. */
+  overrideReason?: string
+}
+
 /**
  * Sets the primary bank account directly.
  * - Members may only do this when they have no primary account yet; otherwise they must
  *   use `requestPrimaryBankAccountChangeAction` (admin approval, P3-02B).
  * - Staff with the profile permissions may switch it directly; the switch is audited.
+ * - UF-09: an account failing the current `bankNamePolicy` (with no override) cannot be made
+ *   primary (`BANK_NAME_POLICY_MISMATCH`) unless staff provide a written override reason
+ *   (>= 10 chars) and pass step-up verification.
  */
 export const setPrimaryBankAccountAction = async (
   userId: string,
   bankAccountId: string,
+  options?: SetPrimaryBankAccountOptions,
 ) => {
   try {
     const actor = await requireMemberOrStaffWithPermission(userId, PROFILE_STAFF_PERMISSIONS)
-    await assertTargetUserIsMember(userId)
+    const member = await assertTargetUserIsMember(userId)
 
     const result = await prisma.$transaction(async (tx) => {
       await lockMembers(tx, [userId])
@@ -350,13 +428,76 @@ export const setPrimaryBankAccountAction = async (
         )
       }
 
+      const bankNamePolicy = normaliseBankNamePolicy(
+        await getSocietySettingInTx(tx, 'bankNamePolicy'),
+      )
+      const policyCheck = evaluateBankAccountNamePolicy(member.name, target, bankNamePolicy)
+      let overrideData: {
+        nameCheckOverrideAt?: Date
+        nameCheckOverrideBy?: string
+        nameCheckOverrideReason?: string
+      } = {}
+
+      if (!policyCheck.compliant) {
+        if (actor.role === UserRole.USER) {
+          throw new AppError(
+            'BANK_NAME_POLICY_MISMATCH',
+            `This bank account (${target.accountName}) cannot be set as primary because its name does not match your registered name under the society’s bank name policy.`,
+            { statusCode: 422 },
+          )
+        }
+        if (!options?.overrideReason?.trim()) {
+          throw new AppError(
+            'BANK_NAME_POLICY_MISMATCH',
+            `This account (${target.accountName}) fails the current ${bankNamePolicy.toLowerCase()} bank name policy. Provide a written override reason of at least 10 characters to make it primary.`,
+            { statusCode: 422 },
+          )
+        }
+        const reasonCheck = validateNameOverrideReason(options.overrideReason)
+        if (!reasonCheck.ok) {
+          throw new AppError('VALIDATION_ERROR', reasonCheck.error, {
+            statusCode: 422,
+            fieldErrors: { overrideReason: [reasonCheck.error] },
+          })
+        }
+        await requireStepUp(actor)
+        overrideData = {
+          nameCheckOverrideAt: new Date(),
+          nameCheckOverrideBy: actor.id,
+          nameCheckOverrideReason: reasonCheck.reason,
+        }
+
+        await recordAuditEvent(
+          {
+            actorId: actor.id,
+            actorRole: actor.role,
+            affectedUserId: userId,
+            action: AuditAction.BANK_NAME_POLICY_OVERRIDDEN,
+            entityType: 'BankAccount',
+            entityId: target.id,
+            metadata: {
+              context: 'SET_PRIMARY_BANK',
+              policy: bankNamePolicy,
+              reason: reasonCheck.reason,
+              bankName: target.bankName,
+              accountNumberMasked: maskAccountNumber(target.accountNumber),
+              resolvedAccountName: target.accountName,
+            },
+          },
+          tx,
+        )
+      }
+
       await tx.bankAccount.updateMany({
         where: { userId, isPrimary: true, id: { not: target.id } },
         data: { isPrimary: false },
       })
       const updated = await tx.bankAccount.update({
         where: { id: target.id },
-        data: { isPrimary: true },
+        data: {
+          isPrimary: true,
+          ...overrideData,
+        },
       })
 
       await recordAuditEvent(
@@ -367,7 +508,11 @@ export const setPrimaryBankAccountAction = async (
           action: AuditAction.MEMBER_PRIMARY_BANK_SET,
           entityType: 'BankAccount',
           entityId: target.id,
-          metadata: { previousPrimaryId: currentPrimary?.id ?? null },
+          metadata: {
+            previousPrimaryId: currentPrimary?.id ?? null,
+            bankNamePolicy,
+            namePolicyOverridden: Boolean(overrideData.nameCheckOverrideAt),
+          },
         },
         tx,
       )
@@ -382,6 +527,96 @@ export const setPrimaryBankAccountAction = async (
       userId,
       bankAccountId,
     })
+    return {
+      success: false,
+      error: err.error,
+      code: err.code,
+      fieldErrors: err.fieldErrors,
+      correlationId: err.correlationId,
+    }
+  }
+}
+
+/**
+ * Staff override for an existing member bank account that fails `bankNamePolicy` (UF-09).
+ * Requires `PROFILE_CHANGES_REVIEW` or `MEMBERS_APPROVE`, a written reason >= 10 chars,
+ * and fresh step-up verification. Marks the account overridden and writes
+ * `BANK.NAME_POLICY_OVERRIDDEN` (no full account number).
+ */
+export const overrideBankAccountNamePolicyAction = async (
+  userId: string,
+  bankAccountId: string,
+  reason: string,
+) => {
+  try {
+    const actor = await requireAnyPermission([...BANK_NAME_OVERRIDE_PERMISSIONS])
+    await assertTargetUserIsMember(userId)
+
+    const reasonCheck = validateNameOverrideReason(reason)
+    if (!reasonCheck.ok) {
+      throw new AppError('VALIDATION_ERROR', reasonCheck.error, {
+        statusCode: 422,
+        fieldErrors: { reason: [reasonCheck.error] },
+      })
+    }
+
+    await requireStepUp(actor)
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockMembers(tx, [userId])
+
+      const target = await tx.bankAccount.findFirst({
+        where: { id: bankAccountId, userId },
+      })
+      if (!target) {
+        throw new AppError('NOT_FOUND', 'Bank account not found.')
+      }
+
+      const bankNamePolicy = normaliseBankNamePolicy(
+        await getSocietySettingInTx(tx, 'bankNamePolicy'),
+      )
+
+      const saved = await tx.bankAccount.update({
+        where: { id: target.id },
+        data: {
+          nameCheckOverrideAt: new Date(),
+          nameCheckOverrideBy: actor.id,
+          nameCheckOverrideReason: reasonCheck.reason,
+        },
+      })
+
+      await recordAuditEvent(
+        {
+          actorId: actor.id,
+          actorRole: actor.role,
+          affectedUserId: userId,
+          action: AuditAction.BANK_NAME_POLICY_OVERRIDDEN,
+          entityType: 'BankAccount',
+          entityId: target.id,
+          metadata: {
+            context: 'OVERRIDE_EXISTING_ACCOUNT',
+            policy: bankNamePolicy,
+            reason: reasonCheck.reason,
+            bankName: target.bankName,
+            accountNumberMasked: maskAccountNumber(target.accountNumber),
+            resolvedAccountName: target.accountName,
+          },
+        },
+        tx,
+      )
+
+      return saved
+    })
+
+    revalidateMemberBankPaths(userId)
+    return { success: true, data: updated }
+  } catch (error) {
+    const err = actionFailure(
+      error,
+      'overrideBankAccountNamePolicyAction',
+      'Failed to override bank account name policy.',
+      { userId, bankAccountId },
+    )
     return {
       success: false,
       error: err.error,
@@ -592,15 +827,16 @@ export const resolveAccountNameAction = async (
     // Call bank provider to resolve account name
     const resolved = await bankProvider.resolveAccount(bankCode, cleanAccount)
 
-    // Name similarity check
-    let nameMatch: NameMatchResult = { isMatch: true, similarityScore: 1 }
+    // Name similarity check against live bankNamePolicy (UF-09)
+    const bankNamePolicy = normaliseBankNamePolicy(await getSocietySetting('bankNamePolicy'))
+    let nameMatch: NameMatchResult = { isMatch: true, similarityScore: 1, policy: bankNamePolicy }
     if (memberId) {
       const targetUser = await prisma.user.findUnique({
         where: { id: memberId },
         select: { name: true },
       })
       if (targetUser?.name) {
-        nameMatch = checkNameSimilarity(targetUser.name, resolved.accountName)
+        nameMatch = matchesNamePolicy(targetUser.name, resolved.accountName, bankNamePolicy)
       }
     }
 

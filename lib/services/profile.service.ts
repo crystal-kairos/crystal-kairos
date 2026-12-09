@@ -1,6 +1,30 @@
 import { prisma } from '@/lib/prisma'
 import { MembershipStatus, UserRole } from '@/generated/prisma/enums'
 import { AppError } from '@/lib/errors/app-error'
+import {
+  DEFAULT_BANK_NAME_POLICY,
+  evaluateBankAccountNamePolicy,
+  normaliseBankNamePolicy,
+  type BankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+
+async function readBankNamePolicy(db: typeof prisma): Promise<BankNamePolicy> {
+  try {
+    const record = await db.societySetting?.findUnique?.({
+      where: { key: 'bankNamePolicy' },
+    })
+    if (!record || record.value === null || record.value === undefined) {
+      return DEFAULT_BANK_NAME_POLICY
+    }
+    const raw =
+      typeof record.value === 'object' && 'value' in record.value
+        ? (record.value as { value: unknown }).value
+        : record.value
+    return normaliseBankNamePolicy(raw)
+  } catch {
+    return DEFAULT_BANK_NAME_POLICY
+  }
+}
 
 export interface ProfileRequirementStatus {
   field: string
@@ -14,6 +38,10 @@ export interface ProfileCompletionReport {
   isApproved: boolean
   isComplete: boolean
   completionPercentage: number
+  /** Active bank name-match policy used to evaluate the primary account (UF-09). */
+  bankNamePolicy: BankNamePolicy
+  /** True when the member has a primary bank account that fails the current policy. */
+  primaryBankNameMismatch: boolean
   sections: {
     personalInfo: {
       isComplete: boolean
@@ -41,28 +69,34 @@ export interface ProfileCompletionReport {
 }
 
 /**
- * Evaluates profile completion and product eligibility for a member centrally (§1.1, P3-01).
+ * Evaluates profile completion and product eligibility for a member centrally (§1.1, P3-01, UF-09).
+ * Bank-name compliance is computed live against `bankNamePolicy`: if the primary account fails
+ * the current rule (and carries no staff override), the bank account section is treated as missing
+ * so every product gate blocks immediately with no grace period.
  */
 export async function getProfileCompletion(
   userId: string,
   db: typeof prisma = prisma,
 ): Promise<ProfileCompletionReport> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
-    include: {
-      userInfo: true,
-      bankAccounts: { where: { isPrimary: true } },
-      nextOfKin: true,
-      membership: true,
-      // Passport photos are stored with the storage purpose 'passport-photos'
-      // (lib/storage/file-validation.ts); 'PASSPORT_PHOTO' is kept for older rows.
-      ownedFiles: {
-        where: { purpose: { in: ['passport-photos', 'PASSPORT_PHOTO'] } },
-        select: { id: true },
-        take: 1,
+  const [user, bankNamePolicy] = await Promise.all([
+    db.user.findUnique({
+      where: { id: userId },
+      include: {
+        userInfo: true,
+        bankAccounts: { where: { isPrimary: true } },
+        nextOfKin: true,
+        membership: true,
+        // Passport photos are stored with the storage purpose 'passport-photos'
+        // (lib/storage/file-validation.ts); 'PASSPORT_PHOTO' is kept for older rows.
+        ownedFiles: {
+          where: { purpose: { in: ['passport-photos', 'PASSPORT_PHOTO'] } },
+          select: { id: true },
+          take: 1,
+        },
       },
-    },
-  })
+    }),
+    readBankNamePolicy(db),
+  ])
 
   if (!user) {
     throw new AppError('NOT_FOUND', 'User not found.', { statusCode: 404 })
@@ -98,22 +132,38 @@ export async function getProfileCompletion(
   ]
   const hasPersonalInfo = personalRequirements.every((r) => r.completed)
 
-  // 2. Bank Account Requirements
+  // 2. Bank Account Requirements (UF-09: primary account must also satisfy live bankNamePolicy)
+  const primaryBank = user.bankAccounts?.[0] ?? null
+  const primaryBankFieldsComplete = Boolean(
+    primaryBank?.accountNumber && primaryBank?.bankName && primaryBank?.accountName,
+  )
+  const primaryBankCheck =
+    primaryBankFieldsComplete && primaryBank
+      ? evaluateBankAccountNamePolicy(user.name, primaryBank, bankNamePolicy)
+      : null
+  const primaryBankCompliant = Boolean(primaryBankCheck?.compliant)
+  const primaryBankNameMismatch = Boolean(primaryBankFieldsComplete && !primaryBankCompliant)
+
   const bankRequirements: ProfileRequirementStatus[] = [
     {
       field: 'accountNumber',
       label: 'Bank Account Number',
-      completed: Boolean(user.bankAccounts?.[0]?.accountNumber),
+      completed: Boolean(primaryBank?.accountNumber),
     },
     {
       field: 'bankName',
       label: 'Bank Name',
-      completed: Boolean(user.bankAccounts?.[0]?.bankName),
+      completed: Boolean(primaryBank?.bankName),
     },
     {
       field: 'accountName',
       label: 'Account Name',
-      completed: Boolean(user.bankAccounts?.[0]?.accountName),
+      completed: Boolean(primaryBank?.accountName),
+    },
+    {
+      field: 'accountNamePolicy',
+      label: 'Account Name Matches Profile',
+      completed: primaryBankCompliant,
     },
   ]
   const hasBankAccount = bankRequirements.every((r) => r.completed)
@@ -203,6 +253,8 @@ export async function getProfileCompletion(
     isApproved,
     isComplete,
     completionPercentage,
+    bankNamePolicy,
+    primaryBankNameMismatch,
     sections: {
       personalInfo: {
         isComplete: hasPersonalInfo,

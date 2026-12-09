@@ -39,6 +39,12 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
+import { useStepUp } from '@/components/auth/StepUpDialog'
+import {
+  BANK_NAME_POLICY_LABELS,
+  MIN_NAME_OVERRIDE_REASON_LENGTH,
+  type BankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
 
 /** Redacted snapshot shape shown to reviewers (full account numbers are never sent). */
 export interface ProfileChangeValueView {
@@ -48,7 +54,7 @@ export interface ProfileChangeValueView {
   name?: string
   relationship?: string
   phoneNumber?: string
-  nameMatch?: { isMatch: boolean; similarityScore?: number }
+  nameMatch?: { isMatch: boolean; similarityScore?: number; policy?: BankNamePolicy }
 }
 
 export interface ProfileChangeRequestItem {
@@ -62,6 +68,9 @@ export interface ProfileChangeRequestItem {
   reviewedAt: Date | string | null
   reviewedById: string | null
   rejectionReason: string | null
+  bankNamePolicy?: BankNamePolicy
+  requiresNamePolicyOverride?: boolean
+  namePolicyReason?: string
   user: {
     id: string
     name: string
@@ -93,6 +102,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
   initialStats,
 }) => {
   const router = useRouter()
+  const { withStepUp, stepUpDialog } = useStepUp()
   const [requests, setRequests] = useState<ProfileChangeRequestItem[]>(initialRequests)
   // router.refresh() re-renders the page with new `initialRequests`; take them over so the
   // Refresh button (and approve/reject) show the server's current list.
@@ -112,8 +122,9 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
   const [rejectionReason, setRejectionReason] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
 
-  // Approval modal state
+  // Approval modal state (including UF-09 name-policy override reason)
   const [approveModalOpen, setApproveModalOpen] = useState(false)
+  const [nameOverrideReason, setNameOverrideReason] = useState('')
 
   // Read-only details for already-reviewed requests
   const [detailsModalOpen, setDetailsModalOpen] = useState(false)
@@ -148,8 +159,23 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
       return
     }
 
+    const needsOverride = Boolean(selectedRequest.requiresNamePolicyOverride)
+    const trimmedOverride = nameOverrideReason.trim()
+    if (needsOverride && trimmedOverride.length < MIN_NAME_OVERRIDE_REASON_LENGTH) {
+      toast.error(
+        `Enter a written override reason of at least ${MIN_NAME_OVERRIDE_REASON_LENGTH} characters.`,
+      )
+      return
+    }
+
     setIsProcessing(true)
-    const result = await approveProfileChangeRequestAction(selectedRequest.id)
+    const result = needsOverride
+      ? await withStepUp(() =>
+          approveProfileChangeRequestAction(selectedRequest.id, {
+            nameOverrideReason: trimmedOverride,
+          }),
+        )
+      : await approveProfileChangeRequestAction(selectedRequest.id)
     setIsProcessing(false)
 
     if (result.success) {
@@ -162,9 +188,10 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
         ),
       )
       setApproveModalOpen(false)
+      setNameOverrideReason('')
       setSelectedRequest(null)
       router.refresh()
-    } else {
+    } else if (result.code !== 'STEP_UP_REQUIRED') {
       toast.error(result.error || 'Failed to approve request.')
     }
   }
@@ -268,6 +295,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
 
   return (
     <div className='flex flex-col gap-6 max-w-7xl mx-auto'>
+      {stepUpDialog}
       {/* Page Header */}
       <div className='flex flex-col sm:flex-row sm:items-center justify-between gap-4'>
         <div>
@@ -437,14 +465,21 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
 
                       <td className='py-3 px-4 max-w-xs'>
                         {req.changeType === ProfileChangeType.PRIMARY_BANK && (
-                          <div className='flex items-center gap-1.5 text-xs truncate'>
-                            <span className='text-muted-foreground truncate'>
-                              {previous?.bankName ? `${previous.bankName} (${previous.accountNumberMasked})` : 'None'}
-                            </span>
-                            <ArrowRight className='w-3 h-3 text-primary shrink-0' />
-                            <span className='font-medium text-foreground truncate'>
-                              {proposed?.bankName} ({proposed?.accountNumberMasked})
-                            </span>
+                          <div className='flex flex-col gap-0.5'>
+                            <div className='flex items-center gap-1.5 text-xs truncate'>
+                              <span className='text-muted-foreground truncate'>
+                                {previous?.bankName ? `${previous.bankName} (${previous.accountNumberMasked})` : 'None'}
+                              </span>
+                              <ArrowRight className='w-3 h-3 text-primary shrink-0' />
+                              <span className='font-medium text-foreground truncate'>
+                                {proposed?.bankName} ({proposed?.accountNumberMasked})
+                              </span>
+                            </div>
+                            {req.requiresNamePolicyOverride && (
+                              <span className='text-[10px] text-error font-medium flex items-center gap-1'>
+                                <AlertTriangle className='w-3 h-3 shrink-0' /> Fails current bank name policy (override required)
+                              </span>
+                            )}
                           </div>
                         )}
 
@@ -471,9 +506,10 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
                                 {proposed?.bankName} ({proposed?.accountNumberMasked})
                               </span>
                             </div>
-                            {proposed?.nameMatch && proposed.nameMatch.isMatch === false && (
-                              <span className='text-[10px] text-amber-600 font-medium flex items-center gap-1'>
-                                <AlertTriangle className='w-3 h-3' /> Account name does not match member name
+                            {(req.requiresNamePolicyOverride ||
+                              (proposed?.nameMatch && proposed.nameMatch.isMatch === false)) && (
+                              <span className='text-[10px] text-error font-medium flex items-center gap-1'>
+                                <AlertTriangle className='w-3 h-3 shrink-0' /> Account name does not match member name
                               </span>
                             )}
                           </div>
@@ -502,6 +538,7 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
                               variant='outline'
                               onClick={() => {
                                 setSelectedRequest(req)
+                                setNameOverrideReason('')
                                 setApproveModalOpen(true)
                               }}
                               disabled={isOwnRequest}
@@ -546,7 +583,13 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
       </Card>
 
       {/* Approve Confirmation Modal */}
-      <Dialog open={approveModalOpen} onOpenChange={setApproveModalOpen}>
+      <Dialog
+        open={approveModalOpen}
+        onOpenChange={(open) => {
+          setApproveModalOpen(open)
+          if (!open) setNameOverrideReason('')
+        }}
+      >
         <DialogContent className='sm:max-w-md'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2 text-emerald-600'>
@@ -571,8 +614,15 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
               {selectedRequest.changeType === ProfileChangeType.PRIMARY_BANK && (
                 <div className='mt-2 pt-2 border-t flex flex-col gap-1'>
                   <span className='text-muted-foreground font-medium'>New Primary Bank:</span>
-                  <div className='bg-background p-2 rounded border text-foreground font-mono'>
-                    {selectedRequest.proposedValue?.bankName} — {selectedRequest.proposedValue?.accountNumberMasked}
+                  <div className='bg-background p-2 rounded border text-foreground flex flex-col gap-0.5'>
+                    <span className='font-mono'>
+                      {selectedRequest.proposedValue?.bankName} — {selectedRequest.proposedValue?.accountNumberMasked}
+                    </span>
+                    {selectedRequest.proposedValue?.accountName && (
+                      <span className='font-semibold uppercase'>
+                        {selectedRequest.proposedValue.accountName}
+                      </span>
+                    )}
                   </div>
                 </div>
               )}
@@ -590,11 +640,6 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
                     </span>
                     <span className='font-semibold uppercase'>{selectedRequest.proposedValue?.accountName}</span>
                   </div>
-                  {selectedRequest.proposedValue?.nameMatch?.isMatch === false && (
-                    <span className='text-amber-600 font-medium flex items-center gap-1'>
-                      <AlertTriangle className='w-3.5 h-3.5' /> The account name does not match the member&apos;s registered name. Verify before approving.
-                    </span>
-                  )}
                 </div>
               )}
 
@@ -605,6 +650,42 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
                     <span className='font-semibold'>{selectedRequest.proposedValue?.name} ({selectedRequest.proposedValue?.relationship})</span>
                     <span className='text-muted-foreground'>Phone: {selectedRequest.proposedValue?.phoneNumber}</span>
                     <span className='text-muted-foreground'>Bank: {selectedRequest.proposedValue?.bankName} ({selectedRequest.proposedValue?.accountNumberMasked})</span>
+                  </div>
+                </div>
+              )}
+
+              {selectedRequest.requiresNamePolicyOverride && (
+                <div className='mt-2 pt-2 border-t flex flex-col gap-2'>
+                  <div className='rounded-md border border-error/40 bg-error-container/20 p-2.5 text-error flex items-start gap-2'>
+                    <AlertTriangle className='w-4 h-4 shrink-0 mt-0.5' />
+                    <div className='space-y-1'>
+                      <p className='font-semibold'>
+                        Bank name-match override required (
+                        {BANK_NAME_POLICY_LABELS[selectedRequest.bankNamePolicy ?? 'PARTIAL']} policy)
+                      </p>
+                      <p className='leading-relaxed'>
+                        {selectedRequest.namePolicyReason ||
+                          'The resolved account name does not match the member’s registered name.'}{' '}
+                        Approving requires a written reason (at least {MIN_NAME_OVERRIDE_REASON_LENGTH}{' '}
+                        characters) and step-up verification.
+                      </p>
+                    </div>
+                  </div>
+                  <div className='space-y-1'>
+                    <Label htmlFor='name-override-reason' className='text-xs font-semibold'>
+                      Written override reason
+                    </Label>
+                    <Textarea
+                      id='name-override-reason'
+                      rows={3}
+                      value={nameOverrideReason}
+                      onChange={(e) => setNameOverrideReason(e.target.value)}
+                      placeholder='Explain why this mismatched bank account is verified and approved (min 10 characters)...'
+                      className='text-xs'
+                    />
+                    <p className='text-[11px] text-muted-foreground'>
+                      {nameOverrideReason.trim().length} / {MIN_NAME_OVERRIDE_REASON_LENGTH} characters minimum
+                    </p>
                   </div>
                 </div>
               )}
@@ -623,10 +704,18 @@ export const ProfileChangeReviewQueue: React.FC<ProfileChangeReviewQueueProps> =
             <Button
               size='sm'
               onClick={handleApprove}
-              disabled={isProcessing}
+              disabled={
+                isProcessing ||
+                (Boolean(selectedRequest?.requiresNamePolicyOverride) &&
+                  nameOverrideReason.trim().length < MIN_NAME_OVERRIDE_REASON_LENGTH)
+              }
               className='bg-emerald-600 hover:bg-emerald-700 text-white'
             >
-              {isProcessing ? 'Applying Change...' : 'Confirm & Apply'}
+              {isProcessing
+                ? 'Applying Change...'
+                : selectedRequest?.requiresNamePolicyOverride
+                  ? 'Override & Approve'
+                  : 'Confirm & Apply'}
             </Button>
           </DialogFooter>
         </DialogContent>
