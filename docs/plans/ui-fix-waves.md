@@ -781,6 +781,11 @@ which are merged by now.
   - Review (UF-11 merge with `dev`): dates on the dashboard (recent activity, "Today"), wallet history, savings hub maturity, e-ajo
     schedule and the e-ajo receipt dialog now use UF-12's `formatDate` / `formatMonthYear` (Lagos calendar, no browser locale).
     Staff viewing a member's dashboard always see the old membership number (`showLegacyMembershipNumber` applies to the member only).
+  - **UF-15 (owner, 2026-12-09):** make the hub wrappers consistent. `app/dashboard/[users]/loans/page.tsx` wraps `LoansHubClient` in
+    `MEMBER_PAGE_CONTAINER_CLASS`, while `SavingsHubClient` applies the container itself (and the e-ajo, wallet and guarantees pages wrap
+    in the page). Pick one place (the page) for every member hub.
+  - The dashboard's collapsed receiving-account card shows the cooperative's account number in full: confirmed by the owner (2026-12-09),
+    it is the account members pay into.
 
 ## Status
 
