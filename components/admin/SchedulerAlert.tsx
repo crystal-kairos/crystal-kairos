@@ -27,7 +27,7 @@ export function SchedulerAlert({ alert }: Props) {
     >
       <Clock className='w-4 h-4 shrink-0 mt-0.5' />
       <span className='flex-1'>{parts.join('; ')}. Penalties, reminders and interest may be out of date.</span>
-      <Link href='/admin/settings/jobs' className='font-semibold underline'>
+      <Link href='/admin/settings/jobs?status=attention' className='font-semibold underline'>
         Check scheduled jobs
       </Link>
     </div>

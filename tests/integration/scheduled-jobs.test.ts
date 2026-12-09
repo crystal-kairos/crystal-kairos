@@ -78,6 +78,7 @@ function fakeJob(name: string, items: string[], handled: string[], opts: { failT
   let failures = 0
   return {
     name,
+    category: 'MEMBERS',
     cadence: 'daily',
     description: 'test',
     movesMoney: false,
@@ -215,6 +216,7 @@ describe('P4-04 — registry: leases, cursors, retries', () => {
     const seen: string[] = []
     const job: JobDefinition = {
       name: `${prefix}-midnight`,
+      category: 'MEMBERS',
       cadence: 'daily',
       description: 'test',
       movesMoney: false,
@@ -332,7 +334,12 @@ describe('P4-04 — owner monitoring', () => {
   it('flags jobs whose last success is older than the threshold', async () => {
     const health = await getSchedulerHealth(new Date(Date.now() + 365 * 86_400_000), 36)
     expect(health.jobs.map((j) => j.name)).toEqual(JOBS.map((j) => j.name))
-    expect(health.staleJobs).toEqual(JOBS.map((j) => j.name))
+    // A job no run has reached yet (added after the last run) waits for its first run instead of
+    // raising the overdue alert; every job that has run before is overdue a year later.
+    const everRun = health.jobs.filter((j) => j.lastRun !== null).map((j) => j.name)
+    expect(everRun.length).toBeGreaterThan(0)
+    expect(health.staleJobs).toEqual(everRun)
+    for (const j of health.jobs.filter((x) => x.lastRun === null)) expect(j.state).toBe('WAITING_FIRST_RUN')
     const fresh = await getSchedulerHealth(new Date(), 36)
     // penalties succeeded in the catch-up tests above.
     expect(fresh.staleJobs).not.toContain('penalties')
