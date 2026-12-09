@@ -11,6 +11,7 @@ import { createSavingsPlanAction } from '@/models/savings/actions'
 import type { SavingsProductView } from '@/models/savings/query'
 import { estimateRegularSavings } from '@/lib/domain/savings-estimate'
 import { lagosToday } from '@/lib/domain/dates'
+import { StickyFormActions } from '../molecules/StickyFormActions'
 
 interface NewSavingsClientProps {
   userId: string
@@ -88,7 +89,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
   }
 
   return (
-    <div className='flex flex-col gap-6 w-full max-w-2xl mx-auto py-6 px-4 md:px-0'>
+    <div className='flex flex-col gap-6 w-full max-w-2xl mx-auto py-2 md:py-6'>
       <Link
         href={`/dashboard/${userId}/savings`}
         className='flex items-center gap-1.5 text-muted-foreground hover:text-primary text-xs font-semibold w-fit'
@@ -104,7 +105,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
           <h2 className='text-xl font-bold text-primary flex items-center gap-2 flex-wrap'>
             {product.title}
             {product.badge ? (
-              <span className='px-2 py-0.5 rounded-full bg-light-blue text-primary text-[9px] font-bold uppercase tracking-wider'>
+              <span className='px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[9px] font-bold uppercase tracking-wider'>
                 {product.badge}
               </span>
             ) : null}
@@ -113,17 +114,17 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
         </div>
       </header>
 
-      <form onSubmit={submit} className='flex flex-col gap-5 bg-surface-container rounded-md p-5'>
+      <form onSubmit={submit} className='flex flex-col gap-5 bg-surface-container rounded-md p-4 md:p-5'>
         <fieldset className='flex flex-col gap-2'>
           <legend className='text-xs font-semibold text-muted-foreground mb-2'>Term</legend>
-          <div className='grid grid-cols-2 sm:grid-cols-4 gap-2'>
+          <div className='grid grid-cols-3 sm:grid-cols-4 gap-2'>
             {terms.map((t) => (
               <button
                 type='button'
                 key={t.durationMonths}
                 onClick={() => setDurationMonths(t.durationMonths)}
                 aria-pressed={durationMonths === t.durationMonths}
-                className={`rounded-sm border p-3 text-left transition-colors ${
+                className={`min-h-11 rounded-sm border p-2 sm:p-3 text-left transition-colors ${
                   durationMonths === t.durationMonths
                     ? 'border-primary bg-primary/10'
                     : 'border-outline-variant/30 hover:border-primary/50'
@@ -132,7 +133,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
                 <span className='block text-sm font-bold text-primary'>
                   {t.durationMonths} month{t.durationMonths === 1 ? '' : 's'}
                 </span>
-                <span className='block text-xs text-success-green font-semibold'>{t.ratePercent}% for the term</span>
+                <span className='block text-xs text-success font-semibold'>{t.ratePercent}% for the term</span>
               </button>
             ))}
           </div>
@@ -150,7 +151,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
               id='frequency'
               value={frequency}
               onChange={(e) => setFrequency(e.target.value as typeof frequency)}
-              className='h-10 rounded-sm border border-outline-variant/30 bg-background px-3 text-sm'
+              className='h-11 md:h-10 rounded-sm border border-outline-variant/30 bg-background px-3 text-base md:text-sm'
             >
               {FREQUENCIES.map((f) => (
                 <option key={f.value} value={f.value}>
@@ -172,6 +173,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder='e.g. 20000'
+              className='h-11 md:h-9'
               aria-invalid={Boolean(fieldErrors.targetAmount)}
             />
             {fieldErrors.targetAmount?.[0] ? (
@@ -185,7 +187,7 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
             Estimate if every deposit is on time
             {product.type === 'REGULAR' ? ` (${example.deposits} ${frequency === 'MONTHLY' ? 'monthly' : frequency === 'WEEKLY' ? 'weekly' : 'daily'} deposits)` : ''}
             : principal {naira(example.principal)}, interest about{' '}
-            <span className='font-semibold text-success-green'>{naira(example.interest)}</span>. Interest is
+            <span className='font-semibold text-success'>{naira(example.interest)}</span>. Interest is
             simple, earned per deposit from the day the money reaches us, and paid when you withdraw at maturity.
           </div>
         ) : null}
@@ -199,17 +201,19 @@ export const NewSavingsClient = ({ userId, product, firstDepositWindowDays }: Ne
           </p>
         </div>
 
-        {error ? (
-          <div role='alert' className='flex items-start gap-2 text-xs text-error'>
-            <AlertCircle className='w-4 h-4 shrink-0 mt-0.5' />
-            <span>{error}</span>
-          </div>
-        ) : null}
+        <StickyFormActions className='-mx-4 px-4 bg-surface-container/95 flex flex-col gap-2 md:mx-0 md:px-0'>
+          {error ? (
+            <div role='alert' className='flex items-start gap-2 text-xs text-error'>
+              <AlertCircle className='w-4 h-4 shrink-0 mt-0.5' />
+              <span>{error}</span>
+            </div>
+          ) : null}
 
-        <Button type='submit' disabled={isPending || !durationMonths} className='h-10'>
-          {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null}
-          Subscribe at {rate}% for {durationMonths} month{durationMonths === 1 ? '' : 's'}
-        </Button>
+          <Button type='submit' disabled={isPending || !durationMonths} className='h-11 md:h-10 w-full'>
+            {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null}
+            Subscribe at {rate}% for {durationMonths} month{durationMonths === 1 ? '' : 's'}
+          </Button>
+        </StickyFormActions>
       </form>
     </div>
   )

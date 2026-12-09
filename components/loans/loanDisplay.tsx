@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { formatDate } from '@/lib/domain/format-date'
 
 /**
  * One canonical label/colour mapping for loan and instalment states (§4.2).
@@ -70,12 +71,8 @@ export const formatNGN = (val: number | null | undefined) =>
     Number(val ?? 0),
   )
 
-export const formatDay = (d: Date | string | null | undefined) =>
-  d
-    ? new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(
-        new Date(d),
-      )
-    : '—'
+/** Lagos calendar day, "15 May 2026" (UF-12 shared formatter). */
+export const formatDay = (d: Date | string | null | undefined) => formatDate(d)
 
 /** Total-cost disclosure shown before applying and on the offer (§2.9). */
 export function LoanCostSummary({

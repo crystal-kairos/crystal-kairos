@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { markAllNotificationsReadAction, markNotificationReadAction } from '@/models/notifications/actions'
 import type { InAppNotificationItem } from '@/features/notification/channels/in-app.channel'
+import { formatDateTime } from '@/lib/domain/format-date'
 
 interface NotificationListProps {
   items: InAppNotificationItem[]
@@ -20,11 +21,6 @@ interface NotificationListProps {
   basePath: string
 }
 
-const dateFormat = new Intl.DateTimeFormat('en-NG', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Africa/Lagos',
-})
 
 function pageHref(basePath: string, page: number, unreadOnly: boolean) {
   const params = new URLSearchParams()
@@ -176,7 +172,7 @@ export function NotificationList({ items, unread, page, totalPages, unreadOnly, 
                   <Badge variant='outline'>{n.label}</Badge>
                   <span className='font-semibold text-sm'>{n.title}</span>
                   <span className='text-xs text-muted-foreground ml-auto'>
-                    {dateFormat.format(new Date(n.createdAt))}
+                    {formatDateTime(n.createdAt)}
                   </span>
                 </div>
                 <p className='text-sm text-muted-foreground whitespace-pre-line'>{n.message}</p>

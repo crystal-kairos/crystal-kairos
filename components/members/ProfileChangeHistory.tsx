@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { History } from 'lucide-react'
+import { formatDate } from '@/lib/domain/format-date'
 
 export interface ProfileChangeHistoryItem {
   id: string
@@ -52,9 +53,6 @@ function describeProposal(item: ProfileChangeHistoryItem): string {
   }
   return [v.bankName, v.accountNumberMasked].filter(Boolean).join(' · ')
 }
-
-const formatDate = (d: Date | string) =>
-  new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 /**
  * The member's own profile change requests (PR P3-02B): status, rejection reason,

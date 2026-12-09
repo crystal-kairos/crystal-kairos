@@ -8,6 +8,8 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { applyToEAjoGroupAction } from '@/models/eajo/actions'
+import { formatDate, formatMonthYear } from '@/lib/domain/format-date'
+import { StickyFormActions } from '../molecules/StickyFormActions'
 import type { getEAjoGroupForJoin } from '@/models/eajo/query'
 
 type JoinGroup = NonNullable<Awaited<ReturnType<typeof getEAjoGroupForJoin>>['data']>
@@ -15,10 +17,7 @@ type JoinGroup = NonNullable<Awaited<ReturnType<typeof getEAjoGroupForJoin>>['da
 const naira = (v: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(v)
 
-const monthLabel = (iso: string | null, slot: number) =>
-  iso
-    ? new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-NG', { month: 'short', year: 'numeric', timeZone: 'UTC' })
-    : `Month ${slot}`
+const monthLabel = (iso: string | null, slot: number) => formatMonthYear(iso, { fallback: `Month ${slot}` })
 
 /**
  * Join flow (P3-05): every slot shows its payout month, expected payout, early-slot penalty and
@@ -50,13 +49,13 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
   }
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto py-6">
+    <div className="flex flex-col gap-6 w-full max-w-5xl mx-auto py-2 md:py-6">
       <Link href={`/dashboard/${userId}/eajo`} className="flex items-center gap-1.5 text-muted-foreground hover:text-primary text-xs font-semibold w-fit">
         <ArrowLeft className="w-4 h-4" /> Back to e-ajo
       </Link>
 
-      <div className="bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-6 flex flex-col gap-2">
-        <span className="px-3 py-1 bg-light-blue text-primary rounded-full text-[10px] font-bold tracking-wider uppercase w-fit">
+      <div className="bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 md:p-6 flex flex-col gap-2">
+        <span className="px-3 py-1 bg-primary/10 text-primary rounded-full text-[10px] font-bold tracking-wider uppercase w-fit">
           Open for applications
         </span>
         <h1 className="text-2xl font-bold text-primary">{group.title}</h1>
@@ -64,13 +63,13 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
         <p className="text-xs text-muted-foreground">
           {naira(group.contributionAmount)} every month for {group.totalSlots} months · expected payout{' '}
           {naira(group.contributionAmount * group.totalSlots)}
-          {group.startDate ? ` · planned start ${group.startDate}` : ''}
+          {group.startDate ? ` · planned start ${formatDate(group.startDate)}` : ''}
         </p>
       </div>
 
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         <div className="flex-1 w-full flex flex-col gap-6">
-          <section className="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/10">
+          <section className="bg-surface-container-lowest rounded-xl p-4 md:p-6 border border-outline-variant/10">
             <h2 className="text-base font-bold text-primary mb-1">1. Choose your payout slot</h2>
             <p className="text-xs text-muted-foreground mb-4">
               Your slot is the month you receive your payout. An earlier slot means the cooperative advances you the months you have
@@ -84,9 +83,10 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
                     type="button"
                     key={s.slotNumber}
                     disabled={s.isFull}
+                    aria-pressed={active}
                     onClick={() => setSlot(s.slotNumber)}
                     className={`text-left border rounded-lg p-3 min-h-[110px] flex flex-col justify-between transition-all
-                      ${s.isFull ? 'opacity-60 cursor-not-allowed bg-surface-container-low border-outline-variant/10' : active ? 'ring-2 ring-primary bg-light-blue border-primary' : 'border-outline-variant/20 hover:border-primary bg-surface-container-lowest cursor-pointer'}`}
+                      ${s.isFull ? 'opacity-60 cursor-not-allowed bg-surface-container-low border-outline-variant/10' : active ? 'ring-2 ring-primary bg-primary/10 border-primary' : 'border-outline-variant/20 hover:border-primary bg-surface-container-lowest cursor-pointer'}`}
                   >
                     <div className="flex justify-between items-start">
                       <span className="text-lg font-bold font-mono text-primary">{String(s.slotNumber).padStart(2, '0')}</span>
@@ -103,21 +103,21 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
 
             {selected && (
               <div className="mt-5 bg-surface-container rounded-lg p-4 text-xs flex flex-col gap-2">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <span className="text-muted-foreground">Expected payout ({group.totalSlots} × {naira(group.contributionAmount)})</span>
                   <span className="font-mono">{naira(selected.expectedPayout)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <span className="text-muted-foreground">Amount advanced by the cooperative</span>
                   <span className="font-mono">{naira(selected.advanceAmount)}</span>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-3">
                   <span className="text-muted-foreground">Early-slot penalty ({selected.earlySlotPenaltyPercent}% of the advance)</span>
                   <span className="font-mono text-error">−{naira(selected.earlySlotPenalty)}</span>
                 </div>
-                <div className="flex justify-between border-t border-dashed border-outline-variant/30 pt-2 font-bold text-sm">
+                <div className="flex justify-between gap-3 border-t border-dashed border-outline-variant/30 pt-2 font-bold text-sm">
                   <span className="text-primary">Your net payout</span>
-                  <span className="font-mono text-success-green">{naira(selected.netPayout)}</span>
+                  <span className="font-mono text-success">{naira(selected.netPayout)}</span>
                 </div>
                 <p className="text-muted-foreground">
                   Payout month: {selected.payoutMonth ? monthLabel(selected.payoutMonth, selected.slotNumber) : `month ${selected.slotNumber} after the group starts`}.
@@ -127,7 +127,7 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
             )}
           </section>
 
-          <section className="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/10 flex flex-col gap-3">
+          <section className="bg-surface-container-lowest rounded-xl p-4 md:p-6 border border-outline-variant/10 flex flex-col gap-3">
             <h2 className="text-base font-bold text-primary">2. Name your guarantor</h2>
             <p className="text-xs text-muted-foreground -mt-1">
               Your guarantor must be an active cooperative member with savings. They are asked to consent; the admin can approve your
@@ -136,7 +136,7 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
             </p>
             <div className="flex flex-col gap-1.5 max-w-md">
               <Label htmlFor="guarantorEmail" className="text-xs font-semibold text-muted-foreground">Guarantor email</Label>
-              <Input id="guarantorEmail" type="email" value={guarantorEmail} onChange={(e) => setGuarantorEmail(e.target.value)} placeholder="member@example.com" />
+              <Input id="guarantorEmail" type="email" inputMode="email" autoComplete="off" className="h-11 md:h-9" value={guarantorEmail} onChange={(e) => setGuarantorEmail(e.target.value)} placeholder="guarantor@example.com" />
             </div>
           </section>
 
@@ -146,7 +146,7 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
             </div>
           )}
 
-          <section className="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/10 flex flex-col gap-4">
+          <section className="bg-surface-container-lowest rounded-xl p-4 md:p-6 border border-outline-variant/10 flex flex-col gap-4">
             <label className="flex items-start gap-3 cursor-pointer select-none">
               <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="w-4 h-4 mt-0.5" />
               <span className="text-xs text-muted-foreground leading-snug">
@@ -156,13 +156,16 @@ export const NewAjoClient = ({ userId, group }: { userId: string; group: JoinGro
                 payout is approved once my contribution for the payout month is paid and nothing earlier is overdue.
               </span>
             </label>
+          </section>
+
+          <StickyFormActions>
             <Button onClick={handleApply} disabled={isPending || slot === null} className="w-full h-11 gap-1.5">
               {isPending ? 'Submitting…' : 'Submit application'} <ArrowRight className="w-4 h-4" />
             </Button>
-          </section>
+          </StickyFormActions>
         </div>
 
-        <aside className="w-full lg:w-[300px] shrink-0 bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-5 flex flex-col gap-2 text-xs text-muted-foreground">
+        <aside className="w-full lg:w-[300px] shrink-0 bg-surface-container-lowest border border-outline-variant/10 rounded-xl p-4 md:p-5 flex flex-col gap-2 text-xs text-muted-foreground">
           <div className="flex items-center gap-2 text-primary font-bold uppercase text-sm"><Info className="w-4 h-4" /> How payouts work</div>
           <p>Your payout does not depend on what other members pay — the cooperative covers it.</p>
           <p>Several members may choose the same slot{group.maxMembersPerSlot ? ` (up to ${group.maxMembersPerSlot} per slot)` : ''}; each is paid separately.</p>

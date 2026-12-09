@@ -32,12 +32,12 @@ import { uploadReceiptAction } from '@/models/eajo/actions'
 import type { SavingsPlanDetails } from '@/models/savings/query'
 import { WalletApplyConfirmDialog } from '@/components/wallet/WalletApplyConfirmDialog'
 import { describeWalletApplication } from '@/lib/domain/wallet-apply'
+import { formatDate } from '@/lib/domain/format-date'
 
 const naira = (v: number) =>
   new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 2 }).format(v)
 
-const fmtDate = (iso: string | null) =>
-  iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
+const fmtDate = (iso: string | null) => formatDate(iso)
 
 interface Props {
   userId: string
