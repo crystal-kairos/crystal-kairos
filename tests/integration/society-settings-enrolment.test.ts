@@ -30,6 +30,7 @@ import { AuditAction } from '@/lib/services/audit.service'
 import {
   getSocietySetting,
   setSocietySetting,
+  setSocietySettingInTx,
 } from '@/lib/services/society-settings.service'
 import {
   getSocietySettingsAction,
@@ -430,5 +431,29 @@ describe('UF-05: Society settings tab and enrol-on-behalf switches', { timeout: 
     })
     expect(eajoOn.success).toBe(false)
     expect((eajoOn as { code?: string }).code).toBe('GUARANTOR_NOT_FOUND')
+  })
+  it('writes several settings in one transaction: a failure rolls back every change and its audit event', async () => {
+    await prisma.societySetting.deleteMany({
+      where: { key: { in: ['allowStaffEnrolSavings', 'allowStaffEnrolEAjo'] } },
+    })
+    const auditBefore = await prisma.auditEvent.count({
+      where: { action: AuditAction.SETTING_CHANGED, entityId: { in: ['allowStaffEnrolSavings', 'allowStaffEnrolEAjo'] } },
+    })
+
+    await expect(
+      prisma.$transaction(async (tx) => {
+        await setSocietySettingInTx(tx, 'allowStaffEnrolSavings', true, owner.id)
+        await setSocietySettingInTx(tx, 'allowStaffEnrolEAjo', true, owner.id)
+        throw new Error('simulated failure after both writes')
+      }),
+    ).rejects.toThrow('simulated failure')
+
+    expect(await getSocietySetting('allowStaffEnrolSavings')).toBe(false)
+    expect(await getSocietySetting('allowStaffEnrolEAjo')).toBe(false)
+    expect(
+      await prisma.auditEvent.count({
+        where: { action: AuditAction.SETTING_CHANGED, entityId: { in: ['allowStaffEnrolSavings', 'allowStaffEnrolEAjo'] } },
+      }),
+    ).toBe(auditBefore)
   })
 })

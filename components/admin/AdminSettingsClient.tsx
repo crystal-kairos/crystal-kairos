@@ -45,11 +45,14 @@ interface StaffMember {
 interface AdminSettingsClientProps {
   staff: StaffMember[]
   actorRole?: string
+  /** UF-05: show the Society tab only to staff who may read society settings. */
+  canViewSociety?: boolean
 }
 
 export const AdminSettingsClient = ({
   staff: initialStaff,
   actorRole = 'ADMIN',
+  canViewSociety = false,
 }: AdminSettingsClientProps) => {
   const router = useRouter()
   const isOwner = actorRole === 'OWNER'
@@ -212,19 +215,21 @@ export const AdminSettingsClient = ({
         >
           Receiving Accounts
         </button>
-        <button
-          type='button'
-          role='tab'
-          aria-selected={activeTab === 'society'}
-          onClick={() => setActiveTab('society')}
-          className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
-            activeTab === 'society'
-              ? 'text-primary border-primary'
-              : 'text-muted-foreground border-transparent hover:text-primary'
-          }`}
-        >
-          Society
-        </button>
+        {canViewSociety && (
+          <button
+            type='button'
+            role='tab'
+            aria-selected={activeTab === 'society'}
+            onClick={() => setActiveTab('society')}
+            className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
+              activeTab === 'society'
+                ? 'text-primary border-primary'
+                : 'text-muted-foreground border-transparent hover:text-primary'
+            }`}
+          >
+            Society
+          </button>
+        )}
       </div>
 
       {/* Tab Content: User Management */}
@@ -598,7 +603,7 @@ export const AdminSettingsClient = ({
       )}
 
       {/* Tab Content: Society Settings (UF-05) */}
-      {activeTab === 'society' && <SocietySettingsTab isOwner={isOwner} />}
+      {canViewSociety && activeTab === 'society' && <SocietySettingsTab isOwner={isOwner} />}
     </div>
   )
 }

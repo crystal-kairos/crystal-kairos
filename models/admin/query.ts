@@ -212,6 +212,7 @@ export const getAdminStaffMembers = async () => {
       success: true,
       data: formatted,
       actorRole: actor.role,
+      actorPermissions: actor.permissions,
     }
   } catch (error) {
     if (error instanceof AuthzError) {

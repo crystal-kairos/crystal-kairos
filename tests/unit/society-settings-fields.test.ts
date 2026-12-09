@@ -5,10 +5,12 @@ import {
   validateSocietySettingValue,
   formatSocietySettingValue,
   groupSocietySettingFields,
+  canViewSocietySettings,
   type SocietySettingBooleanField,
   type SocietySettingNumberField,
   type SocietySettingSelectField,
 } from '@/lib/domain/society-settings-fields'
+import { AdminPermission } from '@/generated/prisma/enums'
 import { DEFAULT_SOCIETY_SETTINGS } from '@/lib/services/society-settings.service'
 
 describe('society-settings-fields registry (UF-05)', () => {
@@ -119,5 +121,13 @@ describe('society-settings-fields registry (UF-05)', () => {
       'allowStaffEnrolSavings',
       'allowStaffEnrolEAjo',
     ])
+  })
+  it('shows the Society tab to the OWNER and to staff with a society-settings read permission only', () => {
+    expect(canViewSocietySettings('OWNER', [])).toBe(true)
+    expect(canViewSocietySettings('ADMIN', [AdminPermission.SOCIETY_SETTINGS_MANAGE])).toBe(true)
+    expect(canViewSocietySettings('ADMIN', [AdminPermission.STAFF_MANAGE])).toBe(true)
+    expect(canViewSocietySettings('ADMIN', [AdminPermission.NOTIFICATIONS_MANAGE])).toBe(false)
+    expect(canViewSocietySettings('ADMIN', null)).toBe(false)
+    expect(canViewSocietySettings('USER', [AdminPermission.STAFF_MANAGE])).toBe(false)
   })
 })

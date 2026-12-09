@@ -72,6 +72,9 @@ session, then the relevant section of the implementation guide.
     or exports show up as "Changes data" (a unit test checks the lists against `AuditAction`).
   - **UF-06:** "recent actions that changed data" must use `getChangesDataWhere()` / `isDataChangingAuditEvent()` from
     `lib/domain/audit-classification.ts`: failed, denied and blocked attempts changed nothing and are left out.
+  - **UF-14:** on a phone (393 px) the `/admin/settings` tab strip (`AdminSettingsClient.tsx`, five tabs, scrolls
+    sideways) leaves the last tab, **Society** (UF-05), off-screen even while it is selected, so nothing shows which tab
+    is open. Scroll the selected tab into view (or wrap/stack the tabs) in the admin mobile pass (UF-05 review, 2026-12-09).
 - Everything still to do is in the **Delivery plan** below: Phase 3 (P3-03 … P3-11),
   Phase 4 (P4-01 … P4-07) and Phase 5 (P5-01 … P5-05).
 

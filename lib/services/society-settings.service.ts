@@ -156,6 +156,7 @@ export interface SetSocietySettingOptions {
 
 /**
  * Sets a typed society setting with updater audit tracking (recording old and new value).
+ * Runs in its own transaction; use `setSocietySettingInTx` to change several settings atomically.
  */
 export async function setSocietySetting<K extends keyof SocietySettingsMap>(
   key: K,
@@ -163,49 +164,70 @@ export async function setSocietySetting<K extends keyof SocietySettingsMap>(
   updatedById?: string,
   options?: SetSocietySettingOptions,
 ): Promise<{ oldValue: SocietySettingsMap[K]; newValue: SocietySettingsMap[K] }> {
+  return prisma.$transaction((tx) => setSocietySettingInTx(tx, key, value, updatedById, options))
+}
+
+/** Reads one setting's current value inside a transaction (default when unset). */
+export async function getSocietySettingInTx<K extends keyof SocietySettingsMap>(
+  tx: Prisma.TransactionClient,
+  key: K,
+): Promise<SocietySettingsMap[K]> {
+  const existing = await tx.societySetting.findUnique({ where: { key: key as string } })
+  return existing ? unwrapSettingValue(key, existing.value) : DEFAULT_SOCIETY_SETTINGS[key]
+}
+
+/**
+ * `setSocietySetting` inside the caller's transaction: the write and its audit event
+ * (old and new value) commit or roll back together with the caller's other changes.
+ */
+export async function setSocietySettingInTx<K extends keyof SocietySettingsMap>(
+  tx: Prisma.TransactionClient,
+  key: K,
+  value: SocietySettingsMap[K],
+  updatedById?: string,
+  options?: SetSocietySettingOptions,
+): Promise<{ oldValue: SocietySettingsMap[K]; newValue: SocietySettingsMap[K] }> {
   const jsonValue = value as unknown as Prisma.InputJsonValue
 
-  return prisma.$transaction(async (tx) => {
-    const existing = await tx.societySetting.findUnique({
-      where: { key: key as string },
-    })
-    const oldValue = existing
-      ? unwrapSettingValue(key, existing.value)
-      : DEFAULT_SOCIETY_SETTINGS[key]
-
-    await tx.societySetting.upsert({
-      where: { key: key as string },
-      create: {
-        key: key as string,
-        value: jsonValue,
-        updatedBy: updatedById ?? null,
-      },
-      update: {
-        value: jsonValue,
-        updatedBy: updatedById ?? null,
-      },
-    })
-
-    await recordAuditEvent(
-      {
-        actorId: updatedById ?? null,
-        actorRole: options?.actorRole ?? null,
-        action: AuditAction.SETTING_CHANGED,
-        entityType: 'SocietySetting',
-        entityId: key as string,
-        outcome: AuditOutcome.SUCCESS,
-        beforeState: { key, value: oldValue, isDefault: !existing },
-        afterState: { key, value },
-        metadata: {
-          key,
-          oldValue,
-          newValue: value,
-          updatedById: updatedById ?? null,
-        },
-      },
-      tx,
-    )
-
-    return { oldValue, newValue: value }
+  const existing = await tx.societySetting.findUnique({
+    where: { key: key as string },
   })
+  const oldValue = existing
+    ? unwrapSettingValue(key, existing.value)
+    : DEFAULT_SOCIETY_SETTINGS[key]
+
+  await tx.societySetting.upsert({
+    where: { key: key as string },
+    create: {
+      key: key as string,
+      value: jsonValue,
+      updatedBy: updatedById ?? null,
+    },
+    update: {
+      value: jsonValue,
+      updatedBy: updatedById ?? null,
+    },
+  })
+
+  await recordAuditEvent(
+    {
+      actorId: updatedById ?? null,
+      actorRole: options?.actorRole ?? null,
+      action: AuditAction.SETTING_CHANGED,
+      entityType: 'SocietySetting',
+      entityId: key as string,
+      outcome: AuditOutcome.SUCCESS,
+      beforeState: { key, value: oldValue, isDefault: !existing },
+      afterState: { key, value },
+      metadata: {
+        key,
+        oldValue,
+        newValue: value,
+        updatedById: updatedById ?? null,
+      },
+    },
+    tx,
+  )
+
+  return { oldValue, newValue: value }
 }

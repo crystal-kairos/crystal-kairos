@@ -1,23 +1,26 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { AdminPermission, UserRole } from '@/generated/prisma/enums'
+import { UserRole } from '@/generated/prisma/enums'
 import { requireAnyPermission, requireOwner, type StaffActor } from '@/lib/authz/guards'
 import { requireStepUp } from '@/lib/authz/step-up'
 import { AppError } from '@/lib/errors/app-error'
 import { toActionErrorResult } from '@/lib/errors/to-action-result'
 import {
   SOCIETY_SETTINGS_FIELDS,
+  SOCIETY_SETTINGS_READ_PERMISSIONS,
   getSocietySettingField,
   validateSocietySettingValue,
   type SocietySettingKey,
   type SocietySettingValue,
 } from '@/lib/domain/society-settings-fields'
 import {
+  getSocietySettingInTx,
   getSocietySettings,
-  setSocietySetting,
+  setSocietySettingInTx,
   type SocietySettingsMap,
 } from '@/lib/services/society-settings.service'
+import { prisma } from '@/lib/prisma'
 
 export interface SocietySettingsTabData {
   canEdit: boolean
@@ -69,7 +72,7 @@ async function applyValidatedSettingUpdates(
     })
   }
 
-  // Validate every entry up front so a bad field never leaves partial writes behind.
+  // Validate every entry up front so a bad field is reported before anything is written.
   const validated = new Map<SocietySettingKey, SocietySettingValue>()
   const fieldErrors: Record<string, string[]> = {}
 
@@ -105,22 +108,25 @@ async function applyValidatedSettingUpdates(
     })
   }
 
-  const keysToCheck = Array.from(validated.keys())
-  const current = await getSocietySettings(keysToCheck)
-  const updatedKeys: SocietySettingKey[] = []
+  // One transaction for the whole save: every changed setting and its audit event commit
+  // together, or nothing changes (UF-05 review).
+  const updatedKeys = await prisma.$transaction(async (tx) => {
+    const changed: SocietySettingKey[] = []
+    for (const [key, nextValue] of validated.entries()) {
+      const prevValue = await getSocietySettingInTx(tx, key)
+      if (prevValue === nextValue) continue
 
-  for (const [key, nextValue] of validated.entries()) {
-    const prevValue = current[key]?.value
-    if (prevValue === nextValue) continue
-
-    await setSocietySetting(
-      key,
-      nextValue as SocietySettingsMap[typeof key],
-      owner.id,
-      { actorRole: owner.role },
-    )
-    updatedKeys.push(key)
-  }
+      await setSocietySettingInTx(
+        tx,
+        key,
+        nextValue as SocietySettingsMap[typeof key],
+        owner.id,
+        { actorRole: owner.role },
+      )
+      changed.push(key)
+    }
+    return changed
+  })
 
   if (updatedKeys.length > 0) {
     revalidateSocietySettingPaths()
@@ -137,10 +143,7 @@ async function applyValidatedSettingUpdates(
  */
 export const getSocietySettingsAction = async () => {
   try {
-    const actor = await requireAnyPermission([
-      AdminPermission.SOCIETY_SETTINGS_MANAGE,
-      AdminPermission.STAFF_MANAGE,
-    ])
+    const actor = await requireAnyPermission([...SOCIETY_SETTINGS_READ_PERMISSIONS])
     const data = await loadTabData(actor.role === UserRole.OWNER)
     return { success: true as const, data }
   } catch (error: unknown) {

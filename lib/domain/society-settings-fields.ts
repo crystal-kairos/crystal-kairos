@@ -1,4 +1,5 @@
 import type { SocietySettingsMap } from '@/lib/services/society-settings.service'
+import { AdminPermission, UserRole } from '@/generated/prisma/enums'
 
 /**
  * Society settings field registry (UF-05). Pure and client-safe.
@@ -10,6 +11,22 @@ import type { SocietySettingsMap } from '@/lib/services/society-settings.service
  */
 
 export type SocietySettingKey = keyof SocietySettingsMap
+
+/** Staff permissions that may view the Society tab (read-only); only the OWNER may change it. */
+export const SOCIETY_SETTINGS_READ_PERMISSIONS: readonly AdminPermission[] = [
+  AdminPermission.SOCIETY_SETTINGS_MANAGE,
+  AdminPermission.STAFF_MANAGE,
+]
+
+/** True when this staff member may see the Society tab (OWNER, or a read permission above). */
+export function canViewSocietySettings(
+  role: UserRole | string | null | undefined,
+  permissions: readonly AdminPermission[] | null | undefined,
+): boolean {
+  if (role === UserRole.OWNER) return true
+  if (role !== UserRole.ADMIN) return false
+  return (permissions ?? []).some((p) => SOCIETY_SETTINGS_READ_PERMISSIONS.includes(p))
+}
 
 export type SocietySettingSectionId =
   | 'enrolment'
