@@ -668,11 +668,11 @@ function DepositDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-w-md bg-surface rounded-md p-6 border-0 shadow-lg max-h-[90vh] overflow-y-auto'>
-        <DialogHeader>
+    <Dialog open={open} onOpenChange={(o) => !isPending && onOpenChange(o)}>
+      <DialogContent className='max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 rounded-2xl sm:rounded-3xl sm:max-w-md bg-surface border-0 shadow-lg'>
+        <DialogHeader className='px-4 pt-4 pb-3 sm:px-6 sm:pt-5 shrink-0 border-b border-outline-variant/15 pr-12'>
           <DialogTitle className='text-primary font-bold text-base flex items-center gap-2'>
-            <Upload className='w-5 h-5' />
+            <Upload className='w-5 h-5 shrink-0' />
             {plan.status === 'PENDING' ? 'Upload your first deposit' : 'Upload a deposit receipt'}
           </DialogTitle>
           <DialogDescription className='text-xs text-muted-foreground'>
@@ -680,65 +680,74 @@ function DepositDialog({
           </DialogDescription>
         </DialogHeader>
         {done ? (
-          <p className='flex items-center gap-2 text-sm text-success-green py-6'>
-            <CheckCircle2 className='w-5 h-5' /> Receipt submitted for review.
+          <p className='flex items-center gap-2 text-sm text-success px-4 py-6 sm:px-6'>
+            <CheckCircle2 className='w-5 h-5 shrink-0' /> Receipt submitted for review.
           </p>
         ) : (
-          <form onSubmit={submit} className='flex flex-col gap-4 mt-2'>
-            {isRegularActive ? (
-              <fieldset className='flex flex-col gap-1'>
-                <legend className='text-xs font-semibold text-muted-foreground mb-1'>Periods this payment covers</legend>
-                <div className='max-h-40 overflow-y-auto flex flex-col gap-1'>
-                  {openPeriods.map((p) => (
-                    <label key={p.id} className='flex items-center gap-2 text-xs'>
-                      <input type='checkbox' checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
-                      Period {p.periodNumber} · due {fmtDate(p.dueDate)} · owed {naira(p.outstanding)}
-                    </label>
-                  ))}
+          <form onSubmit={submit} className='flex flex-col flex-1 min-h-0'>
+            <div className='flex-1 min-h-0 overflow-y-auto px-4 py-3.5 sm:px-6 flex flex-col gap-3.5'>
+              {isRegularActive ? (
+                <fieldset className='flex flex-col gap-1'>
+                  <legend className='text-xs font-semibold text-muted-foreground mb-1'>Periods this payment covers</legend>
+                  <div className='max-h-36 overflow-y-auto flex flex-col gap-1.5 border border-outline-variant/20 rounded-lg p-2.5'>
+                    {openPeriods.map((p) => (
+                      <label key={p.id} className='flex items-start gap-2 text-xs'>
+                        <input type='checkbox' className='mt-0.5' checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
+                        <span>Period {p.periodNumber} · due {fmtDate(p.dueDate)} · owed {naira(p.outstanding)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <span className='text-[10px] text-muted-foreground'>
+                    Payments go to the oldest selected period first. Anything above what you selected goes to your wallet.
+                  </span>
+                </fieldset>
+              ) : null}
+              <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+                <div className='flex flex-col gap-1.5'>
+                  <Label htmlFor='dep-amount' className='text-xs font-semibold text-muted-foreground'>
+                    Amount paid (₦)
+                  </Label>
+                  <Input
+                    id='dep-amount'
+                    inputMode='decimal'
+                    value={amount}
+                    placeholder={suggested > 0 ? String(suggested) : 'e.g. 10000'}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
                 </div>
-                <span className='text-[10px] text-muted-foreground'>
-                  Payments go to the oldest selected period first. Anything above what you selected goes to your wallet.
-                </span>
-              </fieldset>
-            ) : null}
-            <div className='flex flex-col gap-1.5'>
-              <Label htmlFor='dep-amount' className='text-xs font-semibold text-muted-foreground'>
-                Amount paid (₦)
-              </Label>
-              <Input
-                id='dep-amount'
-                inputMode='decimal'
-                value={amount}
-                placeholder={suggested > 0 ? String(suggested) : 'e.g. 10000'}
-                onChange={(e) => setAmount(e.target.value)}
-              />
+                <div className='flex flex-col gap-1.5'>
+                  <Label htmlFor='dep-date' className='text-xs font-semibold text-muted-foreground'>
+                    Date you paid
+                  </Label>
+                  <Input id='dep-date' type='date' max={plan.today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+                </div>
+              </div>
+              <div className='flex flex-col gap-1.5'>
+                <Label htmlFor='dep-ref' className='text-xs font-semibold text-muted-foreground'>
+                  Bank reference (optional)
+                </Label>
+                <Input id='dep-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
+              </div>
+              <div className='flex flex-col gap-1.5'>
+                <Label className='text-xs font-semibold text-muted-foreground'>Receipt (JPG, PNG or PDF, up to 5 MB)</Label>
+                <ReceiptDropzone onFileSelected={setFile} value={file} maxSizeMb={5} />
+              </div>
+              {error ? (
+                <p role='alert' className='text-xs text-error flex items-start gap-1.5'>
+                  <AlertCircle className='w-4 h-4 shrink-0' />
+                  {error}
+                </p>
+              ) : null}
             </div>
-            <div className='flex flex-col gap-1.5'>
-              <Label htmlFor='dep-date' className='text-xs font-semibold text-muted-foreground'>
-                Date you paid
-              </Label>
-              <Input id='dep-date' type='date' max={plan.today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} />
+            <div className='px-4 py-3 sm:px-6 sm:py-4 shrink-0 border-t border-outline-variant/15 bg-surface flex flex-col-reverse sm:flex-row sm:justify-end gap-2'>
+              <Button type='button' variant='outline' disabled={isPending} onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+              <Button type='submit' disabled={isPending} className='h-10'>
+                {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null}
+                Submit receipt
+              </Button>
             </div>
-            <div className='flex flex-col gap-1.5'>
-              <Label htmlFor='dep-ref' className='text-xs font-semibold text-muted-foreground'>
-                Bank reference (optional)
-              </Label>
-              <Input id='dep-ref' value={bankReference} onChange={(e) => setBankReference(e.target.value)} />
-            </div>
-            <div className='flex flex-col gap-1.5'>
-              <Label className='text-xs font-semibold text-muted-foreground'>Receipt (JPG, PNG or PDF, up to 5 MB)</Label>
-              <ReceiptDropzone onFileSelected={setFile} value={file} maxSizeMb={5} />
-            </div>
-            {error ? (
-              <p role='alert' className='text-xs text-error flex items-start gap-1.5'>
-                <AlertCircle className='w-4 h-4 shrink-0' />
-                {error}
-              </p>
-            ) : null}
-            <Button type='submit' disabled={isPending} className='h-10'>
-              {isPending ? <Loader2 className='w-4 h-4 animate-spin' /> : null}
-              Submit receipt
-            </Button>
           </form>
         )}
       </DialogContent>

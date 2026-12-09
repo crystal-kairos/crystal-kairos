@@ -696,6 +696,12 @@ which are merged by now.
   - **UF-15:** the dead `success-green` classes (see UF-06's note) are already replaced by the theme's `success` in
     `AdminSavingsClient.tsx`, `SavingsHubClient.tsx` and `RateSummary.tsx`.
 
+- **From UF-11 (member mobile polish: dashboard, hubs, wallet):**
+  - Shared `MemberPageHeader` and `MEMBER_PAGE_CONTAINER_CLASS` in `components/members/MemberPageHeader.tsx`: reused across Dashboard, Savings, Loans, E-ajo, Wallet, and Guarantees (replaces ad-hoc page tops and drops redundant "Back to Dashboard" links). **UF-12** can reuse both for Profile and forms so every member screen shares one top spacing and header rhythm.
+  - `SocietyAccountBanner` (`components/payments/SocietyAccountBanner.tsx`) is compact and collapsible (collapsed by default), sits beneath "Welcome back", displays `MembershipNumber` using the server-read `showLegacyMembershipNumber` setting, and always derives transfer narration from the canonical new `membershipNumber`.
+  - Receipt upload dialogs (`UploadAjoReceiptDialog`, `SavingsDetailsClient`, `LoanDetailsClient`) and the wallet withdrawal dialog (`MemberWalletClient`) use `max-h-[90dvh]` flex dialogs with fixed headers/footers and scrollable form bodies so the file picker, date input, and submit buttons remain usable above a phone keyboard while preserving P4-06 optimistic updates and error rollbacks.
+  - Replaced dead theme classes (`warning-amber`, `success-green`, `light-blue`) and low-contrast `text-on-error` on light surfaces in the touched member files (`MemberDashboardBento`, `LoansHubClient`, `EAjoDashboardClient`, `SavingsDetailsClient`).
+
 ## Status
 
 | Step | Status | Notes |
@@ -710,7 +716,7 @@ which are merged by now.
 | UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
 | UF-09 | Not started | |
 | UF-10 | Not started | |
-| UF-11 | Not started | |
+| UF-11 | Done | Unified `MemberPageHeader` + container across member dashboard/hubs/wallet/guarantees (dropped redundant "Back to Dashboard" links); greeting first with `MembershipNumber` (`showLegacyMembershipNumber` read on server) above compact collapsible `SocietyAccountBanner` (narration always uses canonical new number); wallet card CTA clarified ("Manage wallet"); mobile list layout for recent activity, withdrawal history, and e-ajo schedule; compact 2-column stat grids (total wide) on Savings, Loans, and Wallet hubs; phone-friendly `max-h-[90dvh]` receipt upload dialogs with pinned footers preserving P4-06 optimistic states; see notes |
 | UF-12 | Not started | |
 | UF-13 | Not started | |
 | UF-14 | Not started | |

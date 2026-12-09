@@ -8,6 +8,7 @@ import { EAjoGuaranteesSection } from '@/components/eajo/EAjoGuaranteesSection'
 import { getGuaranteeUsageRecordsQuery, getMyRecoveryNoticesQuery } from '@/models/recovery/query'
 import { GuaranteeUsageRecords } from '@/components/recovery/GuaranteeUsageRecords'
 import { RecoveryNoticeBanner } from '@/components/recovery/RecoveryNoticeBanner'
+import { MEMBER_PAGE_CONTAINER_CLASS } from '@/components/members/MemberPageHeader'
 
 interface PageProps {
   params: Promise<{ users: string }>
@@ -47,7 +48,7 @@ export default async function GuaranteesPage({ params }: PageProps) {
   }
 
   return (
-    <>
+    <div className={MEMBER_PAGE_CONTAINER_CLASS}>
       <RecoveryNoticeBanner
         notices={noticesRes.success ? noticesRes.data.filter((n) => n.role === 'GUARANTOR') : []}
       />
@@ -59,6 +60,6 @@ export default async function GuaranteesPage({ params }: PageProps) {
           eajoHref={`/dashboard/${profileId}/eajo`}
         />
       </LoanGuaranteesClient>
-    </>
+    </div>
   )
 }

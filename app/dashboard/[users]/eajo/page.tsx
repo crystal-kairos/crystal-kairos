@@ -7,6 +7,7 @@ import { EAjoDashboardClient } from '@/components/eajo/EAjoDashboardClient'
 import { getGuaranteeUsageRecordsQuery, getMyRecoveryNoticesQuery } from '@/models/recovery/query'
 import { GuaranteeUsageRecords } from '@/components/recovery/GuaranteeUsageRecords'
 import { RecoveryNoticeBanner } from '@/components/recovery/RecoveryNoticeBanner'
+import { MEMBER_PAGE_CONTAINER_CLASS } from '@/components/members/MemberPageHeader'
 
 interface PageProps {
   params: Promise<{ users: string }>
@@ -43,7 +44,7 @@ const EAjoPage = async ({ params }: PageProps) => {
   const recoveryNotices = noticesResult.success ? noticesResult.data.filter((n) => !n.loanId) : []
 
   return (
-    <>
+    <div className={MEMBER_PAGE_CONTAINER_CLASS}>
       <RecoveryNoticeBanner notices={recoveryNotices} />
       <GuaranteeUsageRecords
         records={usageResult.success ? usageResult.data.filter((r) => r.label.startsWith('E-ajo')) : []}
@@ -57,7 +58,7 @@ const EAjoPage = async ({ params }: PageProps) => {
         guaranteeRequests={guaranteeResult.success ? guaranteeResult.data : []}
         canActAsGuarantor={isSelf && guaranteeResult.viewerIsGuarantor}
       />
-    </>
+    </div>
   )
 }
 
