@@ -187,6 +187,7 @@ export const getAdminStaffMembers = async () => {
         role: true,
         lastLoginAt: true,
         createdAt: true,
+        isActive: true,
         adminPermissionGrants: {
           select: {
             permission: true,
@@ -205,6 +206,7 @@ export const getAdminStaffMembers = async () => {
       role: s.role,
       lastLoginAt: s.lastLoginAt,
       createdAt: s.createdAt,
+      isActive: s.isActive,
       permissions: s.adminPermissionGrants.map((g) => g.permission),
     }))
 

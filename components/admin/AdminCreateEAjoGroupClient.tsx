@@ -144,7 +144,7 @@ export const AdminCreateEAjoGroupClient = () => {
       {/* Back */}
       <div className='flex items-center gap-1.5 text-muted-foreground hover:text-primary transition-colors w-fit text-xs font-semibold cursor-pointer'>
         <ArrowLeft className='w-4 h-4' />
-        <Link href='/admin/eajo'>Back to Groups</Link>
+        <Link href='/admin/eajo'>Back to groups</Link>
       </div>
 
       <div>
@@ -527,7 +527,7 @@ export const AdminCreateEAjoGroupClient = () => {
                 <Loader2 className='w-4 h-4 mr-2 animate-spin' /> Creating...
               </>
             ) : (
-              'Create Group & Slot Policies'
+              'Create group & slot policies'
             )}
           </Button>
         </div>

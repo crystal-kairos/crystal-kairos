@@ -162,7 +162,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
         href={backHref ?? `/dashboard/${userId}/savings`}
         className='flex items-center gap-1.5 text-muted-foreground hover:text-primary text-xs font-semibold w-fit'
       >
-        <ArrowLeft className='w-4 h-4' /> {backLabel ?? 'Back to Savings Hub'}
+        <ArrowLeft className='w-4 h-4' /> {backLabel ?? 'Back to savings'}
       </Link>
 
       <header className='flex flex-col md:flex-row md:items-start justify-between gap-4'>
@@ -170,7 +170,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
           <h2 className='text-2xl font-bold text-primary flex items-center gap-2 flex-wrap'>
             {plan.title}
             {plan.badge ? (
-              <span className='px-2 py-0.5 rounded-full bg-light-blue text-primary text-[9px] font-bold uppercase tracking-wider'>
+              <span className='px-2 py-0.5 rounded-full bg-primary/10 text-primary text-[9px] font-bold uppercase tracking-wider'>
                 {plan.badge}
               </span>
             ) : null}
@@ -432,7 +432,7 @@ export const SavingsDetailsClient = ({ userId, savingsPlan: plan, canAct, backHr
                 <span>
                   {fmtDate(l.valueDate)} · {naira(l.principal)}
                 </span>
-                <span className={l.interestBearing ? 'text-success-green' : 'text-muted-foreground'}>
+                <span className={l.interestBearing ? 'text-success' : 'text-muted-foreground'}>
                   {l.voided
                     ? 'Reversed'
                     : l.interestBearing

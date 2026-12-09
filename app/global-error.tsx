@@ -51,7 +51,7 @@ export default function GlobalError({
               onClick={handleRetry}
               className='px-4 py-2 rounded-md bg-slate-900 text-white text-sm font-medium hover:bg-slate-800 cursor-pointer'
             >
-              Try Again
+              Try again
             </button>
           </div>
         </div>

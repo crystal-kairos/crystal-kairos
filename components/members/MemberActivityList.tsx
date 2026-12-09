@@ -107,7 +107,7 @@ export function MemberActivityList({ events, className = '' }: MemberActivityLis
       case 'EAJO.GROUP_CREATED':
       case 'EAJO.MEMBER_JOINED':
         return {
-          title: 'E-Ajo Group Activity',
+          title: 'E-ajo group activity',
           description: 'Digital thrift circle participation',
           icon: Handshake,
           color: 'text-cyan-500 bg-cyan-500/10',

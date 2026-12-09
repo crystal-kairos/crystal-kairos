@@ -18,9 +18,9 @@ test.describe('Savings plan subscription, first deposit confirmation, and schedu
 
     const productCard = page
       .locator('div', { hasText: E2E_PRODUCTS.regularSavingsTitle })
-      .filter({ has: page.getByRole('link', { name: 'Configure Plan' }) })
+      .filter({ has: page.getByRole('link', { name: 'Choose this plan' }) })
       .last()
-    await productCard.getByRole('link', { name: 'Configure Plan' }).click()
+    await productCard.getByRole('link', { name: 'Choose this plan' }).click()
 
     await page.waitForURL('**/savings/new**')
     await page.getByRole('button', { name: /3 months/i }).first().click()

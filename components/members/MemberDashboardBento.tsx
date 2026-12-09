@@ -262,7 +262,7 @@ export const MemberDashboardBento = ({
                   <UserPlus className='w-4 h-4' />
                 </div>
                 <span className='text-xs font-semibold text-on-surface'>
-                  Join Ajo
+                  Join e-ajo
                 </span>
               </div>
             ) : (
@@ -274,7 +274,7 @@ export const MemberDashboardBento = ({
                   <UserPlus className='w-4 h-4' />
                 </div>
                 <span className='text-xs font-semibold text-on-surface'>
-                  Join Ajo
+                  Join e-ajo
                 </span>
               </Link>
             )}
@@ -288,7 +288,7 @@ export const MemberDashboardBento = ({
                   <Banknote className='w-4 h-4' />
                 </div>
                 <span className='text-xs font-semibold text-on-surface'>
-                  Get Loan
+                  Get a loan
                 </span>
               </div>
             ) : (
@@ -300,7 +300,7 @@ export const MemberDashboardBento = ({
                   <Banknote className='w-4 h-4' />
                 </div>
                 <span className='text-xs font-semibold text-on-surface'>
-                  Get Loan
+                  Get a loan
                 </span>
               </Link>
             )}
@@ -314,7 +314,7 @@ export const MemberDashboardBento = ({
                   <PiggyBank className='w-4 h-4' />
                 </div>
                 <span className='text-xs font-semibold text-on-surface'>
-                  My Savings
+                  My savings
                 </span>
               </div>
             ) : (
@@ -326,7 +326,7 @@ export const MemberDashboardBento = ({
                   <PiggyBank className='w-4 h-4' />
                 </div>
                 <span className='text-xs font-semibold text-on-surface'>
-                  My Savings
+                  My savings
                 </span>
               </Link>
             )}
@@ -339,7 +339,7 @@ export const MemberDashboardBento = ({
                 <Receipt className='w-4 h-4' />
               </div>
               <span className='text-xs font-semibold text-on-surface'>
-                Bank Accounts
+                Bank accounts
               </span>
             </Link>
           </div>
@@ -349,13 +349,13 @@ export const MemberDashboardBento = ({
         <div className='col-span-1 md:col-span-6 bg-surface-container-lowest rounded-lg p-4 sm:p-6 border border-outline-variant/15 shadow-[0_4px_12px_rgba(0,0,0,0.03)] flex flex-col'>
           <div className='flex justify-between items-center mb-3 sm:mb-4 pb-2 border-b border-outline-variant/20'>
             <h2 className='font-bold text-sm text-primary uppercase tracking-wide'>
-              My Active Ajo Groups
+              My e-ajo groups
             </h2>
             <Link
               href={`/dashboard/${userId}/eajo`}
               className='text-xs text-secondary font-semibold hover:underline flex items-center gap-0.5'
             >
-              <span>View All</span>
+              <span>View all</span>
               <ArrowRight className='w-3 h-3' />
             </Link>
           </div>
@@ -395,7 +395,7 @@ export const MemberDashboardBento = ({
 
         {/* D. Recent Activity Ledger (col-span-6) */}
         <div className='col-span-1 md:col-span-6 bg-surface-container-lowest rounded-lg border border-outline-variant/15 shadow-[0_4px_12px_rgba(0,0,0,0.03)] overflow-hidden flex flex-col'>
-          <div className='px-4 py-3.5 sm:p-5 border-b border-outline-variant/15 flex justify-between items-center bg-surface-bright/50'>
+          <div className='px-4 py-3.5 sm:p-5 border-b border-outline-variant/15 flex justify-between items-center bg-surface-container-low/50'>
             <h2 className='font-bold text-sm text-primary uppercase tracking-wide'>
               Recent Activity
             </h2>
@@ -526,7 +526,7 @@ export const MemberDashboardBento = ({
             </>
           )}
 
-          <div className='p-3 text-center border-t border-outline-variant/15 bg-surface-bright/50'>
+          <div className='p-3 text-center border-t border-outline-variant/15 bg-surface-container-low/50'>
             <Link
               href={`/dashboard/${userId}/wallet`}
               className='text-secondary text-xs font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer'

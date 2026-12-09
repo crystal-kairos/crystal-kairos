@@ -149,7 +149,7 @@ export const AdminDashboardClient = ({ stats }: AdminDashboardClientProps) => {
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" aria-label="Summary">
         <StatCard
           href="/admin/verification"
-          label="Pending Receipts"
+          label="Pending receipts"
           value={stats.pendingReceiptsCount}
           hint="awaiting review"
           icon={<Receipt className="w-4.5 h-4.5" />}
@@ -159,7 +159,7 @@ export const AdminDashboardClient = ({ stats }: AdminDashboardClientProps) => {
         />
         <StatCard
           href="/admin/disbursements"
-          label="Payouts Waiting"
+          label="Payouts waiting"
           value={stats.disbursementsDueCount}
           hint="to approve or pay"
           icon={<CircleDollarSign className="w-4.5 h-4.5" />}
@@ -169,7 +169,7 @@ export const AdminDashboardClient = ({ stats }: AdminDashboardClientProps) => {
         />
         <StatCard
           href="/admin/members"
-          label="Active Members"
+          label="Active members"
           value={stats.activeMembersCount}
           hint={
             stats.newMembersCount > 0 ? (
@@ -188,7 +188,7 @@ export const AdminDashboardClient = ({ stats }: AdminDashboardClientProps) => {
         />
         <StatCard
           href="/admin/eajo"
-          label="Active Ajo Groups"
+          label="Active e-ajo groups"
           value={stats.activeGroupsCount}
           hint="running cycles"
           icon={<Coins className="w-4.5 h-4.5" />}
@@ -297,7 +297,7 @@ export const AdminDashboardClient = ({ stats }: AdminDashboardClientProps) => {
           </div>
 
           <Button asChild className="w-full mt-4 bg-on-primary text-primary hover:bg-surface-container-low py-2 h-9 text-xs font-bold rounded-sm relative z-10 cursor-pointer shadow-sm">
-            <Link href="/admin/verification">Start Queue Processing</Link>
+            <Link href="/admin/verification">Start queue processing</Link>
           </Button>
         </div>
       </section>

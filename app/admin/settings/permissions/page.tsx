@@ -36,7 +36,7 @@ const AdminPermissionsPage = async () => {
           href='/admin/settings'
           className='text-xs font-bold text-primary underline'
         >
-          Back to System Settings
+          Back to settings
         </Link>
       </div>
 

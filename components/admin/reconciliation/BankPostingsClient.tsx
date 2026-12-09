@@ -185,7 +185,7 @@ export function BankPostingsClient({ filter, rows, isOwner, actorId, reconciledT
             href={`/admin/reconciliation/bank-postings?filter=${f.id}`}
             className={cn(
               'rounded-full border px-3 py-1 text-xs font-semibold',
-              f.id === filter ? 'bg-primary text-primary-foreground border-primary' : 'hover:bg-muted',
+              f.id === filter ? 'bg-primary text-on-primary border-primary' : 'hover:bg-muted',
             )}
           >
             {f.label}

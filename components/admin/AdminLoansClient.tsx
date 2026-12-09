@@ -222,7 +222,7 @@ export const AdminLoansClient = ({
                       </div>
                       <Button asChild variant="ghost" className="text-primary hover:bg-primary/5 h-7 px-3 text-[11px] font-bold rounded-md cursor-pointer">
                         <Link href={`/admin/loans/${loan.id}`}>
-                          View Details <ArrowRight className="w-3 h-3 ml-1" />
+                          View details <ArrowRight className="w-3 h-3 ml-1" />
                         </Link>
                       </Button>
                     </div>

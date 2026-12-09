@@ -123,7 +123,7 @@ export const AdminPermissionsEditor = ({
               className='text-xs h-8'
             >
               <CheckSquare className='w-3.5 h-3.5 mr-1' />
-              Select All
+              Select all
             </Button>
             <Button
               type='button'
@@ -133,7 +133,7 @@ export const AdminPermissionsEditor = ({
               className='text-xs h-8'
             >
               <Square className='w-3.5 h-3.5 mr-1' />
-              Clear All
+              Clear all
             </Button>
             <Button
               type='button'
@@ -143,7 +143,7 @@ export const AdminPermissionsEditor = ({
               className='bg-primary text-on-primary text-xs font-bold h-8 px-3'
             >
               <Save className='w-3.5 h-3.5 mr-1' />
-              {saving ? 'Saving...' : 'Save Grants'}
+              {saving ? 'Saving...' : 'Save permissions'}
             </Button>
           </div>
         )}

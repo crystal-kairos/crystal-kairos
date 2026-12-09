@@ -155,7 +155,7 @@ const NewMemberClient = () => {
           className='inline-flex items-center text-sm text-muted-foreground hover:text-primary transition-colors'
         >
           <ArrowLeft className='w-4 h-4 mr-2' />
-          Back to Members
+          Back to members
         </Link>
       </div>
 
@@ -165,7 +165,7 @@ const NewMemberClient = () => {
             <div className='flex items-start gap-3'>
               <CheckCircle2 className='h-6 w-6 text-success shrink-0 mt-0.5' />
               <div className='space-y-1'>
-                <CardTitle>Member Added</CardTitle>
+                <CardTitle>Member added</CardTitle>
                 <CardDescription>
                   {createdMember.emailSent
                     ? `Set-password email sent to ${createdMember.email}.`
@@ -224,7 +224,7 @@ const NewMemberClient = () => {
       ) : (
         <Card>
           <CardHeader>
-            <CardTitle>Add New Member</CardTitle>
+            <CardTitle>Add new member</CardTitle>
             <CardDescription>
               Register a new cooperative member. They will receive a
               set-password email and complete their profile on first sign-in.
@@ -350,10 +350,10 @@ const NewMemberClient = () => {
                   {isSubmitting ? (
                     <>
                       <Loader2 className='mr-2 h-4 w-4 animate-spin' />
-                      Adding Member...
+                      Adding member...
                     </>
                   ) : (
-                    'Add Member'
+                    'Add member'
                   )}
                 </Button>
               </form>

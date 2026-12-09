@@ -121,12 +121,12 @@ export const AddBankAccountDialog = ({ userId, onSuccess }: AddBankAccountDialog
       <DialogTrigger asChild>
         <Button className="cursor-pointer rounded-sm text-on-primary flex items-center gap-1.5 h-10">
           <Plus className="w-4 h-4" />
-          <span>Add Bank Account</span>
+          <span>Add bank account</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-md rounded-md">
         <DialogHeader>
-          <DialogTitle className="font-semibold text-lg">Add Bank Account</DialogTitle>
+          <DialogTitle className="font-semibold text-lg">Add bank account</DialogTitle>
           <DialogDescription className="text-muted-foreground text-sm">
             Nominate a new bank account. The system will automatically resolve the account name via bank lookup network routing.
           </DialogDescription>
@@ -230,7 +230,7 @@ export const AddBankAccountDialog = ({ userId, onSuccess }: AddBankAccountDialog
               disabled={isSubmitting || isResolving || !watch('accountName') || Boolean(nameMatchWarning)}
               className="cursor-pointer rounded-sm text-on-primary h-10 px-5 text-xs"
             >
-              {isSubmitting ? 'Saving...' : 'Add Account'}
+              {isSubmitting ? 'Saving...' : 'Add account'}
             </Button>
           </div>
         </form>

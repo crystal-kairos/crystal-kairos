@@ -63,7 +63,7 @@ export const UnauthorizedActions = ({ user }: UnauthorizedActionsProps) => {
           </>
         ) : (
           <>
-            <LogOut className='w-4 h-4 mr-2' /> Switch Account
+            <LogOut className='w-4 h-4 mr-2' /> Switch account
           </>
         )}
       </Button>
@@ -75,7 +75,7 @@ export const UnauthorizedActions = ({ user }: UnauthorizedActionsProps) => {
           variant='outline'
         >
           <Link href='/'>
-            <ArrowLeft className='w-4 h-4 mr-2' /> Back to Home
+            <ArrowLeft className='w-4 h-4 mr-2' /> Back to home
           </Link>
         </Button>
       )}

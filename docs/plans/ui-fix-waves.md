@@ -786,6 +786,33 @@ which are merged by now.
     in the page). Pick one place (the page) for every member hub.
   - The dashboard's collapsed receiving-account card shows the cooperative's account number in full: confirmed by the owner (2026-12-09),
     it is the account members pay into.
+- **From UF-15 (copy and dummy-content sweep):**
+  - Removed untrue claims: landing page (invented member/savings stats, three made-up testimonials, "Trusted by 12,400+",
+    floating "Payout received ₦500,000" card, "end-to-end encryption", "start your own private group", "Guaranteed",
+    "Secured & Encrypted", dead Privacy / Terms / Security footer items), login side panel ("Join 2,500+ active members" with
+    fake avatars), login "Regulated" badge ("Secure SSL" → "Secure connection"), savings hub "Secure Cooperative Trust …
+    physical asset backing", e-ajo "guaranteed payout", policy preview "Just now" → "Preview". The copy now describes what the
+    app does (offline transfer + receipt checked by staff, payouts to checked bank accounts, reversals instead of edits).
+  - **Admin settings:** the "Notification preferences" tab was a mock (toggles saved nothing, then showed "saved successfully")
+    and was removed; staff alerts are defined by the P4-02 catalogue. The staff list's status pill was hard-coded "Active": it
+    now reads `User.isActive` (`getAdminStaffMembers` selects it) and shows "Deactivated" when false; roles read "Owner" / "Admin".
+  - `app/dashboard/style-test` (a design test page with mock data, reachable in production) was deleted. The `style-test`
+    branch in `features/realtime/refresh-policy.ts` and its unit test are now unused but harmless.
+  - Wording: "e-ajo" everywhere (sidebar "Eajo" → "E-ajo", "Ajo" / "E-Ajo" / "eAjo" → e-ajo), "plan" not "package", sentence case on
+    buttons, links and dialog titles (e.g. "Choose this plan", was "Configure Plan" — `e2e/savings-periods.spec.ts` updated;
+    sessions "Revoke All" → "Revoke all sessions" so it never collides with the trusted-devices "Revoke all" the e2e clicks with
+    `exact: true`). Headings and table headers keep their Title Case for now.
+  - Every member hub now gets `MEMBER_PAGE_CONTAINER_CLASS` from its page (`savings/page.tsx` wraps `SavingsHubClient`).
+  - Dead colour classes in app code replaced with theme tokens (`success-green`, `light-blue`, `light-green`, `warning-amber`,
+    `surface-bright`, `surface-variant`, `*-fixed`, `primary-foreground`). **Still dead (owner decision):** the shadcn tokens
+    `muted`, `card`, `border`, `accent`, `popover`, `destructive`, `*-foreground` (about 200 uses, mostly `components/ui/*` and
+    hover states) have no `--color-*` in `app/globals.css`, so they render nothing. Mapping them to theme tokens there is one small
+    change but alters hover/background colours app-wide; it needs a visual review of its own.
+    **Owner (2026-12-09): fix this immediately after UF-15 is merged**, in its own branch from `dev`
+    (`fix/uf-16-theme-tokens`), with before/after screenshots of the shared components at 393 px and 1366 px.
+  - **Before go-live (P5-05, owner 2026-12-09):** the site has no privacy policy or terms pages; counsel supplies them and the
+    landing-page footer links them (listed in `CLAUDE.md` → "Before go-live").
+
 
 - **From UF-13 (next-of-kin account resolution):**
   - Server paths: `register` (`resolveRegistrationNextOfKin` in `models/auth/query.ts`, through the public rate-limited
@@ -823,4 +850,4 @@ which are merged by now.
 | UF-12 | Done | Shared Lagos date formatter `lib/domain/format-date.ts` (`formatDate` "15 May 1992", `formatDateTime`, `formatMonthYear`); profile reordered (summary with `MembershipNumber` + setting, photo, personal, next of kin, masked bank accounts, change requests), no role badge, "None" for empty interests; `/savings/new` without a product redirects to the plans list; loan form guarantor field stacks on phones and terms are a 3-column grid; `StickyFormActions` sticky submit on loan/savings/e-ajo forms, 16 px inputs; see notes |
 | UF-13 | Done | Next-of-kin bank account resolved with the bank on registration step 3, the member's change dialog and the staff direct update (bank from the list, read-only account name, server re-resolves; `lib/services/next-of-kin-bank.service.ts`, `lib/domain/next-of-kin.ts`); no name-match rule, warning only when the name shares nothing with the next of kin (OQ-41: owner chose warn, 2026-12-09); `register` no longer stores `'Not Specified'` (skipped or complete), legacy rows shown as "Not provided"; pre-UF-13 pending change requests cannot be approved (`NEXT_OF_KIN_UNVERIFIED_REQUEST`); see notes |
 | UF-14 | Not started | |
-| UF-15 | Not started | |
+| UF-15 | Done | Untrue marketing/dummy copy removed (landing stats, testimonials, payout card, encryption/guarantee claims, login "2,500+ members" and "Regulated", savings "physical asset backing", "Just now"); mock "Notification preferences" settings tab removed, staff status from `isActive`; `style-test` page deleted; "e-ajo" / "plan" wording and sentence-case buttons; member hub container from the page; dead colour classes in app code replaced; see notes |

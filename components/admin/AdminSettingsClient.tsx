@@ -4,9 +4,6 @@ import React, { useState } from 'react'
 import {
   UserPlus,
   Edit2,
-  AlertTriangle,
-  Save,
-  Coins,
   ShieldCheck,
   Clock,
 } from 'lucide-react'
@@ -40,6 +37,7 @@ interface StaffMember {
   lastLoginAt: Date | null
   createdAt: Date
   permissions?: AdminPermission[]
+  isActive?: boolean
 }
 
 interface AdminSettingsClientProps {
@@ -57,10 +55,10 @@ export const AdminSettingsClient = ({
   const router = useRouter()
   const isOwner = actorRole === 'OWNER'
   const [activeTab, setActiveTab] = useState<
-    'users' | 'permissions' | 'notifications' | 'society-accounts' | 'society'
+    'users' | 'permissions' | 'society-accounts' | 'society'
   >('users')
 
-  // User Management States
+  // Staff States
   const [staff, setStaff] = useState<StaffMember[]>(initialStaff)
   const [selectedStaffId, setSelectedStaffId] = useState<string | null>(
     initialStaff.find((s) => s.role === 'ADMIN')?.id ??
@@ -72,14 +70,6 @@ export const AdminSettingsClient = ({
   const [newStaffEmail, setNewStaffEmail] = useState('')
   const [newStaffPassword, setNewStaffPassword] = useState('')
   const [loading, setLoading] = useState(false)
-
-  // Notification Preferences States
-  const [prefs, setPrefs] = useState({
-    overdueDisbursements: true,
-    systemErrors: true,
-    largeLoans: true,
-    loanDefaultWarning: false,
-  })
 
   const selectedStaff =
     staff.find((s) => s.id === selectedStaffId) ?? staff[0] ?? null
@@ -118,9 +108,6 @@ export const AdminSettingsClient = ({
     }
   }
 
-  const handleSavePreferences = () => {
-    toast.success('System preferences saved successfully!')
-  }
 
   return (
     <div className='flex flex-col gap-6 w-full py-2'>
@@ -131,8 +118,8 @@ export const AdminSettingsClient = ({
             System Settings
           </h2>
           <p className='text-muted-foreground text-xs mt-1'>
-            Manage administrative access, staff permissions, and system-wide
-            notifications.
+            Manage staff, their permissions, receiving accounts and society
+            settings.
           </p>
         </div>
 
@@ -152,7 +139,7 @@ export const AdminSettingsClient = ({
             className='text-xs font-bold text-primary underline flex items-center gap-1'
           >
             <ShieldCheck className='w-4 h-4' />
-            <span>Full Permissions Matrix</span>
+            <span>Full permissions matrix</span>
           </Link>
         </div>
       </div>
@@ -174,7 +161,7 @@ export const AdminSettingsClient = ({
               : 'text-muted-foreground border-transparent hover:text-primary'
           }`}
         >
-          User Management
+          Staff
         </button>
         <button
           type='button'
@@ -187,20 +174,7 @@ export const AdminSettingsClient = ({
               : 'text-muted-foreground border-transparent hover:text-primary'
           }`}
         >
-          Staff Permissions
-        </button>
-        <button
-          type='button'
-          role='tab'
-          aria-selected={activeTab === 'notifications'}
-          onClick={() => setActiveTab('notifications')}
-          className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
-            activeTab === 'notifications'
-              ? 'text-primary border-primary'
-              : 'text-muted-foreground border-transparent hover:text-primary'
-          }`}
-        >
-          Notification Preferences
+          Staff permissions
         </button>
         <button
           type='button'
@@ -213,7 +187,7 @@ export const AdminSettingsClient = ({
               : 'text-muted-foreground border-transparent hover:text-primary'
           }`}
         >
-          Receiving Accounts
+          Receiving accounts
         </button>
         {canViewSociety && (
           <button
@@ -232,7 +206,7 @@ export const AdminSettingsClient = ({
         )}
       </div>
 
-      {/* Tab Content: User Management */}
+      {/* Tab Content: Staff */}
       {activeTab === 'users' && (
         <div className='space-y-4 animate-in fade-in duration-200'>
           {/* Action Bar */}
@@ -246,14 +220,14 @@ export const AdminSettingsClient = ({
                 <DialogTrigger asChild>
                   <Button className='bg-primary text-on-primary text-xs font-bold uppercase tracking-wider px-4 py-2 h-9 rounded-sm flex items-center gap-1.5 cursor-pointer shadow-sm'>
                     <UserPlus className='w-4 h-4' />
-                    <span>Add Staff</span>
+                    <span>Add staff</span>
                   </Button>
                 </DialogTrigger>
                 <DialogContent className='sm:max-w-106.25'>
                   <form onSubmit={handleAddStaffSubmit} autoComplete='off'>
                     <DialogHeader>
                       <DialogTitle className='text-primary font-heading font-bold text-base'>
-                        Add Admin Staff
+                        Add staff member
                       </DialogTitle>
                       <DialogDescription className='text-xs text-muted-foreground'>
                         Create an administrative staff account. Leave the
@@ -327,7 +301,7 @@ export const AdminSettingsClient = ({
                         disabled={loading}
                         className='bg-primary text-on-primary text-xs font-bold rounded-sm h-9 px-4'
                       >
-                        {loading ? 'Creating...' : 'Create Staff Account'}
+                        {loading ? 'Creating...' : 'Create staff account'}
                       </Button>
                     </DialogFooter>
                   </form>
@@ -359,11 +333,11 @@ export const AdminSettingsClient = ({
                   {staff.map((member) => (
                     <tr
                       key={member.id}
-                      className='hover:bg-surface-bright transition-colors group'
+                      className='hover:bg-surface-container-low transition-colors group'
                     >
                       <td className='p-3'>
                         <div className='flex items-center gap-2'>
-                          <div className='w-8 h-8 rounded-full bg-tertiary-fixed text-on-tertiary-fixed flex items-center justify-center font-bold text-xs shrink-0'>
+                          <div className='w-8 h-8 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center font-bold text-xs shrink-0'>
                             {member.name.substring(0, 2).toUpperCase()}
                           </div>
                           <div>
@@ -380,13 +354,13 @@ export const AdminSettingsClient = ({
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
                             member.role === 'OWNER'
-                              ? 'bg-primary-fixed text-on-primary-fixed'
-                              : 'bg-tertiary-fixed text-on-tertiary-fixed'
+                              ? 'bg-primary/10 text-primary'
+                              : 'bg-surface-container-high text-on-surface'
                           }`}
                         >
                           {member.role === 'OWNER'
-                            ? 'Super Admin (Owner)'
-                            : 'Administrator'}
+                            ? 'Owner'
+                            : 'Admin'}
                         </span>
                       </td>
                       <td className='p-3 text-xs text-muted-foreground'>
@@ -395,9 +369,15 @@ export const AdminSettingsClient = ({
                           : `${member.permissions?.length ?? 0} granted`}
                       </td>
                       <td className='p-3'>
-                        <span className='inline-flex items-center px-2 py-0.5 rounded-full bg-light-green text-success-green text-[9px] font-bold uppercase tracking-wider'>
-                          Active
-                        </span>
+                        {member.isActive === false ? (
+                          <span className='inline-flex items-center px-2 py-0.5 rounded-full bg-error-container text-error text-[9px] font-bold uppercase tracking-wider'>
+                            Deactivated
+                          </span>
+                        ) : (
+                          <span className='inline-flex items-center px-2 py-0.5 rounded-full bg-success-container text-on-success text-[9px] font-bold uppercase tracking-wider'>
+                            Active
+                          </span>
+                        )}
                       </td>
                       <td className='p-3 text-right'>
                         <Button
@@ -422,7 +402,7 @@ export const AdminSettingsClient = ({
         </div>
       )}
 
-      {/* Tab Content: Staff Permissions */}
+      {/* Tab Content: Staff permissions */}
       {activeTab === 'permissions' && (
         <div className='space-y-4 animate-in fade-in duration-200'>
           <div className='flex flex-wrap items-center gap-2'>
@@ -464,138 +444,7 @@ export const AdminSettingsClient = ({
         </div>
       )}
 
-      {/* Tab Content: Notification Preferences */}
-      {activeTab === 'notifications' && (
-        <div className='space-y-6 animate-in fade-in duration-200'>
-          <div className='grid grid-cols-1 lg:grid-cols-2 gap-6'>
-            {/* Section: High Priority */}
-            <Card className='bg-surface-container-lowest border border-outline-variant/15 rounded-xl p-5 shadow-sm'>
-              <div className='flex items-center gap-2 mb-4 pb-2 border-b border-outline-variant/15'>
-                <AlertTriangle className='w-5 h-5 text-warning-amber' />
-                <h3 className='font-bold text-sm text-primary uppercase tracking-wide'>
-                  High-Priority Alerts
-                </h3>
-              </div>
-              <div className='space-y-4'>
-                <div className='flex justify-between items-center'>
-                  <div>
-                    <p className='text-xs font-bold text-primary'>
-                      Overdue Disbursements
-                    </p>
-                    <p className='text-[10px] text-muted-foreground'>
-                      Alert when a member payout is delayed by &gt;24h.
-                    </p>
-                  </div>
-                  <label className='relative inline-flex items-center cursor-pointer'>
-                    <input
-                      type='checkbox'
-                      checked={prefs.overdueDisbursements}
-                      onChange={(e) =>
-                        setPrefs({
-                          ...prefs,
-                          overdueDisbursements: e.target.checked,
-                        })
-                      }
-                      className='sr-only peer'
-                    />
-                    <div className="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary" />
-                  </label>
-                </div>
-                <div className='flex justify-between items-center'>
-                  <div>
-                    <p className='text-xs font-bold text-primary'>
-                      System Errors
-                    </p>
-                    <p className='text-[10px] text-muted-foreground'>
-                      Critical ledger synchronization failures.
-                    </p>
-                  </div>
-                  <label className='relative inline-flex items-center cursor-pointer'>
-                    <input
-                      type='checkbox'
-                      checked={prefs.systemErrors}
-                      onChange={(e) =>
-                        setPrefs({ ...prefs, systemErrors: e.target.checked })
-                      }
-                      className='sr-only peer'
-                    />
-                    <div className="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary" />
-                  </label>
-                </div>
-              </div>
-            </Card>
-
-            {/* Section: Loan Activity */}
-            <Card className='bg-surface-container-lowest border border-outline-variant/15 rounded-xl p-5 shadow-sm'>
-              <div className='flex items-center gap-2 mb-4 pb-2 border-b border-outline-variant/15'>
-                <Coins className='w-5 h-5 text-primary' />
-                <h3 className='font-bold text-sm text-primary uppercase tracking-wide'>
-                  Loan Activity
-                </h3>
-              </div>
-              <div className='space-y-4'>
-                <div className='flex justify-between items-center'>
-                  <div>
-                    <p className='text-xs font-bold text-primary'>
-                      Large Loan Applications
-                    </p>
-                    <p className='text-[10px] text-muted-foreground'>
-                      Notify on requests exceeding the configured thresholds.
-                    </p>
-                  </div>
-                  <label className='relative inline-flex items-center cursor-pointer'>
-                    <input
-                      type='checkbox'
-                      checked={prefs.largeLoans}
-                      onChange={(e) =>
-                        setPrefs({ ...prefs, largeLoans: e.target.checked })
-                      }
-                      className='sr-only peer'
-                    />
-                    <div className="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary" />
-                  </label>
-                </div>
-                <div className='flex justify-between items-center'>
-                  <div>
-                    <p className='text-xs font-bold text-primary'>
-                      Loan Default Warning
-                    </p>
-                    <p className='text-[10px] text-muted-foreground'>
-                      3 days prior to status changing to default.
-                    </p>
-                  </div>
-                  <label className='relative inline-flex items-center cursor-pointer'>
-                    <input
-                      type='checkbox'
-                      checked={prefs.loanDefaultWarning}
-                      onChange={(e) =>
-                        setPrefs({
-                          ...prefs,
-                          loanDefaultWarning: e.target.checked,
-                        })
-                      }
-                      className='sr-only peer'
-                    />
-                    <div className="w-9 h-5 bg-surface-variant peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary" />
-                  </label>
-                </div>
-              </div>
-            </Card>
-          </div>
-
-          <div className='flex justify-end mt-6'>
-            <Button
-              onClick={handleSavePreferences}
-              className='bg-primary text-on-primary text-xs font-bold uppercase tracking-wider px-6 py-2.5 h-10 rounded-sm flex items-center gap-1.5 shadow-md cursor-pointer'
-            >
-              <Save className='w-4 h-4' />
-              <span>Save Preferences</span>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Tab Content: Society Receiving Accounts */}
+      {/* Tab Content: Society Receiving accounts */}
       {activeTab === 'society-accounts' && (
         <div className='space-y-4 animate-in fade-in duration-200'>
           <SocietyBankAccountsManager />

@@ -126,7 +126,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
     <div className="flex flex-col gap-5 sm:gap-6 w-full">
       <MemberPageHeader
         title="E-ajo"
-        description="Monthly contributions with a guaranteed payout in the month you choose."
+        description="Monthly contributions, with your payout in the month you choose."
       />
 
       {error && (
@@ -190,7 +190,7 @@ export const EAjoDashboardClient = ({ userId, today, memberships, openGroups, gu
                   )}
                 </div>
 
-                <div className="bg-surface-bright border border-outline-variant/10 rounded-lg p-3 text-xs w-full md:w-auto md:min-w-[240px] flex flex-col gap-1">
+                <div className="bg-surface-container-low border border-outline-variant/10 rounded-lg p-3 text-xs w-full md:w-auto md:min-w-[240px] flex flex-col gap-1">
                   <span className="text-muted-foreground uppercase text-[10px] font-semibold">Your payout</span>
                   <span className="text-xl font-bold font-mono text-success">{naira(m.payout?.netPayout ?? m.preview.netPayout)}</span>
                   <span className="text-muted-foreground">

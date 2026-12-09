@@ -64,7 +64,7 @@ export const ProfileCompletionCard = ({
           </span>
           <Button asChild size='sm' variant='outline' className='h-8 text-xs font-semibold'>
             <Link href={`/dashboard/${userId}/profile`}>
-              Complete Profile <ArrowRight className='w-3 h-3 ml-1' />
+              Complete profile <ArrowRight className='w-3 h-3 ml-1' />
             </Link>
           </Button>
         </div>

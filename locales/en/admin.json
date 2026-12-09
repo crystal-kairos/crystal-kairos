@@ -8,7 +8,7 @@
         "loans": "Loans",
         "savings": "Savings",
         "my_savings": "My Savings",
-        "eajo": "Eajo",
+        "eajo": "E-ajo",
         "eajo_short": "E-ajo",
         "guarantees": "Guarantees",
         "wallet": "Wallet",
@@ -38,7 +38,7 @@
         "new-member": "New Member",
         "new-saving": "New Saving",
         "new-loan": "New Loan Record",
-        "new-eajo": "New Eajo Record"
+        "new-eajo": "New e-ajo record"
       }
     }
   },

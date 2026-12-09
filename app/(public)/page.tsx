@@ -4,7 +4,7 @@ import { getValidSessionUser } from '@/lib/authz/session-home'
 export const metadata = {
   title: 'Crystal Kairos — Digital Cooperative Savings',
   description:
-    'Crystal Kairos brings the traditional Ajo/Esusu into the digital age. Transparent, auditable, and built for community trust. Join thousands securing their financial future together.',
+    'Crystal Kairos brings the traditional ajo/esusu online: savings plans, e-ajo groups and loans for members of the cooperative society.',
 }
 
 const HomePage = async () => {

@@ -156,8 +156,8 @@ export const AdminSavingsClient = ({
 
       <Tabs defaultValue='user-savings' className='w-full'>
         <TabsList className='grid w-full md:w-100 grid-cols-2 bg-surface-container'>
-          <TabsTrigger value='user-savings'>User Savings</TabsTrigger>
-          <TabsTrigger value='products'>Savings Products</TabsTrigger>
+          <TabsTrigger value='user-savings'>Member savings</TabsTrigger>
+          <TabsTrigger value='products'>Savings products</TabsTrigger>
         </TabsList>
 
         <TabsContent value='user-savings' className='mt-6'>
@@ -291,7 +291,7 @@ export const AdminSavingsClient = ({
               <h3 className='font-bold text-primary'>Configured Products</h3>
               <Button asChild size='sm' className='h-9'>
                 <Link href='/admin/savings/new'>
-                  <Plus className='w-4 h-4 mr-1.5' /> New Product
+                  <Plus className='w-4 h-4 mr-1.5' /> New product
                 </Link>
               </Button>
             </div>
