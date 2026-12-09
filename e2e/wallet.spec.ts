@@ -36,10 +36,11 @@ test.describe('Wallet partial allocation and dual-control wallet withdrawal', ()
     await confirmDialog.getByRole('button', { name: 'Proceed' }).click()
     await expect(confirmDialog).toBeHidden({ timeout: 25_000 })
 
+    // The wallet page renders its history twice (phone list + desktop table, UF-11): match only the visible copy.
     // 2. Member visits /wallet, verifies remaining ₦70,000 available, and requests ₦20,000 withdrawal
     await page.goto(`/dashboard/${member.id}/wallet`)
     await expect(page.getByRole('heading', { name: 'Wallet', exact: true })).toBeVisible()
-    await expect(page.getByText('₦70,000.00').first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('₦70,000.00').filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 })
 
     await page.getByRole('button', { name: 'Withdraw', exact: true }).click()
     const wdDialog = page.getByRole('dialog', { name: 'Withdraw from your wallet' })
@@ -52,9 +53,9 @@ test.describe('Wallet partial allocation and dual-control wallet withdrawal', ()
     await expect(wdDialog).toBeHidden({ timeout: 25_000 })
 
     await page.goto(`/dashboard/${member.id}/wallet`)
-    await expect(page.getByText('Awaiting approval').first()).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('₦50,000.00').first()).toBeVisible()
-    await expect(page.getByText('₦20,000.00').first()).toBeVisible()
+    await expect(page.getByText('Awaiting approval').filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('₦50,000.00').filter({ visible: true }).first()).toBeVisible()
+    await expect(page.getByText('₦20,000.00').filter({ visible: true }).first()).toBeVisible()
 
     // 3. Admin 1 approves the withdrawal request (with MFA step-up)
     await withRoleSession(browser, E2E_STAFF.admin1, async (adminPage) => {
@@ -101,7 +102,7 @@ test.describe('Wallet partial allocation and dual-control wallet withdrawal', ()
 
     // 5. Member sees withdrawal Paid, balance ₦50,000, held ₦0
     await page.goto(`/dashboard/${member.id}/wallet`)
-    await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText('₦50,000.00').first()).toBeVisible()
+    await expect(page.getByText('Paid', { exact: true }).filter({ visible: true }).first()).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText('₦50,000.00').filter({ visible: true }).first()).toBeVisible()
   })
 })
