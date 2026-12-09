@@ -67,9 +67,19 @@ session, then the relevant section of the implementation guide.
   `docs/plans/ui-fix-waves.md` (steps UF-01 … UF-15, branches `fix/uf-NN-…`). Commands: `Start fix wave FWn[, step UF-NN]`,
   `Continue fix wave FWn`, `Rebase fix wave FWn`. Fix-wave rules, file ownership and status are in that file; P5-05 waits
   until FW4 is merged.
-  - **UF-07:** the audit code `MEMBERS.EXPORTED` does not exist yet. When the members CSV export is built, add it to
-    `AuditAction` (`lib/services/audit.service.ts`) **and** to `READ_AUDIT_ACTIONS` (`lib/domain/audit-classification.ts`),
-    or exports show up as "Changes data" (a unit test checks the lists against `AuditAction`).
+  - **UF-07 (done):** `MEMBERS.EXPORTED` is in `AuditAction` and `READ_AUDIT_ACTIONS`; new members are audited as
+    `MEMBER.CREATED`. Old membership numbers are `Membership.legacyMembershipNumber`, shown with
+    `components/members/MembershipNumber.tsx`.
+  - **UF-10 (from the UF-07 review, 2026-12-09):** add `showLegacyMembershipNumber` (key already in
+    `society-settings.service.ts`, default `true`) to `SOCIETY_SETTINGS_FIELDS` (`lib/domain/society-settings-fields.ts`).
+    Adding, correcting or removing a member's old number on the member detail page is UF-10's: audit each change with
+    the old and new value, keep it unique ignoring case (index `memberships_legacyMembershipNumber_unique`, reuse
+    `validateLegacyMembershipNumber` from `lib/domain/membership-number.ts`), and give a duplicate a field error.
+    Staff always see the old number there, whatever the setting says.
+  - **UF-11 / UF-12 (from the UF-07 review, 2026-12-09):** `MembershipNumber` shows the old number by default
+    (`showLegacy` defaults to `true`, the staff view). On every member screen pass
+    `showLegacy` = `await getSocietySetting('showLegacyMembershipNumber')`, read on the server, so turning the setting
+    off hides the old number from members everywhere. Copy (and the payment narration) must keep using the new number.
   - **UF-06:** "recent actions that changed data" must use `getChangesDataWhere()` / `isDataChangingAuditEvent()` from
     `lib/domain/audit-classification.ts`: failed, denied and blocked attempts changed nothing and are left out.
   - **UF-14:** on a phone (393 px) the `/admin/settings` tab strip (`AdminSettingsClient.tsx`, five tabs, scrolls

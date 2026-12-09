@@ -470,8 +470,11 @@ export const createMemberAction = async (formData: {
     } catch {}
     return {
       success: true as const,
+      // Only what the success screen needs; never the whole user record.
       data: {
-        ...user,
+        id: user.id,
+        name: user.name,
+        email: user.email,
         membershipNumber,
         legacyMembershipNumber: legacyNumber,
         emailSent,

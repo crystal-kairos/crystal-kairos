@@ -102,27 +102,6 @@ export const getMembersCount = async () => {
   }
 }
 
-export const getLastMonthMembersCount = async () => {
-  try {
-    await requireAnyPermission([
-      AdminPermission.MEMBERS_READ,
-      AdminPermission.MEMBERS_APPROVE,
-      AdminPermission.MEMBERS_CREATE,
-    ])
-    const membersCount = await prisma.user.count({
-      where: {
-        role: UserRole.USER,
-        createdAt: {
-          lte: new Date(new Date().setMonth(new Date().getMonth() - 1)),
-        },
-      },
-    })
-    return { success: true, data: membersCount }
-  } catch (error) {
-    return { success: false, data: 0, error: error as Error }
-  }
-}
-
 export const getPendingApprovalsCount = async () => {
   try {
     await requireAnyPermission([
