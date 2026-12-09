@@ -5,8 +5,7 @@
  *   account name); the account name is never typed and the server resolves it again.
  * - **No name-match rule** (`bankNamePolicy` is about the member's own accounts): the account
  *   belongs to the next of kin. When the resolved name shares no name with the next of kin's
- *   name we only warn (ASSUMPTION OQ-41: warn, don't block, until the owner decides; see
- *   `docs/decisions/open-questions.md`).
+ *   name we only warn (OQ-41, owner decision 2026-12-09: warn, don't block).
  * - Rows created before UF-13 may hold `'Not Specified'` in any optional column (registration
  *   stored it for missing values). Display them as "Not provided".
  */
