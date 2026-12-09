@@ -4,6 +4,22 @@
  * and name-matching heuristics.
  */
 
+import {
+  DEFAULT_BANK_NAME_POLICY,
+  matchesNamePolicy,
+  normalizeNameTokens,
+  type BankNameMatchResult,
+  type BankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+
+export {
+  DEFAULT_BANK_NAME_POLICY,
+  matchesNamePolicy,
+  normalizeNameTokens,
+  type BankNameMatchResult,
+  type BankNamePolicy,
+}
+
 export interface Bank {
   name: string
   code: string
@@ -25,6 +41,8 @@ export interface AccountResolutionResult {
 export interface NameMatchResult {
   isMatch: boolean
   similarityScore: number
+  policy?: BankNamePolicy
+  matchedTokens?: string[]
   reason?: string
 }
 
@@ -33,92 +51,14 @@ export interface IBankProvider {
   resolveAccount(bankCode: string, accountNumber: string): Promise<AccountResolutionResult>
 }
 
-const NOISE_TITLES = new Set([
-  'mr',
-  'mrs',
-  'ms',
-  'miss',
-  'dr',
-  'prof',
-  'professor',
-  'chief',
-  'alhaji',
-  'alhaja',
-  'pastor',
-  'engr',
-  'engineer',
-  'barr',
-  'barrister',
-  'arc',
-  'architect',
-  'rev',
-  'reverend',
-])
-
 /**
- * Normalizes a personal or account name for robust comparison:
- * Lowercases, strips punctuation, removes noise titles.
- */
-export function normalizeNameTokens(name: string): string[] {
-  if (!name) return []
-
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((token) => token.length > 1 && !NOISE_TITLES.has(token))
-}
-
-/**
- * Checks similarity between a member's registered name and the bank account holder name (§2.1).
- * Passing requires a reasonable token overlap (e.g. first and last names matching,
- * even if middle name or token order differs).
+ * Policy-aware matcher between a member's registered name and a bank account holder name
+ * (§2.1, UF-09). Defaults to `PARTIAL` when no explicit policy is passed.
  */
 export function checkNameSimilarity(
   registeredName: string,
   resolvedName: string,
+  policy: BankNamePolicy = DEFAULT_BANK_NAME_POLICY,
 ): NameMatchResult {
-  const regTokens = normalizeNameTokens(registeredName)
-  const resTokens = normalizeNameTokens(resolvedName)
-
-  if (regTokens.length === 0 || resTokens.length === 0) {
-    return {
-      isMatch: false,
-      similarityScore: 0,
-      reason: 'One or both names could not be evaluated.',
-    }
-  }
-
-  const resSet = new Set(resTokens)
-  const regSet = new Set(regTokens)
-
-  const commonInRes = regTokens.filter((t) => resSet.has(t))
-  const commonInReg = resTokens.filter((t) => regSet.has(t))
-
-  const uniqueMatches = new Set([...commonInRes, ...commonInReg]).size
-  const totalUniqueTokens = new Set([...regTokens, ...resTokens]).size
-
-  // Jaccard similarity index
-  const similarityScore = Math.round((uniqueMatches / totalUniqueTokens) * 100) / 100
-
-  // Match rule:
-  // 1. If at least 2 distinct tokens match (e.g. first and last name match), OR
-  // 2. All tokens of the shorter name are present in the longer name (e.g. "Ade Wale" inside "Ade Wale Samuel")
-  const minTokenCount = Math.min(regTokens.length, resTokens.length)
-  const allShorterMatch = commonInRes.length >= minTokenCount
-
-  const isMatch = uniqueMatches >= 2 || (minTokenCount >= 1 && allShorterMatch) || similarityScore >= 0.5
-
-  if (!isMatch) {
-    return {
-      isMatch: false,
-      similarityScore,
-      reason: `Account name "${resolvedName}" does not closely match registered name "${registeredName}".`,
-    }
-  }
-
-  return {
-    isMatch: true,
-    similarityScore,
-  }
+  return matchesNamePolicy(registeredName, resolvedName, policy)
 }

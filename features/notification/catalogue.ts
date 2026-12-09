@@ -98,6 +98,7 @@ export const NOTIFICATION_CATALOGUE: Record<NotificationEventType, NotificationC
   SETTLEMENT_CASE_ACTION: { audience: 'STAFF', channels: BOTH, label: 'Settlement' }, // P3-11
   POLICY_UPDATE: { audience: 'MEMBER', channels: BOTH, label: 'Policy update' }, // P4-07
   ADMIN_BROADCAST: { audience: 'MEMBER', channels: BOTH, label: 'Announcement' }, // P4-05
+  BANK_POLICY_CHANGED: { audience: 'MEMBER', channels: BOTH, label: 'Bank policy' }, // UF-09
 
   // Account
   MEMBER_DEACTIVATED: { audience: 'MEMBER', channels: EMAIL_ONLY, label: 'Account', allowInactiveRecipient: true },

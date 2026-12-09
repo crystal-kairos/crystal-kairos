@@ -36,6 +36,11 @@ import { getMemberUnencumberedSavings, requestEAjoGuarantor } from '@/lib/servic
 import { generateAndPersistEAjoSchedule, recordEAjoPenaltyAccrual } from '@/lib/services/schedules.service'
 import { postEajoPayout, postJournalEntry, resolveRepostKey, type JournalLineInput } from '@/lib/services/ledger.service'
 import { assertProductEligibility } from '@/lib/services/profile.service'
+import {
+  evaluateBankAccountNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import { getSocietySettingInTx } from '@/lib/services/society-settings.service'
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
 import { enqueueGuarantorConsentRequested } from '@/lib/services/loan-notifications'
 import {
@@ -1121,6 +1126,23 @@ export async function approveEAjoPayout(
     throw new AppError(
       'NO_VERIFIED_BANK_ACCOUNT',
       'The member has no verified bank account to receive the payout.',
+      { statusCode: 422 },
+    )
+  }
+
+  // UF-09: payout bank account must satisfy live bankNamePolicy at approval time (no grace period).
+  const recipientUser = await tx.user.findUnique({
+    where: { id: payout.eajoMember.userId },
+    select: { name: true },
+  })
+  const bankNamePolicy = normaliseBankNamePolicy(await getSocietySettingInTx(tx, 'bankNamePolicy'))
+  if (
+    recipientUser?.name &&
+    !evaluateBankAccountNamePolicy(recipientUser.name, bankAccount, bankNamePolicy).compliant
+  ) {
+    throw new AppError(
+      'BANK_NAME_POLICY_MISMATCH',
+      'The member’s primary bank account does not match their registered name under the current bank name policy. Ask the member to update their bank account or record a staff override first.',
       { statusCode: 422 },
     )
   }

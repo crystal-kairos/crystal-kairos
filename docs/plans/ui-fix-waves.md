@@ -696,6 +696,29 @@ which are merged by now.
   - **UF-15:** the dead `success-green` classes (see UF-06's note) are already replaced by the theme's `success` in
     `AdminSavingsClient.tsx`, `SavingsHubClient.tsx` and `RateSummary.tsx`.
 
+- **From UF-09 (bank name-match policy):**
+  - Pure rules live in `lib/domain/bank-name-policy.ts` (`matchesNamePolicy`, `evaluateBankAccountNamePolicy`,
+    `normalizeNameTokens`, `IGNORED_NAME_TITLES`, `isBankNamePolicyTighter`, `validateNameOverrideReason`);
+    `lib/banking/provider.ts` (`checkNameSimilarity`) delegates to it with default `'PARTIAL'`.
+  - Setting `bankNamePolicy` (`'STRICT' | 'PARTIAL' | 'RELAXED'`, default `'PARTIAL'`) and UF-04's
+    `mfaTrustedDeviceDays` (0–30 days, default `7`) are registered in `SOCIETY_SETTINGS_FIELDS`
+    (`lib/domain/society-settings-fields.ts`). Tightening `bankNamePolicy` in `updateSocietySettingsAction`
+    immediately notifies affected active members once (IN_APP + EMAIL, `NotificationEventType.BANK_POLICY_CHANGED`,
+    dedupe key `bank-policy-changed:<policy>`).
+  - Migration `20261209114000_uf_09_bank_name_policy` adds `BankAccount.nameCheckOverrideAt` / `nameCheckOverrideBy` /
+    `nameCheckOverrideReason` and `NotificationEventType.BANK_POLICY_CHANGED`. New audit code:
+    `AuditAction.BANK_NAME_POLICY_OVERRIDDEN` (`BANK.NAME_POLICY_OVERRIDDEN`, MUTATION, no full account number).
+  - `getProfileCompletion` computes primary bank compliance live (returns `bankNamePolicy` and
+    `primaryBankNameMismatch`); a non-compliant primary account makes the Bank Account section incomplete so all
+    product and payout gates block immediately with no grace period. Already-approved payouts (wallet, savings, e-ajo)
+    still pay to their snapshotted approved account; requested-but-unapproved withdrawals are re-checked on approval.
+  - **UF-10:** `overrideBankAccountNamePolicyAction(userId, bankAccountId, reason)` (`models/members/actions.ts`,
+    `PROFILE_CHANGES_REVIEW` / `MEMBERS_APPROVE`, step-up + ≥ 10-char reason) is ready if the member detail page wants
+    an inline override control next to bank accounts.
+  - **UF-13:** `resolveRegistrationAccountNameAction` accepts optional `memberName` to return a `nameMatch` preview;
+    leave `memberName` omitted for next-of-kin resolution (next-of-kin has no member-name-match rule).
+  - Tests mutating `bankNamePolicy` take `acquireSuiteLock('society-settings-bank-name-policy')`.
+
 ## Status
 
 | Step | Status | Notes |
@@ -708,7 +731,7 @@ which are merged by now.
 | UF-06 | Done | Dashboard reads real data only: recent admin actions = latest 8 staff `AuditEvent`s that changed data (`getChangesDataWhere`, actor account role OWNER/ADMIN), each linking to `/admin/activity?q=<eventId>`, shown only with `AUDIT_READ`; queue card counts receipts / pending applications (`/admin/members?status=pending`) / profile changes with readable links; system health removed; 2 × 2 stat cards on phones; "+N approved this week" from `Membership.approvedAt`; see notes |
 | UF-07 | Done | `Membership.legacyMembershipNumber` migration (`20261208170200_uf_07_legacy_membership_number`) + `showLegacyMembershipNumber` setting; shared `MembershipNumber` component; `MEMBERS_READ`-guarded audited (`MEMBERS.EXPORTED`, `READ`) UTF-8 BOM CSV export (`/api/admin/members/export`, all pages or selected rows); `Add member` button (`MEMBERS_CREATE`); newest-first default sort (`createdAt desc`) & old-number search; `createMemberAction` `MEMBER.CREATED` audit, field-level duplicate errors, and success state with "Add another"; P5-04 import `legacy_membership_number` mapping; see notes |
 | UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
-| UF-09 | Not started | |
+| UF-09 | Done | `lib/domain/bank-name-policy.ts` (`STRICT` / `PARTIAL` / `RELAXED`, default `PARTIAL`, titles & initials ignored); `bankNamePolicy` & `mfaTrustedDeviceDays` in Settings → Society; migration `20261209114000_uf_09_bank_name_policy` (`BankAccount.nameCheckOverride*`, `NotificationEventType.BANK_POLICY_CHANGED`); enforced in registration, add-bank, bank-details & primary switches (`BANK_NAME_POLICY_MISMATCH`), live `getProfileCompletion`, and unapproved withdrawal/payout gates (already-approved payouts unaffected); staff override with ≥ 10-char reason + step-up + `BANK.NAME_POLICY_OVERRIDDEN`; one-time tightening notifications; withdrawal dispute audit metadata; flattened mobile `/banks` layout; OQ-40 & `schema-design.md` updated |
 | UF-10 | Not started | |
 | UF-11 | Not started | |
 | UF-12 | Not started | |

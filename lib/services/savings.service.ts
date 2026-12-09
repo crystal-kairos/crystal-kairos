@@ -34,6 +34,11 @@ import { lockMembers, transition } from '@/lib/db/concurrency'
 import { lockSequence } from '@/lib/db/sequence'
 import { roundMoney, sumDecimals, toDecimal, type DecimalValue } from '@/lib/domain/money'
 import {
+  evaluateBankAccountNamePolicy,
+  normaliseBankNamePolicy,
+} from '@/lib/domain/bank-name-policy'
+import { getSocietySettingInTx } from '@/lib/services/society-settings.service'
+import {
   addDays,
   diffDays,
   generateDailySavingsDueDates,
@@ -1339,6 +1344,18 @@ export async function requestSavingsWithdrawal(
         statusCode: 422,
       })
     }
+    const member = await tx.user.findUnique({
+      where: { id: params.memberId },
+      select: { name: true },
+    })
+    const bankNamePolicy = normaliseBankNamePolicy(await getSocietySettingInTx(tx, 'bankNamePolicy'))
+    if (member?.name && !evaluateBankAccountNamePolicy(member.name, bank, bankNamePolicy).compliant) {
+      throw new AppError(
+        'BANK_NAME_POLICY_MISMATCH',
+        'Your primary bank account does not match your registered name under the society’s bank name policy. Update your bank account or make a matching account primary before requesting a withdrawal.',
+        { statusCode: 422 },
+      )
+    }
 
     await lockSequence(tx, 'DSB') // shared with loan disbursement (P3-04)
     const lastDisbursement = await tx.disbursement.findFirst({
@@ -1406,11 +1423,36 @@ async function loadPendingWithdrawal(tx: Tx, savingsId: string) {
 /** Staff approves the withdrawal payout (REQUESTED → APPROVED). */
 export async function approveSavingsWithdrawal(params: { savingsId: string; staff: StaffActor }, db: Db = prisma) {
   return db.$transaction(async (tx) => {
-    const preview = await tx.savings.findUnique({ where: { id: params.savingsId }, select: { userId: true } })
+    const preview = await tx.savings.findUnique({
+      where: { id: params.savingsId },
+      select: { userId: true, user: { select: { name: true } } },
+    })
     if (!preview) throw new AppError('NOT_FOUND', 'Savings plan not found.', { statusCode: 404 })
     await lockMembers(tx, [preview.userId])
     await assertNoSettlementCase(tx, preview.userId, 'Approving this withdrawal') // P3-11
     const plan = await loadPendingWithdrawal(tx, params.savingsId)
+
+    // UF-09: requested but not yet approved withdrawals must satisfy live bankNamePolicy.
+    if (plan.withdrawalDisbursement.bankAccountId) {
+      const payoutAccount = await tx.bankAccount.findUnique({
+        where: { id: plan.withdrawalDisbursement.bankAccountId },
+        select: { accountName: true, nameCheckOverrideAt: true },
+      })
+      const bankNamePolicy = normaliseBankNamePolicy(
+        await getSocietySettingInTx(tx, 'bankNamePolicy'),
+      )
+      if (
+        payoutAccount &&
+        !evaluateBankAccountNamePolicy(preview.user.name, payoutAccount, bankNamePolicy).compliant
+      ) {
+        throw new AppError(
+          'BANK_NAME_POLICY_MISMATCH',
+          'The member’s payout bank account does not match their registered name under the current bank name policy. Reject this withdrawal so the member can update their bank account, or record a staff override first.',
+          { statusCode: 422 },
+        )
+      }
+    }
+
     await transition(tx.disbursement, plan.withdrawalDisbursement.id, DisbursementStatus.REQUESTED, {
       status: DisbursementStatus.APPROVED,
       approvedById: params.staff.id,

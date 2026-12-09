@@ -20,6 +20,8 @@ import {
   setSocietySettingInTx,
   type SocietySettingsMap,
 } from '@/lib/services/society-settings.service'
+import { notifyMembersAffectedByBankPolicyTightening } from '@/lib/services/bank-policy-notifications'
+import { normaliseBankNamePolicy } from '@/lib/domain/bank-name-policy'
 import { prisma } from '@/lib/prisma'
 
 export interface SocietySettingsTabData {
@@ -38,6 +40,8 @@ function revalidateSocietySettingPaths() {
     revalidatePath('/admin/settings')
     revalidatePath('/admin/members')
     revalidatePath('/admin/members/[memberId]', 'page')
+    revalidatePath('/admin/profile-changes')
+    revalidatePath('/dashboard/[users]', 'layout')
   } catch {
     // Ignored outside a Next.js request (e.g. unit/integration tests)
   }
@@ -64,6 +68,7 @@ async function applyValidatedSettingUpdates(
   rawUpdates: readonly SocietySettingUpdateInput[],
 ): Promise<{
   updatedKeys: SocietySettingKey[]
+  bankPolicyAffectedCount: number
   tabData: SocietySettingsTabData
 }> {
   if (!Array.isArray(rawUpdates) || rawUpdates.length === 0) {
@@ -108,10 +113,12 @@ async function applyValidatedSettingUpdates(
     })
   }
 
-  // One transaction for the whole save: every changed setting and its audit event commit
-  // together, or nothing changes (UF-05 review).
-  const updatedKeys = await prisma.$transaction(async (tx) => {
+  // One transaction for the whole save: every changed setting, its audit event, and any
+  // bank-policy-tightening notifications commit together, or nothing changes (UF-05 / UF-09).
+  const { updatedKeys, bankPolicyAffectedCount } = await prisma.$transaction(async (tx) => {
     const changed: SocietySettingKey[] = []
+    let affectedCount = 0
+
     for (const [key, nextValue] of validated.entries()) {
       const prevValue = await getSocietySettingInTx(tx, key)
       if (prevValue === nextValue) continue
@@ -124,8 +131,17 @@ async function applyValidatedSettingUpdates(
         { actorRole: owner.role },
       )
       changed.push(key)
+
+      if (key === 'bankNamePolicy') {
+        const affected = await notifyMembersAffectedByBankPolicyTightening(tx, {
+          previousPolicy: normaliseBankNamePolicy(prevValue),
+          nextPolicy: normaliseBankNamePolicy(nextValue),
+          actorId: owner.id,
+        })
+        affectedCount = affected.length
+      }
     }
-    return changed
+    return { updatedKeys: changed, bankPolicyAffectedCount: affectedCount }
   })
 
   if (updatedKeys.length > 0) {
@@ -133,7 +149,7 @@ async function applyValidatedSettingUpdates(
   }
 
   const tabData = await loadTabData(true)
-  return { updatedKeys, tabData }
+  return { updatedKeys, bankPolicyAffectedCount, tabData }
 }
 
 /**
@@ -169,11 +185,13 @@ export const updateSocietySettingAction = async (input: SocietySettingUpdateInpu
   try {
     const owner = await requireOwner()
     await requireStepUp(owner)
-    const { updatedKeys, tabData } = await applyValidatedSettingUpdates(owner, [input])
+    const { updatedKeys, bankPolicyAffectedCount, tabData } =
+      await applyValidatedSettingUpdates(owner, [input])
     return {
       success: true as const,
       data: {
         updatedKeys,
+        bankPolicyAffectedCount,
         ...tabData,
       },
     }
@@ -201,11 +219,13 @@ export const updateSocietySettingsAction = async (updates: SocietySettingUpdateI
   try {
     const owner = await requireOwner()
     await requireStepUp(owner)
-    const { updatedKeys, tabData } = await applyValidatedSettingUpdates(owner, updates)
+    const { updatedKeys, bankPolicyAffectedCount, tabData } =
+      await applyValidatedSettingUpdates(owner, updates)
     return {
       success: true as const,
       data: {
         updatedKeys,
+        bankPolicyAffectedCount,
         ...tabData,
       },
     }

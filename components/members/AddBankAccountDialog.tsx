@@ -201,8 +201,15 @@ export const AddBankAccountDialog = ({ userId, onSuccess }: AddBankAccountDialog
                   </span>
                 )}
                 {nameMatchWarning && (
-                  <span className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1 font-medium mt-1">
-                    <AlertTriangle className="w-3.5 h-3.5" /> {nameMatchWarning}
+                  <span
+                    role="alert"
+                    className="text-xs text-error bg-error-container/20 border border-error/30 rounded-md p-2 flex items-start gap-1.5 font-medium mt-1.5"
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>
+                      {nameMatchWarning} Please contact an administrator if this account needs a
+                      manual override.
+                    </span>
                   </span>
                 )}
               </Field>
@@ -220,7 +227,7 @@ export const AddBankAccountDialog = ({ userId, onSuccess }: AddBankAccountDialog
             </Button>
             <Button
               type="submit"
-              disabled={isSubmitting || isResolving || !watch('accountName')}
+              disabled={isSubmitting || isResolving || !watch('accountName') || Boolean(nameMatchWarning)}
               className="cursor-pointer rounded-sm text-on-primary h-10 px-5 text-xs"
             >
               {isSubmitting ? 'Saving...' : 'Add Account'}

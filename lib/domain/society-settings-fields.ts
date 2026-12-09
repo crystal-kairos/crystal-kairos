@@ -146,6 +146,49 @@ export const SOCIETY_SETTINGS_FIELDS: readonly SocietySettingField[] = [
     enabledLabel: 'Enabled',
     disabledLabel: 'Disabled',
   },
+  // UF-09: bank account name-match policy
+  {
+    key: 'bankNamePolicy',
+    type: 'select',
+    section: 'banking',
+    label: 'Bank account name-match policy',
+    description:
+      'Controls how closely a bank-verified account name must match the member’s registered name. Titles (Mr, Dr, Chief, Alhaji, etc.) and single-letter initials are ignored.',
+    note: 'Tightening this policy applies immediately with no grace period. Affected members are notified to update their bank account or make a matching account primary; already-approved payouts are not affected.',
+    defaultValue: 'PARTIAL',
+    options: [
+      {
+        value: 'STRICT',
+        label: 'Strict',
+        description: 'Same set of name tokens in any order (all names must match).',
+      },
+      {
+        value: 'PARTIAL',
+        label: 'Partial',
+        description: 'At least two name tokens in common, in any order.',
+      },
+      {
+        value: 'RELAXED',
+        label: 'Relaxed',
+        description: 'Any bank-resolved account name is accepted and shown to staff.',
+      },
+    ],
+  },
+  // UF-04 (registered in UF-09): trusted devices for 2FA sign-in
+  {
+    key: 'mfaTrustedDeviceDays',
+    type: 'number',
+    section: 'security',
+    label: 'Trusted device duration (skip 2FA)',
+    description:
+      'Number of days a browser may skip the sign-in MFA code after a user ticks "Don’t ask for a code on this device". Set to 0 to turn trusted devices off.',
+    note: 'Sensitive actions always require fresh step-up verification even on a trusted device.',
+    defaultValue: 7,
+    min: 0,
+    max: 30,
+    integer: true,
+    unit: 'days',
+  },
 ] as const
 
 export type SocietySettingValue = boolean | number | string

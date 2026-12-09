@@ -57,7 +57,11 @@ export const bankDetailsProposedSchema = z.object({
   accountName: z.string().trim().min(1, 'Account name is required'),
   accountNumberMasked: z.string().trim().min(1),
   nameMatch: z
-    .object({ isMatch: z.boolean(), similarityScore: z.number() })
+    .object({
+      isMatch: z.boolean(),
+      similarityScore: z.number(),
+      policy: z.enum(['STRICT', 'PARTIAL', 'RELAXED']).optional(),
+    })
     .optional(),
 })
 

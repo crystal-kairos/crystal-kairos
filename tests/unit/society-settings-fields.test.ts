@@ -115,12 +115,13 @@ describe('society-settings-fields registry (UF-05)', () => {
 
   it('groups fields by section order and omits empty sections', () => {
     const grouped = groupSocietySettingFields(SOCIETY_SETTINGS_FIELDS)
-    expect(grouped).toHaveLength(1)
-    expect(grouped[0]?.section.id).toBe('enrolment')
+    expect(grouped.map((g) => g.section.id)).toEqual(['enrolment', 'banking', 'security'])
     expect(grouped[0]?.fields.map((f) => f.key)).toEqual([
       'allowStaffEnrolSavings',
       'allowStaffEnrolEAjo',
     ])
+    expect(grouped[1]?.fields.map((f) => f.key)).toEqual(['bankNamePolicy'])
+    expect(grouped[2]?.fields.map((f) => f.key)).toEqual(['mfaTrustedDeviceDays'])
   })
   it('shows the Society tab to the OWNER and to staff with a society-settings read permission only', () => {
     expect(canViewSocietySettings('OWNER', [])).toBe(true)

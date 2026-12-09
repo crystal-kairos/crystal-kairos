@@ -64,7 +64,7 @@ describe('E-ajo slots, payouts, cancellation and penalties (PR P3-05, §2.8, §2
 
   async function createMember(key: string, savings: number) {
     const u = await prisma.user.create({
-      data: { email: `${prefix}-${key}@example.com`, name: `P305 ${key}`, role: UserRole.USER, isActive: true },
+      data: { email: `${prefix}-${key}@example.com`, name: `P305 Member ${key}`, role: UserRole.USER, isActive: true },
     })
     users[key] = u.id
     if (savings > 0) {
@@ -89,7 +89,7 @@ describe('E-ajo slots, payouts, cancellation and penalties (PR P3-05, §2.8, §2
         bankCode: '058',
         bankName: 'GTBank',
         accountNumber: String(ts).slice(-6) + String(Object.keys(users).length).padStart(4, '0'),
-        accountName: `P305 ${key}`,
+        accountName: `P305 Member ${key}`,
         isPrimary: true,
         isVerified: true,
         verifiedAt: new Date(),
