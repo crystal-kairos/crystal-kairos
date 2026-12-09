@@ -1,4 +1,5 @@
 import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
+import { recordOpsSignal } from '@/lib/services/ops-signals.service'
 import { v2 as cloudinary } from 'cloudinary'
 import { AdminPermission, UserRole } from '@/generated/prisma/enums'
 import { prisma } from '@/lib/prisma'
@@ -170,6 +171,15 @@ export async function uploadStoredFile(
       },
       (error, result) => {
         if (error) {
+          // P5-05: count Cloudinary failures for the owner's System health page (no file data).
+          void recordOpsSignal('STORAGE_ERROR', {
+            operation: 'upload',
+            purpose,
+            stage: 'provider',
+            httpStatus: typeof (error as { http_code?: unknown }).http_code === 'number'
+              ? (error as { http_code: number }).http_code
+              : undefined,
+          })
           reject(
             new StorageUploadError(
               'Unable to upload file to cloud storage at this time.',
@@ -181,6 +191,7 @@ export async function uploadStoredFile(
             public_id: result.public_id,
           })
         } else {
+          void recordOpsSignal('STORAGE_ERROR', { operation: 'upload', purpose, stage: 'incomplete-response' })
           reject(
             new StorageUploadError(
               'Cloud storage returned an incomplete upload response.',
@@ -360,7 +371,18 @@ export async function authorizeAndResolveStoredFile(
       )
     }
   } else {
-    await requireAnyPermission(FILE_ACCESS_STAFF_PERMISSIONS, db)
+    const staff = await requireAnyPermission(FILE_ACCESS_STAFF_PERMISSIONS, db)
+    // P5-05 (data-protection baseline): every staff view of a member's file is access-logged.
+    await recordAuditEvent({
+      actorId: staff.id,
+      actorRole: staff.role,
+      affectedUserId: effectiveOwnerId ?? null,
+      action: AuditAction.STAFF_MEMBER_FILE_VIEWED,
+      entityType: 'StoredFile',
+      entityId: storedFile.id,
+      outcome: AuditOutcome.SUCCESS,
+      metadata: { purpose: storedFile.purpose, associatedType: storedFile.associatedType ?? null },
+    }).catch(() => {})
   }
 
   const signedUrl = generateSignedCloudinaryUrl(storedFile, 60)

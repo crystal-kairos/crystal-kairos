@@ -375,3 +375,25 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
 - The owner chose "warn" over "block" on 2026-12-09: spouses and relatives often bank under a different surname, so the
   reviewer decides.
 
+
+
+## 17. Launch readiness (P5-05)
+
+### OQ-42: Account-security screens for incident response (security-review F-01)
+- **Context:** the server actions to reset a user's MFA (`resetMfaAction`), unlock an account
+  (`unlockUserAccountAction`) and deactivate a member or staff account (`deactivateUserAction`) exist and are
+  guarded (OWNER for staff, step-up for MFA reset), but no screen calls them, and there is no way for the OWNER to
+  sign another user out everywhere. The incident runbooks (`docs/operations/incident-response.md` §4–6) therefore
+  need the developer for a locked-out staff member or a compromised account.
+- **Not built in P5-05** (a documentation/monitoring step; one guide step per PR). Conservative position: the runbooks
+  describe the developer-assisted procedure and the release checklist lists F-01 as a **launch blocker**.
+- **Action Required:** Owner: schedule a follow-up PR (proposed branch `fix/account-security-controls`) adding these
+  buttons (member and staff detail pages; reason required, step-up, audited), or accept the developer-assisted
+  procedure for launch.
+
+### OQ-43: Production database plan and point-in-time recovery
+- **Context:** guide P5-05 requires automated backups with point-in-time recovery and a tested restore drill before
+  real data. Owner decision 2026-12-09: the database is **Prisma Postgres**. Prisma documents PITR only on the Pro
+  (7 days) and Business/Enterprise (30 days) plans; Free/Starter have no PITR.
+- **Action Required:** Owner: choose the plan (Pro at least) and record it, the PITR window and the snapshot retention
+  in `docs/operations/release-checklist.md` → "Backup configuration"; then run the restore drill.

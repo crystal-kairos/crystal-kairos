@@ -1,35 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Crystal Kairos
 
-## Getting Started
+Web app for a Nigerian cooperative society: savings, loans with guarantors, e-ajo, member wallets,
+offline payments confirmed from uploaded receipts, a double-entry ledger, recovery and settlement.
 
-First, run the development server:
+Stack: Next.js 16 (App Router), React 19, TypeScript, Prisma 7 on PostgreSQL (Prisma Postgres in
+production), Auth.js v5 with MFA, Cloudinary (private files), Resend (email), Paystack (bank-name
+resolution), Vercel hosting, GitHub Actions (CI and scheduler). Developer rules: `CLAUDE.md`,
+`AGENTS.md`; plan: `crystal_kairos_implementation_guide_v2.md`; decisions: `docs/decisions/`.
+
+## Local development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Create `.env` from `.env.test.example` (dummy values only), start PostgreSQL 16 and run:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm prisma migrate deploy
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm db:seed
+```
 
-## Learn More
+```bash
+pnpm dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm test:e2e` (Playwright), `pnpm exec next build`.
+Full local setup and testing notes: `CLAUDE.md` → "Local setup".
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Operating the platform (P5-05)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Start with the **release checklist**; the other runbooks are linked from it.
 
-## Email Delivery (Resend)
+| Document | For |
+|---|---|
+| [`release-checklist.md`](docs/operations/release-checklist.md) | Launch gate (sign-offs, backups, restore drill), every-release and quarterly checks |
+| [`deployment.md`](docs/operations/deployment.md) | Reproducible fresh deployment, releases, separating migrations from the app deploy |
+| [`environment.md`](docs/operations/environment.md) | Every production variable and secret, `pnpm env:check`, rotation |
+| [`backup-restore.md`](docs/operations/backup-restore.md) | Prisma Postgres backups and PITR, manual dumps, restore drill, real restore |
+| [`scheduled-jobs.md`](docs/operations/scheduled-jobs.md) / [`scheduler.md`](docs/operations/scheduler.md) | Scheduler health, catch-up, failed jobs / setup and job list |
+| [`payment-review.md`](docs/operations/payment-review.md) | Reviewing receipts and payouts |
+| [`payment-reconciliation.md`](docs/operations/payment-reconciliation.md) | Daily/monthly bank reconciliation, unidentified deposits, corrections by reversal |
+| [`runbooks.md`](docs/operations/runbooks.md) | Unidentified deposit, reversal, recovery case, death/exit settlement |
+| [`incident-response.md`](docs/operations/incident-response.md) | Monitoring signals, unauthorised transactions, compromised accounts, MFA resets, outages |
+| [`security-review.md`](docs/operations/security-review.md) | Security controls and open findings |
+| [`data-protection.md`](docs/operations/data-protection.md) | Data-protection baseline, processors, retention, data-subject requests |
+| [`member-import.md`](docs/operations/member-import.md), [`resend-domain-setup.md`](docs/operations/resend-domain-setup.md), [`performance.md`](docs/operations/performance.md), [`live-refresh.md`](docs/operations/live-refresh.md) | Import, email domain, query performance, live refresh |
+
+Monitoring is in the app: the owner's dashboard shows notices, and **Settings → System health**
+(`/admin/settings/health`) lists failed jobs, email failures, repeated receipt rejections, refused
+unbalanced ledger postings, Cloudinary failures, unusual sign-in activity and missing production
+settings — counts only, no personal data.
+
+Useful commands: `pnpm env:check`, `pnpm db:migrate:status`, `pnpm invariants:check`,
+`pnpm reconcile:ledger`, `pnpm owner:create`, `pnpm import:members`.
+
+## Email delivery (Resend)
 
 Crystal Kairos uses **Resend** for transactional email delivery.
 
@@ -59,10 +88,3 @@ Crystal Kairos uses **Resend** for transactional email delivery.
   runs the financial invariants (read-only; exit 1 on any violation). Both belong to the pre-release checklist.
 - Backups and the restore drill: [`docs/operations/backup-restore.md`](docs/operations/backup-restore.md).
 - `scratch/` holds manual developer scripts, not tests (see `scratch/README.md`); the test suites are in `tests/`.
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-

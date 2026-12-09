@@ -7,15 +7,18 @@ import { getPendingBankPostingAlert } from '@/models/reconciliation/bank-posting
 import { PendingBankPostingsAlert } from '@/components/admin/reconciliation/PendingBankPostingsAlert'
 import { getSchedulerAlert } from '@/models/admin/scheduler'
 import { SchedulerAlert } from '@/components/admin/SchedulerAlert'
+import { getSystemHealthAlert } from '@/models/admin/system-health'
+import { SystemHealthAlert } from '@/components/admin/SystemHealthAlert'
 
 export const dynamic = 'force-dynamic'
 
 const AdminDashboardPage = async () => {
-  const [statsRes, depositAlertRes, bankPostingAlertRes, schedulerAlertRes] = await Promise.all([
+  const [statsRes, depositAlertRes, bankPostingAlertRes, schedulerAlertRes, healthAlertRes] = await Promise.all([
     getAdminDashboardStats(),
     getUnmatchedDepositAlert(), // P3-10: only for staff with RECONCILIATION_MANAGE
     getPendingBankPostingAlert(), // P3-10B: only for the OWNER
     getSchedulerAlert(), // P4-04: only for the OWNER
+    getSystemHealthAlert(), // P5-05: only for the OWNER
   ])
 
   if (!statsRes.success || !statsRes.data) {
@@ -29,6 +32,7 @@ const AdminDashboardPage = async () => {
 
   return (
     <>
+      <SystemHealthAlert issues={healthAlertRes.success ? healthAlertRes.data : null} />
       <SchedulerAlert alert={schedulerAlertRes.success ? schedulerAlertRes.data : null} />
       <UnmatchedDepositsAlert alert={depositAlertRes.success ? depositAlertRes.data : null} />
       <PendingBankPostingsAlert alert={bankPostingAlertRes.success ? bankPostingAlertRes.data : null} />

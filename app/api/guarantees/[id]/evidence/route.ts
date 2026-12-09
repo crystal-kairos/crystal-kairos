@@ -11,6 +11,7 @@ import {
   ensureCloudinaryConfigured,
 } from '@/lib/storage/cloudinary'
 import { deliverStoredFile, deliveryFilename } from '@/lib/storage/deliver-file'
+import { AuditAction, AuditOutcome, recordAuditEvent } from '@/lib/services/audit.service'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -131,6 +132,20 @@ export async function GET(
           headers: NO_STORE_HEADERS,
         },
       )
+    }
+
+    if (actor.role !== UserRole.USER) {
+      // P5-05 (data-protection baseline): staff views of consent evidence are access-logged.
+      await recordAuditEvent({
+        actorId: actor.id,
+        actorRole: actor.role,
+        affectedUserId: reservation?.applicantId ?? offerAcceptance?.borrowerId ?? null,
+        action: AuditAction.STAFF_MEMBER_FILE_VIEWED,
+        entityType: reservation ? 'GuaranteeReservation' : 'BorrowerOfferAcceptance',
+        entityId: reservation?.id ?? offerAcceptance?.id ?? null,
+        outcome: AuditOutcome.SUCCESS,
+        metadata: { purpose: 'consent-evidence' },
+      }).catch(() => {})
     }
 
     if (!publicId) {

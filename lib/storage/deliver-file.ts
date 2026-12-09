@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { recordOpsSignal } from '@/lib/services/ops-signals.service'
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -43,8 +44,19 @@ export async function deliverStoredFile(
     return new NextResponse(null, { status: 302, headers: { ...NO_STORE_HEADERS, Location: signedUrl } })
   }
 
-  const upstream = await fetch(signedUrl, { cache: 'no-store' })
+  let upstream: Response
+  try {
+    upstream = await fetch(signedUrl, { cache: 'no-store' })
+  } catch {
+    // P5-05: storage unreachable — counted on the owner's System health page.
+    void recordOpsSignal('STORAGE_ERROR', { operation: 'download', stage: 'network' })
+    return new NextResponse('The file could not be loaded. Please try again.', {
+      status: 502,
+      headers: NO_STORE_HEADERS,
+    })
+  }
   if (!upstream.ok || !upstream.body) {
+    void recordOpsSignal('STORAGE_ERROR', { operation: 'download', stage: 'provider', httpStatus: upstream.status })
     return new NextResponse('The file could not be loaded. Please try again.', {
       status: 502,
       headers: NO_STORE_HEADERS,

@@ -237,6 +237,12 @@ export const AuditAction = {
   SINGLE_OPERATOR_OVERRIDE: 'SECURITY.SINGLE_OPERATOR_OVERRIDE',
   STAFF_MEMBER_BANK_VIEWED: 'SECURITY.STAFF_MEMBER_BANK_VIEWED',
   STAFF_MEMBER_NOK_VIEWED: 'SECURITY.STAFF_MEMBER_NOK_VIEWED',
+  // P5-05: staff opened a member's stored file (receipt, photo, payout evidence) or consent evidence
+  STAFF_MEMBER_FILE_VIEWED: 'SECURITY.STAFF_MEMBER_FILE_VIEWED',
+
+  // Operations health signals (P5-05): system events, no actor, never personal data
+  OPS_UNBALANCED_JOURNAL_BLOCKED: 'OPS.UNBALANCED_JOURNAL_BLOCKED',
+  OPS_STORAGE_ERROR: 'OPS.STORAGE_ERROR',
 } as const
 
 export type AuditActionType = (typeof AuditAction)[keyof typeof AuditAction]

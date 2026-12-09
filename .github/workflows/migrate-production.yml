@@ -1,0 +1,53 @@
+# P5-05 — optional: apply database migrations to production as a separate, approved step.
+#
+# Only used when the Vercel Production environment sets SKIP_BUILD_MIGRATIONS=1 (see
+# docs/operations/deployment.md). Run it by hand BEFORE promoting a release that adds migrations.
+# The `production` GitHub environment should require the owner's approval and hold the secret
+# PRODUCTION_DATABASE_URL (direct, non-pooled connection string). Take a backup first.
+name: Migrate production database
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'status = only show pending migrations; deploy = apply them'
+        required: true
+        default: status
+        type: choice
+        options: [status, deploy]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-production
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migration status (before)
+        run: pnpm exec prisma migrate status || true
+      - name: Apply migrations
+        if: inputs.action == 'deploy'
+        run: pnpm exec prisma migrate deploy
+      - name: Migration status (after)
+        if: inputs.action == 'deploy'
+        run: pnpm exec prisma migrate status
+      # Do NOT run `pnpm invariants:check` or `pnpm reconcile:ledger` here: their output can name
+      # members (phone/account numbers in violations) and GitHub keeps the log. Run them from the
+      # owner's trusted machine (docs/operations/release-checklist.md).
