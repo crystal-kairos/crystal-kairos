@@ -29,6 +29,7 @@ import { useRouter } from 'next/navigation'
 import { AdminPermission } from '@/generated/prisma/enums'
 import { AdminPermissionsEditor } from './AdminPermissionsEditor'
 import { SocietyBankAccountsManager } from './SocietyBankAccountsManager'
+import { SocietySettingsTab } from './SocietySettingsTab'
 import Link from 'next/link'
 
 interface StaffMember {
@@ -44,16 +45,19 @@ interface StaffMember {
 interface AdminSettingsClientProps {
   staff: StaffMember[]
   actorRole?: string
+  /** UF-05: show the Society tab only to staff who may read society settings. */
+  canViewSociety?: boolean
 }
 
 export const AdminSettingsClient = ({
   staff: initialStaff,
   actorRole = 'ADMIN',
+  canViewSociety = false,
 }: AdminSettingsClientProps) => {
   const router = useRouter()
   const isOwner = actorRole === 'OWNER'
   const [activeTab, setActiveTab] = useState<
-    'users' | 'permissions' | 'notifications' | 'society-accounts'
+    'users' | 'permissions' | 'notifications' | 'society-accounts' | 'society'
   >('users')
 
   // User Management States
@@ -154,10 +158,17 @@ export const AdminSettingsClient = ({
       </div>
 
       {/* Tab Navigation */}
-      <div className='border-b border-outline-variant/30 flex gap-6 mb-2'>
+      <div
+        role='tablist'
+        aria-label='Settings sections'
+        className='border-b border-outline-variant/30 flex gap-6 mb-2 overflow-x-auto whitespace-nowrap'
+      >
         <button
+          type='button'
+          role='tab'
+          aria-selected={activeTab === 'users'}
           onClick={() => setActiveTab('users')}
-          className={`pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
+          className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
             activeTab === 'users'
               ? 'text-primary border-primary'
               : 'text-muted-foreground border-transparent hover:text-primary'
@@ -166,8 +177,11 @@ export const AdminSettingsClient = ({
           User Management
         </button>
         <button
+          type='button'
+          role='tab'
+          aria-selected={activeTab === 'permissions'}
           onClick={() => setActiveTab('permissions')}
-          className={`pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
+          className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
             activeTab === 'permissions'
               ? 'text-primary border-primary'
               : 'text-muted-foreground border-transparent hover:text-primary'
@@ -176,8 +190,11 @@ export const AdminSettingsClient = ({
           Staff Permissions
         </button>
         <button
+          type='button'
+          role='tab'
+          aria-selected={activeTab === 'notifications'}
           onClick={() => setActiveTab('notifications')}
-          className={`pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
+          className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
             activeTab === 'notifications'
               ? 'text-primary border-primary'
               : 'text-muted-foreground border-transparent hover:text-primary'
@@ -186,8 +203,11 @@ export const AdminSettingsClient = ({
           Notification Preferences
         </button>
         <button
+          type='button'
+          role='tab'
+          aria-selected={activeTab === 'society-accounts'}
           onClick={() => setActiveTab('society-accounts')}
-          className={`pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
+          className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
             activeTab === 'society-accounts'
               ? 'text-primary border-primary'
               : 'text-muted-foreground border-transparent hover:text-primary'
@@ -195,6 +215,21 @@ export const AdminSettingsClient = ({
         >
           Receiving Accounts
         </button>
+        {canViewSociety && (
+          <button
+            type='button'
+            role='tab'
+            aria-selected={activeTab === 'society'}
+            onClick={() => setActiveTab('society')}
+            className={`shrink-0 pb-2 text-xs font-bold uppercase tracking-wider transition-colors border-b-2 ${
+              activeTab === 'society'
+                ? 'text-primary border-primary'
+                : 'text-muted-foreground border-transparent hover:text-primary'
+            }`}
+          >
+            Society
+          </button>
+        )}
       </div>
 
       {/* Tab Content: User Management */}
@@ -566,6 +601,9 @@ export const AdminSettingsClient = ({
           <SocietyBankAccountsManager />
         </div>
       )}
+
+      {/* Tab Content: Society Settings (UF-05) */}
+      {canViewSociety && activeTab === 'society' && <SocietySettingsTab isOwner={isOwner} />}
     </div>
   )
 }

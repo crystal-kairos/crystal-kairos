@@ -8,12 +8,12 @@ import {
   MembershipStatus,
   LoanStatus,
   DisbursementStatus,
-  DisbursementPurpose,
   PaymentSubmissionStatus,
   ProfileChangeStatus,
   EAjoStatus,
   SavingsStatus,
   SavingsType,
+  UserRole,
 } from '@/generated/prisma/enums'
 import {
   AuthzError,
@@ -26,35 +26,41 @@ import { getLoanPlanById } from '@/models/loans/query'
 import { getLoanReviewContext } from '@/lib/services/loans.service'
 import { maskAccountNumber } from '@/lib/domain/profile-change'
 import { normalisePage, pageMeta } from '@/lib/domain/pagination'
+import { getChangesDataWhere } from '@/lib/domain/audit-classification'
+import { buildActivityEventHref } from '@/lib/domain/admin-dashboard'
+
+/** How many staff "changed data" events the dashboard lists (UF-06). */
+const RECENT_ADMIN_ACTIONS_LIMIT = 8
+/** "New members" on the Active Members card: memberships approved in the last 7 days. */
+const NEW_MEMBERS_WINDOW_DAYS = 7
 
 /**
  * Fetches aggregate statistics and recent activity for the Admin Dashboard.
  * All queries run concurrently with explicit selects so near-live polling stays lightweight.
+ *
+ * UF-06: every figure is read from the database (no placeholder values). "Recent admin actions"
+ * are the latest staff `AuditEvent`s that changed data (same source and classifier as
+ * `/admin/activity`), returned only to staff who may read the audit log (`AUDIT_READ`);
+ * for everyone else `recentActions` is `null` and the panel is not shown.
  */
-const PAYOUT_PURPOSE_LABEL: Record<DisbursementPurpose, string> = {
-  LOAN_DISBURSEMENT: 'Loan',
-  SAVINGS_PAYOUT: 'Savings',
-  EAJO_PAYOUT: 'Ajo',
-  WALLET_WITHDRAWAL: 'Wallet',
-  MEMBER_SETTLEMENT: 'Settlement',
-}
-
 export const getAdminDashboardStats = async () => {
   try {
-    await requireStaffSession()
+    const actor = await requireStaffSession()
+    const canReadAudit = hasPermissionInSet(actor.role, actor.permissions, AdminPermission.AUDIT_READ)
+    const newMembersSince = new Date(Date.now() - NEW_MEMBERS_WINDOW_DAYS * 24 * 60 * 60 * 1000)
 
     const [
       pendingReceiptsCount,
       acceptedLoans,
       openDisbursements,
       activeMembersCount,
+      newMembersCount,
       activeGroupsCount,
-      pendingKycCount,
+      pendingApplicationsCount,
       pendingProfileChangesCount,
-      recentSubmissions,
-      recentPayouts,
+      recentEvents,
     ] = await Promise.all([
-      // 1. Receipts waiting for review (P3-07: member PaymentSubmissions, not legacy transactions)
+      // 1. Receipts waiting for review (P3-07: member PaymentSubmissions)
       prisma.paymentSubmission.count({
         where: { status: PaymentSubmissionStatus.SUBMITTED },
       }),
@@ -63,18 +69,25 @@ export const getAdminDashboardStats = async () => {
       prisma.disbursement.count({
         where: { status: { in: [DisbursementStatus.REQUESTED, DisbursementStatus.APPROVED] } },
       }),
-      // 3. Active Members (approved KYC users)
+      // 3. Active members (approved memberships)
       prisma.user.count({
         where: {
           role: 'USER',
           membership: { status: MembershipStatus.APPROVED },
         },
       }),
+      // 3b. Of those, approved in the last 7 days
+      prisma.user.count({
+        where: {
+          role: 'USER',
+          membership: { status: MembershipStatus.APPROVED, approvedAt: { gte: newMembersSince } },
+        },
+      }),
       // 4. Active e-ajo groups
       prisma.eAjoGroup.count({
         where: { status: EAjoStatus.ACTIVE },
       }),
-      // 5. Pending KYC Documents (Memberships awaiting approval)
+      // 5. Membership applications awaiting approval
       prisma.membership.count({
         where: { status: MembershipStatus.PENDING },
       }),
@@ -82,88 +95,61 @@ export const getAdminDashboardStats = async () => {
       prisma.profileChangeRequest.count({
         where: { status: ProfileChangeStatus.PENDING },
       }),
-      // 7. Recent reviewed payment submissions (modern P2-07/P3-07 receipt decisions)
-      prisma.paymentSubmission.findMany({
-        // Decisions always set confirmedAt (also on rejection); filtering out NULL lets the
-        // confirmedAt index return the newest first without sorting the table (P5-03).
-        where: {
-          status: { in: [PaymentSubmissionStatus.CONFIRMED, PaymentSubmissionStatus.REJECTED] },
-          confirmedAt: { not: null },
-        },
-        orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
-        take: 5,
-        select: {
-          id: true,
-          submissionNumber: true,
-          status: true,
-          confirmedAt: true,
-          submittedAt: true,
-          confirmedBy: { select: { name: true } },
-          targets: { select: { targetType: true }, take: 1 },
-        },
-      }),
-      // 8. Recent paid payouts (money out)
-      prisma.disbursement.findMany({
-        where: { status: DisbursementStatus.PAID },
-        orderBy: [{ disbursedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
-        take: 5,
-        select: {
-          id: true,
-          disbursementNumber: true,
-          purpose: true,
-          status: true,
-          disbursedAt: true,
-          createdAt: true,
-          disbursedBy: { select: { name: true } },
-        },
-      }),
+      // 7. Latest staff events that changed data (UF-03 classifier: MUTATION action,
+      //    outcome not FAILURE / DENIED / BLOCKED). Only for audit-log readers.
+      canReadAudit
+        ? prisma.auditEvent.findMany({
+            where: {
+              ...getChangesDataWhere(),
+              // Staff accounts are never members (D-15). Filter on the actor's account role:
+              // many services record events without `actorRole`.
+              actor: { role: { in: [UserRole.OWNER, UserRole.ADMIN] } },
+            },
+            // Same order as `/admin/activity` (P5-03 id tie-breaker).
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: RECENT_ADMIN_ACTIONS_LIMIT,
+            select: {
+              id: true,
+              createdAt: true,
+              action: true,
+              entityType: true,
+              entityId: true,
+              outcome: true,
+              correlationId: true,
+              actor: { select: { name: true, email: true } },
+              affectedUser: {
+                select: { name: true, membership: { select: { membershipNumber: true } } },
+              },
+            },
+          })
+        : Promise.resolve(null),
     ])
 
-    const disbursementsDueCount = acceptedLoans + openDisbursements
-
-    const submissionActions = recentSubmissions.map((sub) => {
-      const targetType = sub.targets[0]?.targetType
-      const targetPrefix =
-        targetType === 'SAVINGS'
-          ? 'Savings'
-          : targetType === 'LOAN'
-            ? 'Loan'
-            : targetType === 'EAJO'
-              ? 'Ajo'
-              : targetType === 'FEE'
-                ? 'Fee'
-                : 'Wallet'
-      return {
-        id: sub.id,
-        timestamp: sub.confirmedAt || sub.submittedAt,
-        adminName: sub.confirmedBy?.name || 'Admin',
-        action: sub.status === PaymentSubmissionStatus.CONFIRMED ? 'Confirmed Receipt' : 'Rejected Receipt',
-        target: `${targetPrefix}: ${sub.submissionNumber}`,
-        status: sub.status,
-      }
-    })
-
-    const payoutActions = recentPayouts.map((d) => ({
-      id: d.id,
-      timestamp: d.disbursedAt || d.createdAt,
-      adminName: d.disbursedBy?.name || 'Admin',
-      action: 'Processed Payout',
-      target: `${PAYOUT_PURPOSE_LABEL[d.purpose]}: ${d.disbursementNumber}`,
-      status: d.status,
-    }))
-
-    const recentActions = [...submissionActions, ...payoutActions]
-      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
-      .slice(0, 5)
+    const recentActions = recentEvents
+      ? recentEvents.map((evt) => ({
+          id: evt.id,
+          timestamp: evt.createdAt,
+          adminName: evt.actor?.name || evt.actor?.email || 'Staff',
+          action: evt.action,
+          entityType: evt.entityType,
+          entityId: evt.entityId,
+          affectedMember: evt.affectedUser
+            ? evt.affectedUser.membership?.membershipNumber || evt.affectedUser.name || null
+            : null,
+          outcome: evt.outcome,
+          href: buildActivityEventHref(evt.id),
+        }))
+      : null
 
     return {
       success: true,
       data: {
         pendingReceiptsCount,
-        disbursementsDueCount,
+        disbursementsDueCount: acceptedLoans + openDisbursements,
         activeMembersCount,
+        newMembersCount,
         activeGroupsCount,
-        pendingKycCount,
+        pendingApplicationsCount,
         pendingProfileChangesCount,
         recentActions,
       },
@@ -226,6 +212,7 @@ export const getAdminStaffMembers = async () => {
       success: true,
       data: formatted,
       actorRole: actor.role,
+      actorPermissions: actor.permissions,
     }
   } catch (error) {
     if (error instanceof AuthzError) {

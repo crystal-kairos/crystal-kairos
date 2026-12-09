@@ -643,6 +643,36 @@ which are merged by now.
   `getChangesDataWhere()` (action **and** outcome filter) or `isDataChangingAuditEvent(action, outcome)`,
   not the action filter alone.
 
+- **From UF-05 (society settings tab & enrol-on-behalf switches):**
+  - **UF-09 / UF-10:** append new settings to `SOCIETY_SETTINGS_FIELDS` in `lib/domain/society-settings-fields.ts`
+    (pure, client-safe). Supported field types are `'boolean'`, `'number'` (`min`/`max`/`step`/`integer`/`unit`)
+    and `'select'` (`options: [{ value, label, description? }]`), with sections `'enrolment'`, `'banking'`,
+    `'security'`, `'membership'`, `'general'`. Both `components/admin/SocietySettingsTab.tsx` (in
+    `AdminSettingsClient.tsx` -> **Society** tab) and `models/admin/society-settings-actions.ts`
+    (`getSocietySettingsAction`, `updateSocietySettingAction`, `updateSocietySettingsAction` — OWNER + step-up,
+    auditing old and new value via `setSocietySetting`) read the registry automatically.
+  - `allowStaffEnrolSavings` and `allowStaffEnrolEAjo` default to `false` (OQ-23 updated). When off,
+    `app/admin/members/[memberId]/page.tsx` hides the buttons in `EnrolOnBehalf` and
+    `createSavingsForMemberAction` / `addMemberToEAjoGroupAction` refuse with `STAFF_ENROLMENT_DISABLED`
+    (after `requirePermission` and D-15 `assertTargetUserIsMember`).
+  - Tests that mutate `allowStaffEnrolSavings` / `allowStaffEnrolEAjo` take
+    `acquireSuiteLock('society-settings-enrolment')`.
+
+- **From UF-06 (admin dashboard):**
+  - Many services call `recordAuditEvent` without `actorRole` (e.g. `PAYMENT.CONFIRMED`, `FINANCIAL.POSTING`,
+    `SAVINGS.PLAN_ACTIVATED`), so "staff events" are filtered on the actor's account role
+    (`actor: { role: { in: [OWNER, ADMIN] } }`), not on `AuditEvent.actorRole`. Do the same in any other
+    staff-activity view.
+  - Link helpers in `lib/domain/admin-dashboard.ts` (`buildActivityEventHref`, `shortEntityId`,
+    `formatDashboardEventTime` in Lagos time). **UF-14** can reuse the dashboard's list-of-links rows (no table)
+    for other admin lists on phones.
+  - The dashboard used colour classes that are not in the theme (`text-warning-amber`, `bg-light-red`,
+    `text-success-green`, `text-on-primary-container`, …), so they rendered uncoloured. UF-06 switched its
+    own file to the theme tokens (`warning`, `error`, `success`, `on-primary`, `*-container`); **UF-15**
+    should sweep the rest of the app for the same dead classes.
+  - `getLastMonthMembersCount` (`models/members/query.ts`, UF-07's file) is no longer used by the dashboard;
+    UF-07 may remove it.
+
 - **From UF-08 (savings product cards):**
   - Product cards no longer show the stored `SavingsProduct.rates` string; they use `summariseSavingsTermRates(termRates)`
     (`lib/domain/rate-policy.ts`): 3+ consecutive terms → "1–12 months", up to 4 other terms → "3, 6, 12 months", more →
@@ -664,8 +694,8 @@ which are merged by now.
 | UF-02 | Done | Public rate-limited bank lookup for registration (`rate_limit_counters`, OQ-39), server re-resolution in `register`, values kept on Back/Next, 18+ date of birth with empty defaults, mobile stepper label and home link; see notes |
 | UF-03 | Done | `lib/domain/audit-classification.ts`, `queryAuditEvents` classification filter (`in`/`notIn`), URL-backed debounced instant search & type filter on `/admin/activity` |
 | UF-04 | Done | Backup codes Copy all / Download .txt, back link; `TrustedDevice` + `lib/services/trusted-device.service.ts`, "don't ask on this device" on `/login/mfa`, trusted-devices list on `/security`, revocation on every trigger; setting `mfaTrustedDeviceDays` (7); see notes |
-| UF-05 | Not started | |
-| UF-06 | Not started | |
+| UF-05 | Done | Society settings field registry (`lib/domain/society-settings-fields.ts`), OWNER + step-up actions (`models/admin/society-settings-actions.ts`), **Society** tab (`SocietySettingsTab.tsx` in `AdminSettingsClient.tsx`), `allowStaffEnrolSavings`/`allowStaffEnrolEAjo` default-off switches hiding buttons & gating server actions (`STAFF_ENROLMENT_DISABLED`), `EnrolOnBehalf` bottom spacing, OQ-23 updated; see notes |
+| UF-06 | Done | Dashboard reads real data only: recent admin actions = latest 8 staff `AuditEvent`s that changed data (`getChangesDataWhere`, actor account role OWNER/ADMIN), each linking to `/admin/activity?q=<eventId>`, shown only with `AUDIT_READ`; queue card counts receipts / pending applications (`/admin/members?status=pending`) / profile changes with readable links; system health removed; 2 × 2 stat cards on phones; "+N approved this week" from `Membership.approvedAt`; see notes |
 | UF-07 | Not started | |
 | UF-08 | Done | `summariseSavingsTermRates` / `formatRatePercent` (`lib/domain/rate-policy.ts`), shared `RateSummary` (staff "View rates" popover, member "See all rates" bottom sheet), admin card menu with padded items and confirmed Deactivate; see notes |
 | UF-09 | Not started | |
