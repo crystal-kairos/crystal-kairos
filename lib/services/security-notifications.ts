@@ -12,6 +12,7 @@ export type SecurityNoticeKind =
   | 'ACCOUNT_UNLOCKED'
   | 'MEMBER_DEACTIVATED'
   | 'MEMBER_REACTIVATED'
+  | 'SIGNED_OUT_EVERYWHERE'
 
 const NOT_YOU = 'If this was not you, contact the society straight away.'
 
@@ -43,6 +44,12 @@ const CONTENT: Record<SecurityNoticeKind, { title: string; message: (extra?: { u
   MEMBER_REACTIVATED: {
     title: 'Your account is active again',
     message: () => 'Your Crystal Kairos account was reactivated. You can sign in again.',
+  },
+  SIGNED_OUT_EVERYWHERE: {
+    title: 'You were signed out on all devices',
+    message: () =>
+      'The society signed you out of Crystal Kairos on every device and removed your trusted devices, to protect your account. ' +
+      'Sign in again to continue. If you did not expect this, contact the society straight away.',
   },
 }
 

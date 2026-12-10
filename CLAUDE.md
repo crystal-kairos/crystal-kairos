@@ -793,7 +793,9 @@ performance work (P5-03) waits for it.
   - The older actions `resetMfaAction`, `unlockUserAccountAction`, `deactivateUserAction`, `reactivateUserAction` stay
     (no UI calls them); deactivate/reactivate now apply the same staff rules, and reactivation audits the real actor.
     New account screens should use the panel's service, not those actions.
-  - Signing a user out everywhere sends no notice (no catalogue event); add one through P4-02 if the owner wants it.
+  - Every action notifies the user through `notifySecurityEvent` (`MFA_RESET`, `ACCOUNT_UNLOCKED`, `MEMBER_DEACTIVATED`,
+    `MEMBER_REACTIVATED`, and the new `SIGNED_OUT_EVERYWHERE` event, in-app + email; migration
+    `20261210114645_account_security_signed_out_notice`).
 
 ### Status
 

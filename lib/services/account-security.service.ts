@@ -305,8 +305,7 @@ export async function performAccountSecurityOperation(
     }
   })
 
-  // Best-effort notices after commit (never throw). Signing out has no catalogue event; the user
-  // simply has to sign in again.
+  // Best-effort notices after commit (never throw).
   const notice = NOTICE_BY_OPERATION[operation]
   if (notice) await notifySecurityEvent(targetUserId, notice, { actorId: actor.id }).catch(() => {})
 
@@ -318,6 +317,7 @@ const NOTICE_BY_OPERATION: Partial<
 > = {
   RESET_MFA: 'MFA_RESET',
   UNLOCK: 'ACCOUNT_UNLOCKED',
+  SIGN_OUT_EVERYWHERE: 'SIGNED_OUT_EVERYWHERE',
   DEACTIVATE: 'MEMBER_DEACTIVATED',
   REACTIVATE: 'MEMBER_REACTIVATED',
 }

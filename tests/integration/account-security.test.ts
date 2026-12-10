@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
-import { AdminPermission, MembershipStatus, UserRole } from '@/generated/prisma/enums'
+import { AdminPermission, MembershipStatus, NotificationEventType, UserRole } from '@/generated/prisma/enums'
 
 const mockSessionHolder = {
   session: null as { user: { id: string; role: UserRole; email: string; sid?: string } } | null,
@@ -244,6 +244,13 @@ describe('OQ-42 / F-01: account-security controls', () => {
       where: { affectedUserId: otherAdminId, action: AuditAction.AUTH_SIGNED_OUT_BY_OWNER },
     })
     expect(signedOut?.metadata).toMatchObject({ targetRole: 'ADMIN', sessionsEnded: 1 })
+    // The signed-out user is told (in-app + email).
+    const notices = await prisma.notification.findMany({
+      where: { recipientId: otherAdminId, type: NotificationEventType.SIGNED_OUT_EVERYWHERE },
+      select: { channel: true, title: true },
+    })
+    expect(notices.map((n) => n.channel).sort()).toEqual(['EMAIL', 'IN_APP'])
+    expect(notices[0].title).toBe('You were signed out on all devices')
 
     const off = await performAccountSecurityAction({ userId: otherAdminId, operation: 'DEACTIVATE', reason: REASON })
     expect(off.success).toBe(true)

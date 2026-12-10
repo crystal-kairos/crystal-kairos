@@ -392,8 +392,9 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
   (reset MFA, unlock, deactivate, reactivate, OWNER-only "sign out everywhere"); reason (10–500 characters) and step-up
   on every action, rules re-checked on the server (`lib/domain/account-security.ts`,
   `lib/services/account-security.service.ts`), audited with the reason. Conservative choices: staff accounts are
-  handled by the OWNER only, nobody acts on their own account here, the owner account cannot be deactivated, and
-  "sign out everywhere" sends no email (no catalogue event; the user just signs in again). **Resolved.**
+  handled by the OWNER only, nobody acts on their own account here, and the owner account cannot be deactivated.
+  "Sign out everywhere" tells the user in-app and by email (catalogue event `SIGNED_OUT_EVERYWHERE`, owner request
+  2026-12-10). **Resolved.**
 
 ### OQ-43: Production database plan and point-in-time recovery
 - **Context:** guide P5-05 requires automated backups with point-in-time recovery and a tested restore drill before

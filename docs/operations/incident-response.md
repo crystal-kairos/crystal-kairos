@@ -119,7 +119,7 @@ Activity log they did not do, password-reset or MFA emails they did not request.
 3. If needed, staff deactivate the member (member's page → Account security → **Deactivate
    account**, reason and step-up; `MEMBERS_APPROVE` or the OWNER). The OWNER can also **Sign out
    everywhere** there, which ends every session and forgets trusted devices
-   (`AUTH.SIGNED_OUT_BY_OWNER`). A member who died or left gets a settlement case instead.
+   (`AUTH.SIGNED_OUT_BY_OWNER`) and tells the member by email and in-app. A member who died or left gets a settlement case instead.
 
 **Staff account** (critical)
 1. The OWNER removes the staff member's permissions immediately (Settings → Permissions): this
