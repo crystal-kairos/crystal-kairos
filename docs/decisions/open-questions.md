@@ -387,9 +387,13 @@ Not owner questions any more; work still to build, listed in CLAUDE.md ("From P3
   need the developer for a locked-out staff member or a compromised account.
 - **Not built in P5-05** (a documentation/monitoring step; one guide step per PR). Conservative position: the runbooks
   describe the developer-assisted procedure and the release checklist lists F-01 as a **launch blocker**.
-- **Action Required:** Owner: schedule a follow-up PR (proposed branch `fix/account-security-controls`) adding these
-  buttons (member and staff detail pages; reason required, step-up, audited), or accept the developer-assisted
-  procedure for launch.
+- **Resolution (owner, 2026-12-10):** build the screens in a follow-up PR. Done in `fix/account-security-controls`:
+  an "Account security" panel on the member page and on the new owner-only staff page `/admin/settings/staff/<id>`
+  (reset MFA, unlock, deactivate, reactivate, OWNER-only "sign out everywhere"); reason (10–500 characters) and step-up
+  on every action, rules re-checked on the server (`lib/domain/account-security.ts`,
+  `lib/services/account-security.service.ts`), audited with the reason. Conservative choices: staff accounts are
+  handled by the OWNER only, nobody acts on their own account here, the owner account cannot be deactivated, and
+  "sign out everywhere" sends no email (no catalogue event; the user just signs in again). **Resolved.**
 
 ### OQ-43: Production database plan and point-in-time recovery
 - **Context:** guide P5-05 requires automated backups with point-in-time recovery and a tested restore drill before

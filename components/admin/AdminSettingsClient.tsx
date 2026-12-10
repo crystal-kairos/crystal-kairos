@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   Clock,
   HeartPulse,
+  Lock,
 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
@@ -389,18 +390,28 @@ export const AdminSettingsClient = ({
                         : `${member.permissions?.length ?? 0} granted`}
                     </span>
                   </div>
-                  <Button
-                    variant='outline'
-                    size='sm'
-                    onClick={() => {
-                      setSelectedStaffId(member.id)
-                      setActiveTab('permissions')
-                    }}
-                    className='h-8 text-xs text-primary'
-                  >
-                    <Edit2 className='w-3.5 h-3.5 mr-1' />
-                    Permissions
-                  </Button>
+                  <div className='flex flex-wrap gap-2'>
+                    {isOwner && member.role !== 'OWNER' ? (
+                      <Button asChild variant='outline' size='sm' className='h-8 text-xs text-primary'>
+                        <Link href={`/admin/settings/staff/${member.id}`}>
+                          <Lock className='w-3.5 h-3.5 mr-1' aria-hidden />
+                          Security
+                        </Link>
+                      </Button>
+                    ) : null}
+                    <Button
+                      variant='outline'
+                      size='sm'
+                      onClick={() => {
+                        setSelectedStaffId(member.id)
+                        setActiveTab('permissions')
+                      }}
+                      className='h-8 text-xs text-primary'
+                    >
+                      <Edit2 className='w-3.5 h-3.5 mr-1' />
+                      Permissions
+                    </Button>
+                  </div>
                 </div>
               </Card>
             ))}
@@ -475,7 +486,20 @@ export const AdminSettingsClient = ({
                           </span>
                         )}
                       </td>
-                      <td className='p-3 text-right'>
+                      <td className='p-3 text-right whitespace-nowrap'>
+                        {isOwner && member.role !== 'OWNER' ? (
+                          <Button
+                            asChild
+                            variant='ghost'
+                            size='sm'
+                            className='h-7 text-xs text-primary hover:bg-surface-container-high'
+                          >
+                            <Link href={`/admin/settings/staff/${member.id}`}>
+                              <Lock className='w-3.5 h-3.5 mr-1' aria-hidden />
+                              Security
+                            </Link>
+                          </Button>
+                        ) : null}
                         <Button
                           variant='ghost'
                           size='sm'

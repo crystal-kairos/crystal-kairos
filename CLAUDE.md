@@ -777,9 +777,23 @@ performance work (P5-03) waits for it.
     migrations separately. Never run `invariants:check`/`reconcile:ledger` against production in GitHub Actions (their
     output can name members, F-08). Security headers: `lib/config/security-headers.ts` (no CSP yet, F-07).
   - Staff views of member files and consent evidence are audited as `SECURITY.STAFF_MEMBER_FILE_VIEWED` (READ class).
-  - Follow-ups (not owned by a wave; ask the owner): OQ-42 account-security screens (F-01), privacy/terms pages (F-04),
+  - Follow-ups (not owned by a wave; ask the owner): privacy/terms pages (F-04),
     consent-evidence upload failure (F-05), hashed email in sign-in failure audit rows (F-03), CSP (F-07),
     `BANK_PROVIDER_MODE` for e2e (F-02), retention purge job once periods are decided (`data-protection.md`).
+
+- **From `fix/account-security-controls` (OQ-42 / F-01, follow-up, not a guide step):**
+  - "Account security" panel (`components/admin/AccountSecurityPanel.tsx`) on the member page and on the owner-only
+    staff page `/admin/settings/staff/<id>` (linked as "Security" from the staff list): reset MFA, unlock, deactivate,
+    reactivate, OWNER-only "sign out everywhere". Rules in `lib/domain/account-security.ts` (members: OWNER or
+    `MEMBERS_APPROVE`; staff: OWNER; never your own account; never deactivate the owner), applied by
+    `performAccountSecurityOperation` (`lib/services/account-security.service.ts`, one transaction under `lockMembers`,
+    state re-checked) through `performAccountSecurityAction` (`models/auth/accountSecurityActions.ts`, step-up).
+    Reason 10–500 characters, stored in the audit metadata. New audit codes `AUTH.ACCOUNT_UNLOCKED`,
+    `AUTH.SIGNED_OUT_BY_OWNER` (AUTH class).
+  - The older actions `resetMfaAction`, `unlockUserAccountAction`, `deactivateUserAction`, `reactivateUserAction` stay
+    (no UI calls them); deactivate/reactivate now apply the same staff rules, and reactivation audits the real actor.
+    New account screens should use the panel's service, not those actions.
+  - Signing a user out everywhere sends no notice (no catalogue event); add one through P4-02 if the owner wants it.
 
 ### Status
 

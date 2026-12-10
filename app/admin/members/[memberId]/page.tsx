@@ -22,6 +22,8 @@ import {
   normaliseBankNamePolicy,
 } from '@/lib/domain/bank-name-policy'
 import type { BankNamePolicyView } from '@/components/admin/members/BankInfo'
+import { AccountSecurityPanel } from '@/components/admin/AccountSecurityPanel'
+import { getAccountSecurityStatus } from '@/lib/services/account-security.service'
 
 const MemberDetailsPage = async ({
   params,
@@ -96,6 +98,8 @@ const MemberDetailsPage = async ({
     getMemberOverviewForStaff(memberId),
   ])
   const overview = overviewRes.success ? overviewRes.data : null
+  // OQ-42 / F-01: account-security controls (null when this staff member may change nothing).
+  const accountSecurity = await getAccountSecurityStatus(actor, memberDetails.id)
   const pendingChanges =
     pendingChangesRes.success && pendingChangesRes.data
       ? pendingChangesRes.data
@@ -144,6 +148,9 @@ const MemberDetailsPage = async ({
           The member overview could not be loaded{overviewRes.success ? '' : `: ${overviewRes.error}`}.
         </p>
       )}
+      {accountSecurity ? (
+        <AccountSecurityPanel userId={memberDetails.id} userName={memberDetails.name} status={accountSecurity} />
+      ) : null}
       <div className='max-w-md mt-4 mb-6'>
         <PassportPhotoCard photoUrl={memberDetails.photoUrl ?? null} canEdit={false} />
       </div>
