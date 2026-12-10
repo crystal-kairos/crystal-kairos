@@ -759,6 +759,28 @@ performance work (P5-03) waits for it.
     release checklist (`docs/operations/performance.md`). Offset paging of the audit log grows with depth (page 200 ≈ 8 ms
     at 500k events); keyset paging is the next step if it reaches millions of rows.
 
+- **From P5-05 (launch readiness):**
+  - Launch gate and sign-offs: `docs/operations/release-checklist.md` (accountant, Appendix B review, counsel on bye-laws,
+    privacy/terms, OQ-38, PITR plan OQ-43, restore drill, security findings F-01/F-04/F-05). Production DB is **Prisma
+    Postgres** (owner, 2026-12-09); no external error tracker (owner: in-app health only).
+  - **Monitoring:** `recordOpsSignal(kind, details)` (`lib/services/ops-signals.service.ts`) writes an `OPS.*` audit event
+    **outside** the caller's transaction (survives its rollback), details allow-listed (codes, purpose, counts only).
+    Wired: `assertBalancedForPosting` in `ledger.service.ts` (post and reverse), Cloudinary upload failures
+    (`uploadStoredFile`) and download failures (`deliverStoredFile`). New monitored conditions: add a kind there, a count
+    in `getSystemHealth` and a rule in `lib/domain/system-health.ts` (pure, unit-tested; messages never carry personal
+    data). The dashboard alert skips jobs/email (the P4-04 `SchedulerAlert` shows those) and skips the scheduler queries.
+  - **Environment:** every new production variable goes into `lib/config/env-inventory.ts` and
+    `docs/operations/environment.md`; `pnpm env:check [--file f]` prints names only. `PAYSTACK_SECRET_KEY` is required
+    in production (unset ⇒ mock resolver accepts made-up accounts, F-02).
+  - **Build:** `scripts/build-migrate.mjs` runs `prisma migrate deploy` unless `SKIP_BUILD_MIGRATIONS=1` (then it only
+    checks `migrate status`); `.github/workflows/migrate-production.yml` (manual, `production` environment) applies
+    migrations separately. Never run `invariants:check`/`reconcile:ledger` against production in GitHub Actions (their
+    output can name members, F-08). Security headers: `lib/config/security-headers.ts` (no CSP yet, F-07).
+  - Staff views of member files and consent evidence are audited as `SECURITY.STAFF_MEMBER_FILE_VIEWED` (READ class).
+  - Follow-ups (not owned by a wave; ask the owner): OQ-42 account-security screens (F-01), privacy/terms pages (F-04),
+    consent-evidence upload failure (F-05), hashed email in sign-in failure audit rows (F-03), CSP (F-07),
+    `BANK_PROVIDER_MODE` for e2e (F-02), retention purge job once periods are decided (`data-protection.md`).
+
 ### Status
 
 `Done` = merged into `dev`. Only a step's own PR edits its row.
@@ -786,7 +808,7 @@ performance work (P5-03) waits for it.
 | P5-04 | Done | Legacy `Transaction`/`EAjo`/`AjoFeeConfig`/`LoanSettings`/tier removed by forward migration (tables moved to `legacy_archive`, OQ-09 resolved); dashboard/admin stats read the new models; safe seed (staff without passwords, settings, rates, example plan and e-ajo group); CSV member import with dry run, OWNER approval hash, `ImportedRecord` idempotency and wallet opening balances to `OPENING_BALANCE_EQUITY` (`pnpm import:members`), `pnpm reconcile:ledger`, runbooks `member-import.md`/`backup-restore.md`; OQ-38 open; see hand-over notes |
 | P5-02 | Done | Playwright browser E2E suite (`playwright.config.ts`, `e2e/seed.ts`, 10 spec files / 20 journeys, local mock Cloudinary & Resend server `e2e/support/mock-providers.ts`), `browser-e2e` CI job in `.github/workflows/ci.yml` + post-E2E `pnpm invariants:check`; see hand-over notes |
 | P5-03 | Done | Shared paging rules `lib/domain/pagination.ts` (clamped page/size, allow-listed sort, id tie-breaker, Lagos-day date ranges); admin loans and savings plans paged/filtered in the database (`LinkPager`); stable order on members, audit, receipts, reversals, withdrawals, campaigns, drafts; review-queue N+1 removed; 6 indexes verified with `EXPLAIN ANALYZE` (`p5_03_query_indexes`); synthetic volume + plans + pgbench polling scripts in `scripts/perf/`, results in `docs/operations/performance.md`; see hand-over notes |
-| P5-05 | Not started | |
+| P5-05 | Done | Runbooks in `docs/operations/` (release checklist with launch gate and sign-offs, deployment, environment, backup/restore for Prisma Postgres, scheduled jobs, payment reconciliation, money runbooks, incident response, security review, data protection); owner System health page `/admin/settings/health` + dashboard alert (`lib/services/system-health.service.ts`, `OPS.*` signals for refused unbalanced postings and Cloudinary failures, repeated rejections, sign-in anomalies, production env check); `pnpm env:check`, `pnpm db:migrate:status`, optional separate migration workflow, security headers, staff file-view access logging; OQ-42, OQ-43 open; see hand-over notes |
 
 ## Stack and conventions
 
@@ -840,7 +862,7 @@ pnpm prisma migrate deploy
 PGPASSWORD=postgres psql -h localhost -U postgres crystal_kairos_test -c "INSERT INTO users (id,email,username,name,role,\"mfaEnabled\",\"updatedAt\") VALUES ('00000000-0000-4000-8000-000000000001','owner@example.test','test-owner','Test Owner','OWNER',true,now()) ON CONFLICT DO NOTHING;"
 ```
 
-Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm exec next build`.
+Checks: `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm exec next build`. Production environment check: `pnpm env:check` (P5-05).
 
 Testing notes:
 - Tests mock the Auth.js session. A mocked session **without** `sid` is accepted only when

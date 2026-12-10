@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && prisma migrate deploy && next build",
+    "build": "prisma generate && node scripts/build-migrate.mjs && next build",
+    "db:migrate:status": "prisma migrate status",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
@@ -21,7 +22,8 @@
     "db:view": "prisma studio",
     "owner:create": "tsx scripts/create-owner.ts",
     "import:members": "tsx scripts/import-members.ts",
-    "reconcile:ledger": "tsx scripts/reconcile-ledger.ts"
+    "reconcile:ledger": "tsx scripts/reconcile-ledger.ts",
+    "env:check": "tsx scripts/check-env.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.1",

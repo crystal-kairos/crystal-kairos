@@ -117,6 +117,9 @@ jobs:
         run: pnpm prisma migrate deploy
       - name: Build application
         run: pnpm exec next build
+      # P5-05: typecheck after the build (the build generates next-env.d.ts, which image imports need).
+      - name: Typecheck
+        run: pnpm typecheck
       - name: Install Playwright Chromium browser
         run: pnpm exec playwright install --with-deps chromium
       - name: Run Playwright browser E2E suite

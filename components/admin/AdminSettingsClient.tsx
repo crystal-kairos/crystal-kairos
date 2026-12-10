@@ -6,6 +6,7 @@ import {
   Edit2,
   ShieldCheck,
   Clock,
+  HeartPulse,
 } from 'lucide-react'
 import { Button } from '../ui/button'
 import { Card } from '../ui/card'
@@ -135,6 +136,16 @@ export const AdminSettingsClient = ({
             >
               <Clock className='w-4 h-4' />
               <span>Scheduled jobs</span>
+            </Link>
+          )}
+          {isOwner && (
+            // P5-05: owner-only operations health
+            <Link
+              href='/admin/settings/health'
+              className='text-xs font-bold text-primary underline flex items-center gap-1'
+            >
+              <HeartPulse className='w-4 h-4' />
+              <span>System health</span>
             </Link>
           )}
           <Link

@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { AppError } from '@/lib/errors/app-error'
 import { roundMoney, toDecimal } from '@/lib/domain/money'
 import { recordAuditEvent, AuditAction, AuditOutcome } from '@/lib/services/audit.service'
+import { recordOpsSignal } from '@/lib/services/ops-signals.service'
 
 export interface JournalLineInput {
   accountType: LedgerAccountType
@@ -105,6 +106,25 @@ export function assertBalanced(lines: JournalLineInput[]): void {
 }
 
 /**
+ * `assertBalanced` for the posting paths (P5-05): a refused entry also records an
+ * `OPS.UNBALANCED_JOURNAL_BLOCKED` signal outside the transaction, for the owner's System health
+ * page. Only the error code, source type and line count are recorded.
+ */
+function assertBalancedForPosting(lines: JournalLineInput[], sourceType: string | null | undefined): void {
+  try {
+    assertBalanced(lines)
+  } catch (error) {
+    const code = error instanceof AppError ? error.code : 'UNKNOWN'
+    void recordOpsSignal('UNBALANCED_JOURNAL', {
+      code,
+      sourceType: sourceType ?? 'UNKNOWN',
+      lineCount: lines?.length ?? 0,
+    })
+    throw error
+  }
+}
+
+/**
  * Posts an immutable, balanced journal entry atomically.
  * If the idempotency key already exists, returns the existing entry (idempotent replay).
  */
@@ -112,7 +132,7 @@ export async function postJournalEntry(
   tx: Prisma.TransactionClient,
   input: CreateJournalEntryInput,
 ): Promise<JournalEntryWithLines> {
-  assertBalanced(input.lines)
+  assertBalancedForPosting(input.lines, input.sourceType)
 
   // Guard for unit tests where tx client is stubbed without journalEntry model
   if (typeof (tx as any)?.journalEntry?.findUnique !== 'function') {
@@ -240,7 +260,7 @@ export async function reverseJournalEntry(
     credit: line.debit,
   }))
 
-  assertBalanced(reversalLines)
+  assertBalancedForPosting(reversalLines, original.sourceType)
 
   const reversal = await tx.journalEntry.create({
     data: {
