@@ -1,7 +1,7 @@
 import { test, expect } from './support/test'
 import { E2E_MEMBERS, E2E_PASSWORD, E2E_STAFF } from './support/constants'
 import { generateCurrentTotp, generateNextTotpForUser } from './support/mfa'
-import { getUserByEmail, loginAs, settleOnNavigation, withRoleSession } from './support/helpers'
+import { completeStepUp, getUserByEmail, loginAs, settleOnNavigation, withRoleSession } from './support/helpers'
 
 test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and custom broadcast scheduling', () => {
   test('staff without MFA is redirected to /security, enrols TOTP + saves backup codes, then signs in via MFA challenge', async ({
@@ -76,8 +76,9 @@ test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and cus
     }
   })
 
-  test('locks out staff account after 5 consecutive failed logins even when correct password is supplied on 6th attempt', async ({
+  test('locks out staff account after 5 consecutive failed logins even when correct password is supplied on 6th attempt; the owner unlocks it', async ({
     page,
+    browser,
   }) => {
     await page.goto('/login')
 
@@ -99,6 +100,29 @@ test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and cus
       timeout: 15_000,
     })
     await expect(page).toHaveURL(/\/login/)
+
+    // OQ-42 / F-01: the owner unlocks the account from the staff Security page (reason + step-up).
+    const locked = await getUserByEmail(E2E_STAFF.adminLockout.email)
+    await withRoleSession(browser, E2E_STAFF.owner, async (ownerPage) => {
+      await ownerPage.goto('/admin/settings')
+      await expect(ownerPage.locator(`a[href="/admin/settings/staff/${locked.id}"]`).first()).toBeAttached()
+      await ownerPage.goto(`/admin/settings/staff/${locked.id}`)
+      const panel = ownerPage.getByRole('region', { name: 'Account security' })
+      await expect(panel).toContainText('Locked until')
+      await panel.getByRole('button', { name: 'Unlock account' }).click()
+      const dialog = ownerPage.getByRole('dialog', { name: 'Unlock the account' })
+      await dialog.getByLabel('Reason').fill('Staff member confirmed the failed attempts in person')
+      await dialog.getByRole('button', { name: 'Unlock account' }).click()
+      await completeStepUp(ownerPage, { email: E2E_STAFF.owner.email, totpSecret: E2E_STAFF.owner.totpSecret })
+      await expect(ownerPage.getByText('The account was unlocked.')).toBeVisible({ timeout: 20_000 })
+      await expect(panel).toContainText('Not locked')
+    })
+
+    // The correct password now gets past the lock to the MFA challenge.
+    await page.locator('#login-email').fill(E2E_STAFF.adminLockout.email)
+    await page.locator('#login-password').fill(E2E_PASSWORD)
+    await page.getByRole('button', { name: 'Login', exact: true }).click()
+    await page.waitForURL('**/login/mfa**', { timeout: 20_000 })
   })
 
   test('loan rate change creates policy-update draft, owner sends it, and active member receives in-app notice', async ({
@@ -209,6 +233,25 @@ test.describe('Staff MFA enrolment, login lockout, policy-update drafts, and cus
       await expect(
         adminPage.locator('tr', { hasText: campaignTitle }).getByText(/Cancelled/i),
       ).toBeVisible({ timeout: 15_000 })
+    })
+  })
+
+  test('member page: the owner gets every account action, an admin never gets "Sign out everywhere"', async ({
+    browser,
+  }) => {
+    const member = await getUserByEmail(E2E_MEMBERS.savings.email)
+    await withRoleSession(browser, E2E_STAFF.owner, async (ownerPage) => {
+      await ownerPage.goto(`/admin/members/${member.id}`)
+      const panel = ownerPage.getByRole('region', { name: 'Account security' })
+      await expect(panel).toBeVisible({ timeout: 20_000 })
+      await expect(panel.getByRole('button', { name: 'Deactivate account' })).toBeVisible()
+    })
+    await withRoleSession(browser, E2E_STAFF.admin1, async (adminPage) => {
+      await adminPage.goto(`/admin/members/${member.id}`)
+      const panel = adminPage.getByRole('region', { name: 'Account security' })
+      await expect(panel).toBeVisible({ timeout: 20_000 })
+      await expect(panel.getByRole('button', { name: 'Deactivate account' })).toBeVisible()
+      await expect(panel.getByRole('button', { name: 'Sign out everywhere' })).toHaveCount(0)
     })
   })
 })

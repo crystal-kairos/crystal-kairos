@@ -135,6 +135,8 @@ enum NotificationEventType {
   ACCOUNT_UNLOCKED
   MFA_ENROLLED
   MFA_RESET
+  // OQ-42 / F-01: the owner signed the user out of every session
+  SIGNED_OUT_EVERYWHERE
   POLICY_UPDATE
   ADMIN_BROADCAST
   // UF-09: bank name-match policy tightened

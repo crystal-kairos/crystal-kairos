@@ -79,11 +79,12 @@ A staff member lost their authenticator **and** their backup codes.
 
 1. Verify identity out of band (in person, or a call to the number on file) — never on the strength
    of an email or chat message alone.
-2. **Current state of the app:** the reset exists on the server (`resetMfaAction`: OWNER for staff,
-   step-up required; it revokes the user's sessions and trusted devices and emails them) but **there
-   is no button for it yet** (see `security-review.md`, finding F-01). Until the follow-up PR adds
-   one, the developer runs it for the owner from a trusted machine, and the owner confirms it in
-   the Activity log (`AUTH.MFA_RESET`).
+2. The OWNER opens **Settings → Staff → Security** (`/admin/settings/staff/<id>`) and chooses
+   **Reset two-step verification**, writes the reason (how the identity was checked) and confirms
+   with their own code (step-up). This removes the authenticator and backup codes, ends every
+   session, forgets trusted devices and emails the staff member. It is recorded as
+   `AUTH.MFA_RESET` with the reason. (A member's MFA is reset the same way from the member's page,
+   section "Account security", by the OWNER or staff with `MEMBERS_APPROVE`.)
 3. The staff member signs in with their password and enrols a new authenticator (MFA is mandatory
    for staff); they save the new backup codes.
 4. If the **OWNER** is locked out: there is no second owner by design. Keep the owner's backup codes
@@ -95,8 +96,9 @@ A staff member lost their authenticator **and** their backup codes.
 After repeated wrong passwords an account locks for 15 minutes, doubling on each further lockout up
 to 24 hours; the holder gets an email; trusted devices are revoked.
 
-1. If the holder did it: they wait, or the OWNER (staff) / `MEMBERS_APPROVE` staff (members) unlock
-   it — **server action only today, no button yet (F-01)**.
+1. If the holder did it: they wait, or the OWNER (staff: Settings → Staff → Security) /
+   `MEMBERS_APPROVE` staff (members: the member's page → Account security) choose **Unlock account**
+   with a reason and step-up (audited `AUTH.ACCOUNT_UNLOCKED`; the holder gets an email).
 2. If the holder did **not** do it (System health "lockouts" or "failed sign-ins from one address"):
    treat as an attack on that account. Contact the holder, have them change the password (reset
    link from the login page) and check their sessions (Security page). Several accounts at once:
@@ -114,13 +116,17 @@ Activity log they did not do, password-reset or MFA emails they did not request.
 2. Check what changed in the Activity log for that member: bank-account or next-of-kin change
    requests (they need staff approval — reject any the member did not make), wallet withdrawal
    requests (reject them in Wallet withdrawals), loan/guarantor decisions.
-3. If needed, staff deactivate the member — **server action only today (F-01)**.
+3. If needed, staff deactivate the member (member's page → Account security → **Deactivate
+   account**, reason and step-up; `MEMBERS_APPROVE` or the OWNER). The OWNER can also **Sign out
+   everywhere** there, which ends every session and forgets trusted devices
+   (`AUTH.SIGNED_OUT_BY_OWNER`) and tells the member by email and in-app. A member who died or left gets a settlement case instead.
 
 **Staff account** (critical)
 1. The OWNER removes the staff member's permissions immediately (Settings → Permissions): this
    stops every admin action at the next request, even with a live session.
-2. Reset their MFA and have them reset their password (section 4); revoke their sessions
-   (they can do it themselves; an OWNER action for someone else is part of F-01).
+2. On Settings → Staff → Security the OWNER chooses **Sign out everywhere** (or **Deactivate
+   account** if the person must not come back), resets their MFA (section 4) and has them reset
+   their password. Each needs a reason and step-up and is in the Activity log.
 3. Review every action by that account since the earliest suspicious time (Activity log, actor
    filter): confirmations, payouts, reversals, permission changes, profile-change approvals.
    Reverse what was wrong (`runbooks.md` §2).

@@ -31,7 +31,7 @@ gate in `release-checklist.md`).
 | Masking | Account numbers masked in lists; full numbers only where needed (e.g. `LOANS_DISBURSE` to make the transfer) | `maskAccountNumber` |
 | Strong authentication | Built: MFA mandatory for staff, lockout, revocable sessions, step-up for sensitive actions | P1-07, UF-04 |
 | No secrets/personal data in logs and alerts | Audit metadata redacts passwords/tokens and masks account numbers; health alerts carry counts only | `sanitizeAuditMetadata`, `lib/domain/system-health.ts` (finding F-03: lockout audit rows still store the email) |
-| Deactivation instead of deletion | Built (server); financial history and audit stay intact | `deactivateUserAction` (no button yet, F-01) |
+| Deactivation instead of deletion | Built (server); financial history and audit stay intact | Member page / staff Security page → Account security (reason + step-up, audited) |
 | Encryption in transit / at rest | HTTPS (Vercel, HSTS header since P5-05); Prisma Postgres and Cloudinary encrypt at rest (provider); TOTP secrets encrypted with `MFA_ENCRYPTION_KEY` | |
 | Backups | Encrypted provider backups + PITR; manual dumps stored encrypted | `backup-restore.md` |
 

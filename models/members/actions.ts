@@ -904,6 +904,18 @@ export const deactivateUserAction = async (data: {
       return { success: false, error: 'User is already deactivated.' }
     }
 
+    // OQ-42 / F-01: same account rules as the account-security panel — never your own account,
+    // never the owner, and staff accounts only by the owner.
+    if (targetUser.id === actor.id) {
+      return { success: false, error: 'You cannot deactivate your own account.', code: 'FORBIDDEN' }
+    }
+    if (targetUser.role === 'OWNER') {
+      return { success: false, error: 'The owner account cannot be deactivated.', code: 'OWNER_ACCOUNT_PROTECTED' }
+    }
+    if (targetUser.role === 'ADMIN' && actor.role !== 'OWNER') {
+      return { success: false, error: 'Only the owner can deactivate staff accounts.', code: 'FORBIDDEN' }
+    }
+
     // P3-11: death or exit of a member goes through a settlement case, not plain deactivation.
     if (
       targetUser.role === 'USER' &&
@@ -989,14 +1001,14 @@ export const deactivateUserAction = async (data: {
  */
 export const reactivateUserAction = async (data: { userId: string }) => {
   try {
-    await requireAnyPermission([
+    const actor = await requireAnyPermission([
       AdminPermission.MEMBERS_APPROVE,
       AdminPermission.STAFF_MANAGE,
     ])
 
     const targetUser = await prisma.user.findUnique({
       where: { id: data.userId },
-      select: { id: true, isActive: true },
+      select: { id: true, role: true, isActive: true },
     })
 
     if (!targetUser) {
@@ -1005,6 +1017,11 @@ export const reactivateUserAction = async (data: { userId: string }) => {
 
     if (targetUser.isActive) {
       return { success: false, error: 'User is already active.' }
+    }
+
+    // OQ-42 / F-01: staff accounts are reactivated by the owner only.
+    if (targetUser.role !== 'USER' && actor.role !== 'OWNER') {
+      return { success: false, error: 'Only the owner can reactivate staff accounts.', code: 'FORBIDDEN' }
     }
 
     // P3-11: a member with a settlement case (open or closed) stays deactivated.
@@ -1029,7 +1046,8 @@ export const reactivateUserAction = async (data: { userId: string }) => {
     })
 
     await recordAuditEvent({
-      actorId: data.userId,
+      actorId: actor.id,
+      actorRole: actor.role,
       affectedUserId: data.userId,
       action: AuditAction.MEMBER_REACTIVATED,
       entityType: 'User',

@@ -107,6 +107,7 @@ export const NOTIFICATION_CATALOGUE: Record<NotificationEventType, NotificationC
   ACCOUNT_UNLOCKED: { audience: 'ANY', channels: BOTH, label: 'Security' },
   MFA_ENROLLED: { audience: 'ANY', channels: BOTH, label: 'Security' },
   MFA_RESET: { audience: 'ANY', channels: BOTH, label: 'Security' },
+  SIGNED_OUT_EVERYWHERE: { audience: 'ANY', channels: BOTH, label: 'Security' }, // OQ-42
 }
 
 export function getCatalogueEntry(event: NotificationEventType): NotificationCatalogueEntry {

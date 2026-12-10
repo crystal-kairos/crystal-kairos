@@ -1221,7 +1221,9 @@ fails the transaction); emails are sent after the response (`after()`) or by `ru
 - **Enum `NotificationEventType`:** extended with the P4-02 catalogue; audience (MEMBER / STAFF / ANY) and
   default channels per event live in `features/notification/catalogue.ts`. UF-09 (migration
   `20261209114000_uf_09_bank_name_policy`) added `BANK_POLICY_CHANGED` (MEMBER, IN_APP + EMAIL) for one-time
-  notifications when `bankNamePolicy` is tightened.
+  notifications when `bankNamePolicy` is tightened. OQ-42 (migration
+  `20261210114645_account_security_signed_out_notice`) added `SIGNED_OUT_EVERYWHERE` (ANY, IN_APP + EMAIL), sent
+  when the owner signs a user out of every session from the account-security panel.
 
 #### 3.10.1B Email templates (P4-03, migration `20261203150000_p4_03_email_templates`)
 Owner decision (wave 5 gate): a **controlled block editor**, no Tiptap and no raw HTML. Blocks are

@@ -47,8 +47,8 @@ stated; never paste their output into chat, email or tickets (it can name member
       `SINGLE_OPERATOR`).
 - [ ] Society settings, receiving bank account, loan term rates, savings plans and e-ajo groups
       configured and checked by a second person.
-- [ ] Security review findings marked **launch blocker** resolved: F-01 (account-security screens),
-      F-04 (privacy/terms); F-05 decided (`security-review.md`).
+- [ ] Security review findings marked **launch blocker** resolved: F-04 (privacy/terms); F-05
+      decided (`security-review.md`). (F-01, account-security screens, is resolved.)
 - [ ] `pnpm invariants:check` and `pnpm reconcile:ledger` against production exit 0 (empty or
       configuration-only database).
 - [ ] Staff walked through `payment-review.md`, `payment-reconciliation.md`, `runbooks.md`,
